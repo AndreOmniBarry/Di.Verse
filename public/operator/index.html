@@ -1451,11 +1451,11 @@ async function handleDetection(detection, meta) {
   // or simply reading on into the next verse (follow)
   if (detection.type === 'navigate' && detection.verseData) {
     var cmd = detection.command || {};
-    var sig = cmd.follow ? 'follow:' + detection.verseData.reference : cmd.kind === 'step' ? 'step:' + cmd.dir + ':' + cmd.unit : 'goto:' + (cmd.chapter || '') + ':' + cmd.verse;
+    var sig = cmd.follow ? 'follow:' + detection.verseData.reference : cmd.kind === 'step' ? 'step:' + cmd.dir + ':' + cmd.unit : cmd.kind === 'repeat' ? 'repeat:current' : 'goto:' + (cmd.chapter || '') + ':' + cmd.verse;
     var done = cuesDone[meta.utt] || (cuesDone[meta.utt] = {});
     if (meta.utt == null || done[sig]) return; // the same cue heard again in the same sentence
     done[sig] = true;
-    var said = cmd.follow ? 'reading on' : cmd.kind === 'step' ? (cmd.dir === 'next' ? 'next ' : 'previous ') + cmd.unit : 'verse ' + cmd.verse;
+    var said = cmd.follow ? 'reading on' : cmd.kind === 'step' ? (cmd.dir === 'next' ? 'next ' : 'previous ') + cmd.unit : cmd.kind === 'repeat' ? 'repeat current passage' : 'verse ' + cmd.verse;
     if (cmd.follow) readingUntil = Date.now() + 12000;
     var nav = Object.assign({}, detection.verseData, { confidence: 0.95, type: 'explicit', source: 'cue' });
     // "read the next verse in the NKJV": the edition changes with the step (its real text came back)

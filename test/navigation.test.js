@@ -25,6 +25,8 @@ test('the preacher\'s cues are understood', () => {
   assert.strictEqual(kind('the previous verse please'), 'prev verse');
   assert.strictEqual(kind('go to the next chapter'), 'next chapter');
   assert.strictEqual(kind('previous chapter'), 'prev chapter');
+  assert.strictEqual(kind('go back one chapter'), 'prev chapter');
+  assert.strictEqual(kind('take us to the next chapter'), 'next chapter');
   assert.strictEqual(kind('look at verse seventeen'), 'goto 17');
   assert.strictEqual(kind('verses 17 to 19'), 'goto 17-19');
   assert.strictEqual(kind('chapter five verse three'), 'goto 5:3');
@@ -101,5 +103,114 @@ test('local translation navigation keeps missing verse numbers visible and respe
     );
   } finally {
     db.prepare("DELETE FROM verses WHERE translation = 'ZZPTNV'").run();
+  }
+});
+
+// ── v1.12 spoken navigation (anchored cues, repeat, interim deferral) ──
+const label = t => {
+  const c = nav.cue(t);
+  if (!c) return null;
+  if (c.kind === 'step') return c.dir + ' ' + c.unit;
+  if (c.kind === 'goto') return 'goto ' + (c.chapter ? c.chapter + ':' : '') + c.verse + (c.verseEnd ? '-' + c.verseEnd : '');
+  return c.kind;
+};
+
+test('natural next-verse variations are recognised without stealing sermon phrases', () => {
+  [
+    'next', 'Next.', 'the next', 'the next one', 'okay next', 'and the next one',
+    'go on', 'go ahead', 'carry on', 'continue', 'proceed', 'keep going',
+    'keep reading', 'read on', 'let us proceed', "let's proceed",
+    "let's move on", "let's proceed to the next verse", 'move forward to next verse',
+    'advance to the next verse', 'what is the next verse?', 'next verse', 'take us to the next verse',
+    'read the next verse', 'move to the next verse', 'verse after that'
+  ].forEach(text => assert.strictEqual(label(text), 'next verse', text));
+  assert.strictEqual(nav.cue('next').deferInterim, true, 'a bare "next" waits for the end of the sentence');
+  assert.strictEqual(nav.cue('next verse').deferInterim, undefined);
+});
+
+test('previous-verse variations', () => {
+  ['previous verse', 'the previous verse please', 'take it back', 'take us back', 'can you take us back', 'go back one verse', 'back one', 'the verse before that',
+    'read the previous verse', "let's read the previous verse", 'take us to the previous verse', 'go to the previous verse']
+    .forEach(text => assert.strictEqual(label(text), 'prev verse', text));
+});
+
+test('specific verse instructions accept natural word order, ordinals and ranges', () => {
+  assert.strictEqual(label('go to verse 17'), 'goto 17');
+  assert.strictEqual(label('go to verse seventeen'), 'goto 17');
+  assert.strictEqual(label('take me to the 17th verse'), 'goto 17');
+  assert.strictEqual(label('take me to the seventeenth verse'), 'goto 17');
+  assert.strictEqual(label('take us to the seventeenth verse'), 'goto 17');
+  assert.strictEqual(label('go to 17'), 'goto 17');
+  assert.strictEqual(nav.cue('go to 17').deferInterim, true);
+  assert.strictEqual(label('verses twenty one to twenty three'), 'goto 21-23');
+  assert.strictEqual(label('verses twenty-one to twenty-three'), 'goto 21-23', 'hyphenated numbers from captions');
+  assert.strictEqual(label('verses 17 through 19'), 'goto 17-19');
+  assert.strictEqual(label('we will go to 17 different churches this year'), null, 'a number-only destination must end the sentence');
+});
+
+test('repeat cues re-show the current passage instead of stepping backwards', () => {
+  ['read that again', 'repeat that', 'show it again', 'show that again', 'read it again please', 'repeat the verse', 'can you repeat that']
+    .forEach(text => assert.strictEqual(label(text), 'repeat', text));
+  const here = { book: 'Romans', chapter: 8, verse: 28, verseEnd: 30 };
+  assert.deepStrictEqual(nav.resolve(nav.cue('read that again'), here), { book: 'Romans', chapter: 8, verse: 28, verseEnd: 30 });
+  assert.deepStrictEqual(nav.resolve(nav.cue('repeat that'), { book: 'John', chapter: 3, verse: 16 }), { book: 'John', chapter: 3, verse: 16 });
+  assert.strictEqual(nav.resolve(nav.cue('read that again'), null), null, 'nothing on screen: nothing to repeat');
+  assert.strictEqual(nav.cue('read that again').deferInterim, true);
+});
+
+test('next and previous chapter, in natural phrasing, keep book boundaries', () => {
+  ['next chapter', 'the next chapter', 'go to the next chapter', 'take us to the next chapter'].forEach(t => assert.strictEqual(label(t), 'next chapter', t));
+  ['previous chapter', 'go back one chapter', 'the chapter before that'].forEach(t => assert.strictEqual(label(t), 'prev chapter', t));
+  assert.deepStrictEqual(nav.resolve(nav.cue('next chapter'), { book: 'Malachi', chapter: 4, verse: 2 }), { book: 'Matthew', chapter: 1, verse: 1 });
+  assert.deepStrictEqual(nav.resolve(nav.cue('previous chapter'), { book: 'Exodus', chapter: 1, verse: 5 }), { book: 'Genesis', chapter: 50, verse: 1 });
+  assert.strictEqual(nav.resolve(nav.cue('next chapter'), { book: 'Revelation', chapter: 22, verse: 1 }), null);
+});
+
+test('punctuation, an amen or a form of address before the command', () => {
+  assert.strictEqual(label('alright church let us go to the next verse'), 'next verse');
+  assert.strictEqual(label('Okay, next verse.'), 'next verse');
+  assert.strictEqual(label('Amen. Next verse.'), 'next verse');
+  assert.strictEqual(label('Church, read that again.'), 'repeat');
+  assert.strictEqual(label('Saints, take it back.'), 'prev verse');
+  assert.strictEqual(label('So, let us continue.'), 'next verse');
+  assert.strictEqual(label('Brethren, go to verse 17.'), 'goto 17');
+  assert.strictEqual(label('God is good. Next.'), 'next verse');
+  assert.strictEqual(label('Church, the next point is important.'), null);
+  assert.strictEqual(label('Amen. We will continue next week.'), null);
+});
+
+test('ordinary preaching never moves the screen', () => {
+  [
+    'next point', 'the next point is important', 'next week', 'we will continue next week',
+    'the next generation', 'next subject', 'we need the next chapter of the project', 'the next chapter of your life begins today',
+    'continue the discussion', 'move on to the next topic', 'the work must go on', 'we need to go on', 'go ahead and greet your neighbour',
+    'the next verse is important', 'he referenced the previous verse', 'again', 'repeat', 'say it again church',
+    'God will take you back to your place of blessing', 'you cannot go back to Egypt', 'let us continue in prayer',
+    'proceed with caution in your marriage', 'the universe declares his glory', 'what is the next step for this church',
+    'I read that book again last year', 'he showed it again and again'
+  ].forEach(text => assert.strictEqual(nav.cue(text), null, text));
+});
+
+test('an edition named with the cue keeps working: "read the next verse in the NKJV"', () => {
+  assert.strictEqual(nav.cue('Read the next verse in the YLT.'), null, 'without the parser\'s edition, the anchored cue does not match');
+  assert.strictEqual(nav.cue('Read the next verse in the YLT.', { edition: true }).dir, 'next');
+  assert.strictEqual(nav.cue('Read that again in the Passion Translation', { edition: true }).kind, 'repeat');
+  assert.strictEqual(nav.cue('Let us go to the previous chapter from the King James', { edition: true }).unit, 'chapter');
+  assert.strictEqual(nav.cue('the next generation in the church', { edition: true }), null, 'ordinary words stay ordinary');
+});
+
+test('cues on a partial translation still follow its stored chapters', () => {
+  const { getDb } = require('../services/bibleDb');
+  const db = getDb();
+  db.prepare("DELETE FROM verses WHERE translation = 'ZZPTNC'").run();
+  const insert = db.prepare("INSERT INTO verses (translation, book, book_num, chapter, verse, verse_end, text, source) VALUES ('ZZPTNC', ?, ?, ?, ?, 0, 'fixture', 'zip-import')");
+  try {
+    insert.run('Luke', 42, 1, 1); insert.run('Luke', 42, 1, 2); insert.run('Luke', 42, 3, 1);
+    const here = { book: 'Luke', chapter: 1, verse: 2, translation: 'ZZPTNC' };
+    assert.deepStrictEqual(nav.resolve(nav.cue('go on'), here), { book: 'Luke', chapter: 3, verse: 1 }, 'skips the chapter the edition does not have');
+    assert.deepStrictEqual(nav.resolve(nav.cue('next chapter'), here), { book: 'Luke', chapter: 3, verse: 1 });
+    assert.deepStrictEqual(nav.resolve(nav.cue('read that again'), here), { book: 'Luke', chapter: 1, verse: 2 });
+  } finally {
+    db.prepare("DELETE FROM verses WHERE translation = 'ZZPTNC'").run();
   }
 });

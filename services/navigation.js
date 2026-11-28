@@ -1,6 +1,7 @@
 // Moving through scripture from what's on screen: next / previous verse or
 // chapter (crossing chapter and book boundaries), and the preacher's spoken
-// cues for it ("next verse", "take it back", "verse 17", "next chapter").
+// cues for it ("next verse", "take it back", "verse 17", "next chapter",
+// "read that again").
 const { getDb } = require('./bibleDb');
 const { normaliseNumbers } = require('./parser');
 
@@ -87,20 +88,85 @@ function step(ref, dir, unit = 'verse', translation) {
 
 // Spoken cues, checked only when no book is named (a full reference is the
 // parser's job). Returns the LAST cue in the text, with where it ends, or null:
-//   { kind: 'step', dir, unit } | { kind: 'goto', chapter?, verse, verseEnd? }
+//   { kind: 'step', dir, unit } | { kind: 'goto', chapter?, verse, verseEnd? } | { kind: 'repeat' }
+const ORDINALS = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6,
+  seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11,
+  twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15,
+  sixteenth: 16, seventeenth: 17, eighteenth: 18, nineteenth: 19,
+  twentieth: 20
+};
+
+function normaliseCueText(text) {
+  let value = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-(?=[a-z])/g, '$1 ');
+  // ASR frequently writes numeric ordinals as "17th".
+  value = value.replace(/\b(\d{1,3})(?:st|nd|rd|th)\b/g, '$1');
+  // Ordinal words are useful in navigation ("the seventeenth verse").
+  value = value.replace(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth)\b/g,
+    word => String(ORDINALS[word]));
+  return normaliseNumbers(value);
+}
+
+// The bare forms are deliberately anchored: "next point", "next week" and
+// ordinary sermon sentences must never advance scripture accidentally.
 const CUES = [
-  // "next verse", "the next one" (numbers are digits by now: "next 1"), "let's read on", "keep reading"
-  [/\b(?:the\s+)?(?:next|following)\s+(?:verses?|scripture\s+verse|1)\b|\bverse\s+after\s+(?:that|this|it)\b|\b(?:read|reading)\s+on\b|\b(?:keep|continue)\s+reading\b|\bmove\s+(?:on\s+)?to\s+the\s+next\b|\b(?:and\s+)?the\s+next\s*$/g, { kind: 'step', dir: 'next', unit: 'verse' }],
-  // "take it back", "previous verse", "the verse before", "back one", "the last one"
-  [/\btake\s+(?:it|us|that|me)\s+back\b|\b(?:previous|preceding|prior)\s+(?:verse|1)\b|\b(?:the\s+)?verse\s+before\b|\b(?:go|come|step)\s+back\s+(?:a|1)\s+verse\b|\bback\s+1\s+verse\b|\b(?:go|come)\s+back\s+1\b|\bback\s+1\b|\bthe\s+last\s+1\b/g, { kind: 'step', dir: 'prev', unit: 'verse' }],
-  [/\b(?:the\s+)?(?:next|following)\s+chapter\b/g, { kind: 'step', dir: 'next', unit: 'chapter' }],
-  [/\b(?:previous|preceding)\s+chapter\b|\bchapter\s+before\s+(?:that|this|it)\b|\bgo\s+back\s+(?:a|one)\s+chapter\b/g, { kind: 'step', dir: 'prev', unit: 'chapter' }],
-  // "chapter 5 verse 3", "verse 17", "verses 17 to 19", "go back to verse 16"
+  // Explicit next-verse instructions.
+  [/^(?:(?:okay|ok|alright|right|now|so|and|please|let'?s)\s+){0,3}(?:(?:let'?s|let\s+us)\s+)?(?:(?:go|move|jump|turn|take|proceed|advance)\s+(?:(?:us|me)\s+)?(?:forward\s+)?(?:on\s+)?to\s+|(?:bring)\s+(?:me|us|it)\s+to\s+|read\s+)?(?:the\s+)?(?:next|following)\s+(?:(?:scripture)\s+)?(?:verses?|one|1)(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'next', unit: 'verse' }],
+  [/^what(?:\s+is)?\s+(?:the\s+)?(?:next|following)\s+(?:scripture\s+)?verses?[.!?]*$/g, { kind: 'step', dir: 'next', unit: 'verse' }],
+  [/^(?:(?:okay|ok|alright|right|now|please)\s+)*(?:the\s+)?verse\s+after\s+(?:that|this|it)(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'next', unit: 'verse' }],
+  // A short "next" / "the next one" is accepted only as a complete cue.
+  [/^(?:(?:okay|ok|alright|right|now|so|and|then|please|let'?s)\s+){0,3}(?:the\s+)?next(?:\s+(?:one|1))?(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'next', unit: 'verse', deferInterim: true }],
+  // Natural continuation instructions. Exact/command-like forms only.
+  [/^(?:(?:okay|ok|alright|right|now|so|please)\s+)*(?:(?:let'?s|let\s+us)\s+)?(?:go\s+on|go\s+ahead|carry\s+on|continue|proceed|advance|move\s+forward|keep\s+going|keep\s+reading|read\s+on|move\s+on)(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'next', unit: 'verse' }],
+  // "take it back", "previous verse", "the verse before", "back one".
+  [/^(?:(?:okay|ok|alright|right|now|so|please)\s+)*(?:(?:can|could|would)\s+you\s+)?(?:(?:let'?s|let\s+us)\s+)?(?:take\s+(?:it|us|that|me)\s+back(?:\s+(?:one|1)\s+verse)?|(?:go|come|step)\s+back(?:\s+(?:a|one|1)(?:\s+verse)?)?|back\s+(?:one|1)(?:\s+verse)?|(?:(?:read|show|go\s+to|move\s+to|take\s+(?:us|me)\s+to)\s+)?(?:the\s+)?(?:previous|preceding|prior)\s+verse|(?:(?:read|show)\s+)?(?:the\s+)?verse\s+before(?:\s+(?:that|this|it))?|the\s+last\s+one)(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'prev', unit: 'verse' }],
+  [/^(?:(?:okay|ok|alright|right|now|so|please)\s+)*(?:go\s+back|back\s+one|previous|previous\s+one)(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'prev', unit: 'verse' }],
+  // Repeat the currently displayed passage; this is not a previous-verse cue.
+  [/^(?:(?:okay|ok|alright|right|now|please)\s+)*(?:read|show|repeat)\s+(?:that|it|this|the\s+verse)\s+again(?:\s+please)?[.!?]*$/g, { kind: 'repeat', deferInterim: true }],
+  [/^(?:(?:okay|ok|alright|right|now|please)\s+)*(?:(?:can|could|would)\s+you\s+)?repeat\s+(?:that|this|it|the\s+(?:verse|passage|scripture)|that\s+(?:verse|passage|scripture))(?:\s+(?:again|for\s+us|please))*[.!?]*$/g, { kind: 'repeat', deferInterim: true }],
+  [/^(?:(?:okay|ok|alright|right|now|so|please)\s+)*(?:(?:let'?s|let\s+us)\s+)?(?:(?:go|move|jump|turn|take|proceed|advance)\s+(?:(?:us|me)\s+)?(?:forward\s+)?(?:on\s+)?to\s+|read\s+)?(?:the\s+)?(?:next|following)\s+chapter(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'next', unit: 'chapter' }],
+  [/^(?:(?:okay|ok|alright|right|now|so|please)\s+)*(?:(?:let'?s|let\s+us)\s+)?(?:(?:go|move|jump|turn|take|proceed|advance)\s+(?:(?:us|me)\s+)?(?:forward\s+)?(?:back\s+)?(?:to\s+)?|read\s+)?(?:the\s+)?(?:previous|preceding|prior)\s+chapter(?:\s+please)?[.!?]*$|^(?:(?:okay|ok|alright|right|now|please)\s+)*(?:(?:the\s+)?chapter\s+before\s+(?:that|this|it)|go\s+back\s+(?:a|one|1)\s+chapter)(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'prev', unit: 'chapter' }],
+  // "chapter 5 verse 3", "verse 17", "verses 17 to 19".
   [/\b(?:chapters?\s+(\d{1,3})\s*(?:,|and)?\s*)?(?:verses?|versus|vs)\s+(\d{1,3})(?:\s*(?:to|through|thru|till|until|and|-|–)\s*(?:verses?\s+)?(\d{1,3}))?\b/g, 'goto'],
+  // Reversed word order and number-only destinations: "take me to the 17th verse",
+  // "go to verse 17", "go to 17". The latter must be at the end of the utterance.
+  [/\b(?:go|take|move|jump)\s+(?:(?:me|us)\s+)?to\s+(?:the\s+)?(\d{1,3})\s+verses?\b/g, 'goto_reversed'],
+  [/\b(?:go|take|move|jump)\s+(?:(?:me|us)\s+)?to\s+(?:the\s+)?(?:verse\s+)?(\d{1,3})\s*$/g, 'goto_number'],
 ];
 
-function cue(text) {
-  const t = normaliseNumbers(String(text || '').toLowerCase());
+// opts.edition: the parser already found an edition named in this sentence
+// ("read the next verse in the NKJV", "read that again in the YLT"); the
+// edition phrase is set aside so the anchored cue can still be recognised.
+const EDITION_TAIL = /\s+(?:in|from|using|with)\s+(?:the\s+)?[a-z0-9][\w\s'.-]*$/;
+// Captions and Whisper punctuate ("Okay, church, next verse.", "Amen. Read
+// that again."). The command is the whole utterance, or its last sentence,
+// once commas and words said before it (an "amen", a form of address) are set
+// aside. Everything else in the sentence still has to be the command itself,
+// so "the next point is important" stays ordinary preaching.
+const LEAD_IN = /^(?:(?:okay|ok|alright|all\s+right|right|now|so|and|amen|hallelujah|church|saints|brethren|beloved|family|friends|everyone|everybody)\s+)+/;
+function forms(text) {
+  const whole = normaliseCueText(text).replace(/[,;]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const sentences = whole.split(/[.!?]+\s+/).filter(Boolean);
+  const last = sentences[sentences.length - 1];
+  const out = [];
+  for (const f of last && last !== whole ? [whole, last] : [whole]) {
+    out.push(f);
+    const trimmed = f.replace(LEAD_IN, '');
+    if (trimmed && trimmed !== f) out.push(trimmed);
+  }
+  return out;
+}
+function cue(text, opts = {}) {
+  const candidates = forms(text);
+  for (const f of candidates) { const found = cueIn(f); if (found) return found; }
+  if (!opts.edition) return null;
+  for (const f of candidates) {
+    const bare = f.replace(/[.!?]+$/, '').replace(EDITION_TAIL, '');
+    if (bare && bare !== f) { const found = cueIn(bare); if (found) return found; }
+  }
+  return null;
+}
+function cueIn(t) {
   let best = null;
   for (const [re, what] of CUES) {
     re.lastIndex = 0;
@@ -108,11 +174,14 @@ function cue(text) {
     while ((m = re.exec(t))) {
       const end = m.index + m[0].length;
       if (best && best.end > end) continue;
-      if (what === 'goto') {
-        const verse = parseInt(m[2]);
+      if (what === 'goto' || what === 'goto_reversed' || what === 'goto_number') {
+        const verse = parseInt(what === 'goto' ? m[2] : m[1]);
         if (!verse) continue;
-        const verseEnd = m[3] ? parseInt(m[3]) : undefined;
-        best = { kind: 'goto', verse, ...(m[1] ? { chapter: parseInt(m[1]) } : {}), ...(verseEnd > verse ? { verseEnd: Math.min(verseEnd, verse + 9) } : {}), end, atEnd: end >= t.trim().length };
+        const verseEnd = what === 'goto' && m[3] ? parseInt(m[3]) : undefined;
+        const chapter = what === 'goto' && m[1] ? parseInt(m[1]) : undefined;
+        // "go to 17" is intentionally accepted only as a completed utterance.
+        if (what === 'goto_number' && (m.index + m[0].length) < t.trim().length) continue;
+        best = { kind: 'goto', verse, ...(chapter ? { chapter } : {}), ...(verseEnd > verse ? { verseEnd: Math.min(verseEnd, verse + 9) } : {}), ...(what === 'goto_number' ? { deferInterim: true } : {}), end, atEnd: end >= t.trim().length };
       } else {
         best = { ...what, end, atEnd: end >= t.trim().length };
       }
@@ -125,6 +194,13 @@ function cue(text) {
 function resolve(command, current) {
   if (!command || !current || !current.book || !current.chapter) return null;
   if (command.kind === 'step') return step(current, command.dir, command.unit, current.translation);
+  // "read that again": the passage on screen, range included (not a step back)
+  if (command.kind === 'repeat') {
+    const verse = Number(current.verse);
+    if (!Number.isInteger(verse) || verse < 1) return null;
+    return { book: current.book, chapter: Number(current.chapter), verse,
+      ...(Number(current.verseEnd) > verse ? { verseEnd: Number(current.verseEnd) } : {}) };
+  }
   const chapter = command.chapter || Number(current.chapter);
   const c = allChapters().find(x => x.book === current.book && x.chapter === chapter);
   if (!c || command.verse > c.max_verse) return null;

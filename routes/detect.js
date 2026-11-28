@@ -102,10 +102,13 @@ router.post('/detect', async (req, res) => {
     // the NKJV" moves on AND changes edition (the edition's real text only)
     const switchTo = parsed && parsed.translationOnly ? parsed.translation : null;
     if ((!parsed || switchTo) && current && current.book) {
-      const command = navigation.cue(text);
+      const command = navigation.cue(text, { edition: Boolean(switchTo) });
       // "verse 1…" while still speaking may become "verse 16": wait for the
-      // next word or the end of the sentence before jumping to a number
-      if (command && !(interim && command.kind === 'goto' && command.atEnd)) {
+      // next word or the end of the sentence before jumping to a number.
+      // Short cues ("next", "go to 17", "read that again") only count once the
+      // sentence is finished: while still being spoken they may grow into
+      // ordinary preaching ("next week", "go to 17 different churches").
+      if (command && !(interim && (command.deferInterim || (command.kind === 'goto' && command.atEnd)))) {
         const target = navigation.resolve(command, { ...current, book: normaliseBook(current.book) || current.book });
         if (target) {
           const verseData = await getPassage(target.book, target.chapter, target.verse, target.verseEnd, switchTo || current.translation || activeTranslation, { live: true });
@@ -113,7 +116,7 @@ router.post('/detect', async (req, res) => {
           // the translation change, which the Operator page reports honestly
           const stoodIn = switchTo && verseData && (verseData.fallback || String(verseData.translation).split('/')[0] !== switchTo);
           if (verseData && !stoodIn) {
-            console.log(`[Cue] ${command.kind === 'step' ? command.dir + ' ' + command.unit : 'verse ' + command.verse} → ${verseData.reference}${switchTo ? ' in ' + switchTo : ''}`);
+            console.log(`[Cue] ${command.kind === 'step' ? command.dir + ' ' + command.unit : command.kind === 'repeat' ? 'repeat current passage' : 'verse ' + command.verse} → ${verseData.reference}${switchTo ? ' in ' + switchTo : ''}`);
             return answer({ type: 'navigate', command: { kind: command.kind, dir: command.dir, unit: command.unit, verse: command.verse, chapter: command.chapter }, verseData, confidence: 0.95, source: 'cue',
               ...(switchTo ? { new_translation: switchTo } : {}) });
           }

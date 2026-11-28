@@ -79,3 +79,35 @@ test('sermon talk does not switch editions', async () => {
     assert.notStrictEqual(d.type, 'translation_change', said + ' switched to ' + d.new_translation);
   }
 });
+
+// v1.12 navigation cues through the route: repeat, interim deferral, sermon talk
+const detectLive = (text, current, extra = {}) => fetch(base + '/api/detect', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ text, activeTranslation: 'KJV', fast: true, current, ...extra }) }).then(r => r.json());
+
+test('spoken navigation through /api/detect: repeat, chapter and verse cues', async () => {
+  const here = { book: 'Romans', chapter: 8, verse: 28, verseEnd: 30, translation: 'KJV' };
+  const repeat = await detectLive('Read that again.', here);
+  assert.strictEqual(repeat.type, 'navigate');
+  assert.strictEqual(repeat.command.kind, 'repeat');
+  assert.strictEqual(repeat.verseData.reference, 'Romans 8:28-30', 'the passage on screen, range kept');
+  assert.strictEqual((await detectLive('Go on.', here)).verseData.reference, 'Romans 8:31');
+  assert.strictEqual((await detectLive('Take us back.', here)).verseData.reference, 'Romans 8:27');
+  assert.strictEqual((await detectLive('Take me to the seventeenth verse.', here)).verseData.reference, 'Romans 8:17');
+  assert.strictEqual((await detectLive('Next chapter.', here)).verseData.reference, 'Romans 9:1');
+  const again = await detectLive('Read that again in the YLT.', here);
+  assert.strictEqual(again.verseData.translation, 'YLT');
+  assert.strictEqual(again.verseData.reference, 'Romans 8:28-30');
+});
+
+test('short cues wait for the end of the sentence; ordinary preaching never navigates', async () => {
+  const here = { book: 'Romans', chapter: 8, verse: 28, translation: 'KJV' };
+  for (const t of ['next', 'go to 17', 'read that again']) {
+    const d = await detectLive(t, here, { interim: true });
+    assert.notStrictEqual(d.type, 'navigate', `"${t}" while still speaking`);
+    assert.strictEqual((await detectLive(t, here)).type, 'navigate', `"${t}" once finished`);
+  }
+  assert.strictEqual((await detectLive('next verse', here, { interim: true })).type, 'navigate', 'an unambiguous cue does not wait');
+  for (const t of ['The next point is very important.', 'We will continue next week.', 'God will take you back to your place of blessing.',
+    'The next chapter of your life begins today.', 'He showed it again and again.'])
+    assert.notStrictEqual((await detectLive(t, here)).type, 'navigate', t);
+});
