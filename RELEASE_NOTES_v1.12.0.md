@@ -20,6 +20,14 @@
 - **vMix.** The Split layouts zoom the live camera into the split window through the existing Web Controller link, the same way Squeeze does. Squeeze geometry and automatic camera resizing are unchanged. Sermon notes and profile changes never move the camera, except a new split ratio while split.
 - **Presentation History.** Every verse, song slide, reference and note shown, with time and detail.
 
+## Spoken navigation
+
+- Natural next and previous verse instructions, continuation cues, chapter changes and direct verse/range jumps.
+- Short or ambiguous cues wait for the utterance to finish; ordinary sermon sentences such as "the next point is important" do not move the display.
+- "Read that again", "repeat that" and similar instructions re-show the current passage, keeping its verse range.
+- Edition-aware navigation keeps working when the preacher asks for the next or previous verse in another installed edition.
+- Navigation respects the selected edition's stored chapter order for partial translations.
+
 ## Changes in behaviour
 
 - **Clear** (Esc) also removes a sermon note on screen.
@@ -60,7 +68,8 @@ Screen messages added: `SHOW_NOTE`, `HIDE_NOTE`, `APPLY_PROFILE`. The projection
 
 - Automated: `npm test` and the browser checks in `test/browser/` (including the new `sermon-virtualset.js`). See `docs/qa/V1_12_CHURCH_ROOM_TEST.md` for the manual checks on the church computers.
 
-## Notes
+## Release validation
 
-- `package.json` still reads 1.11.1. Set the version when the release is cut.
-- 3D virtual sets are not part of this release. Compositing is done in the browser.
+The integration branch includes automated navigation, route and browser regression coverage. The current test report and remaining owner-only checks are tracked in `docs/qa/DI_VERSE_V1_12_0_ACCEPTANCE.md`. Live microphone, full-catalogue and physical vMix checks remain release gates.
+
+3D virtual sets are not part of this release. Compositing is done in the browser.
