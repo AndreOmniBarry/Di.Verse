@@ -57,7 +57,19 @@ const results = [];
   // the unclear sentence's audio, just finished (after the screen was cleared)
   await op.evaluate(() => { shownAt = {}; readingUntil = 0; lastChunk = { pcm: new Int16Array(16000), rate: 16000, at: Date.now(), sent: false }; });
   await scr.evaluate(() => { window.__l = ''; }); shown.length = 0;
-  await final('turn with me to Romans ate twenty ate'); await step('captions garble the numbers: "Romans ate twenty ate"', 'Romans 8:28');
+  await final('turn with me to Romans ate twenty ate');
+  // The second transcription is asynchronous: wait for the focus pass and its
+  // verse lookup/push, rather than assuming it completes inside the 700 ms
+  // caption-check window used by the other steps.
+  await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Romans 8:28', { timeout: 5000 }).catch(() => {});
+  const focusState = await op.evaluate(() => ({
+    current: currentVerse && currentVerse.reference,
+    onScreen: onScreen && onScreen.item && onScreen.item.reference,
+    autoPush, queue: queue.map(q => ({ reference: q.reference, source: q.source, confidence: q.confidence, type: q.type })),
+    transcript: [...document.querySelectorAll('#transcriptionFeed .sys')].map(e => e.textContent).filter(t => /listened again|Romans 8:28|queue|ignored|failed/i.test(t)).slice(-8)
+  }));
+  console.log('   focus result:', JSON.stringify(focusState));
+  await step('captions garble the numbers: "Romans ate twenty ate"', 'Romans 8:28');
   const again = await op.evaluate(() => [...document.querySelectorAll('#transcriptionFeed .sys')].map(e => e.textContent).filter(t => /listened again/.test(t)).pop());
   console.log('   transcript:', again);
   results.push(['the second listen is shown in the transcript', again ? 'yes' : 'no', 'yes']);
