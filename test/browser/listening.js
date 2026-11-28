@@ -50,7 +50,9 @@ const results = [];
   await final('chapter eight verse twenty eight'); await step('"chapter eight verse twenty eight"', 'Romans 8:28');
 
   console.log('— Listening again —');
-  await op.evaluate(async () => { await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'CLEAR' }) }); });
+  // Clear through the Operator itself, not the bare endpoint: this also resets
+  // currentVerse/onScreen and the duplicate-suppression screen timestamp.
+  await op.evaluate(async () => { await clearScreen(); });
   await op.waitForTimeout(300);
   // the unclear sentence's audio, just finished (after the screen was cleared)
   await op.evaluate(() => { shownAt = {}; readingUntil = 0; lastChunk = { pcm: new Int16Array(16000), rate: 16000, at: Date.now(), sent: false }; });
