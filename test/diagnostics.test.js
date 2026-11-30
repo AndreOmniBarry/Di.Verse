@@ -43,6 +43,14 @@ test('session diagnostics default to metadata-only and can redact prior wording'
   assert.equal(exported.includes(marker), false);
   assert.match(exported, /wording not stored/);
 
+  // A failed settings write must not silently change the live capture policy.
+  const settingsPath = path.join(paths.LOG_DIR, 'sessions', 'settings.json');
+  fs.mkdirSync(settingsPath);
+  assert.throws(() => diag.setStoreTranscriptText(true));
+  assert.equal(diag.transcriptTextEnabled(), false);
+  assert.equal(fs.existsSync(settingsPath + '.tmp-' + process.pid), false);
+  fs.rmdirSync(settingsPath);
+
   diag.setStoreTranscriptText(true);
   assert.equal(diag.transcriptTextEnabled(), true);
   diag.record('heard', { text: marker, via: 'whisper', words: 6 });
