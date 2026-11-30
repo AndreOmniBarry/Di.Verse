@@ -668,6 +668,7 @@ function connectWS() {
       remoteAudioBridgeInput = msg.inputLabel || '';
       if (remoteAudioBridgeConnected) {
         if (isListening) stopListening();
+        if (typeof stopWaitingForInput === 'function') stopWaitingForInput();
         transcriptionContext = [];
         appendTranscription('[ Windows audio connected: ' + remoteAudioBridgeInput + ' ]', false, true);
         noteOnce('Windows audio is feeding Di.Verse. Use this as the sermon input; the Mac microphone is disabled while this link is active.');
@@ -1539,12 +1540,49 @@ function setApiStatus(state, message) {
   var sourceNode = null;
   var transcribeChain = Promise.resolve(); // one request at a time keeps text in spoken order
 
+  // One start at a time: a double click on Start, or a click while Chrome is
+  // still asking for the microphone, used to open a second stream that was
+  // never closed. The operator's Start / Stop also cancels a pending automatic
+  // restart (the watchdog, a lost input) and stops waiting for an input.
+  var listenStarting = false, restartTimer = null, waitingForInput = null, waitingTimer = null;
   async function toggleListening() {
     if (remoteAudioBridgeConnected) {
       noteOnce('Windows audio is already feeding Di.Verse. Stop the Windows bridge before starting the Mac microphone.');
       return;
     }
-    if (isListening) { stopListening(); } else { await startListening(); }
+    if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; updateListeningUI('off'); return; } // Stop during an automatic restart
+    if (waitingForInput) { stopWaitingForInput(); updateListeningUI('off'); return; }
+    if (listenStarting) return;
+    if (isListening) { stopListening(); } else { await guardedStart(); }
+  }
+  async function guardedStart() {
+    if (listenStarting || isListening) return;
+    listenStarting = true;
+    var btn = document.getElementById('listenBtn');
+    btn.disabled = true; btn.textContent = 'Starting…';
+    try { await startListening(); }
+    finally { listenStarting = false; btn.disabled = false; if (!isListening && !waitingForInput) updateListeningUI('off'); }
+  }
+
+  // A chosen audio input (USB interface, mixer, Focusrite) that disappears is
+  // waited for, never silently replaced by the laptop microphone. Listening
+  // resumes on its own when it is plugged back in.
+  function waitForInput(deviceId) {
+    waitingForInput = deviceId;
+    updateListeningUI('waiting');
+    clearInterval(waitingTimer);
+    waitingTimer = setInterval(resumeIfInputBack, 2000); // in case Chrome sends no devicechange
+  }
+  function stopWaitingForInput() { waitingForInput = null; clearInterval(waitingTimer); waitingTimer = null; }
+  async function resumeIfInputBack() {
+    if (!waitingForInput || listenStarting || isListening) return;
+    try {
+      var devices = await navigator.mediaDevices.enumerateDevices();
+      if (!waitingForInput || !devices.some(function(d) { return d.kind === 'audioinput' && d.deviceId === waitingForInput; })) return;
+    } catch (e) { return; }
+    stopWaitingForInput();
+    appendTranscription('[ Audio input reconnected: listening again ]', false, true);
+    await guardedStart();
   }
 
   // Local-only duration diagnostics: no audio, transcript, reference, device label or credential data.
@@ -1586,8 +1624,20 @@ function setApiStatus(state, message) {
         option.textContent = d.label || ('Audio input ' + (i + 1));
         select.appendChild(option);
       });
-      select.value = inputs.some(function(d) { return d.deviceId === selected; }) ? selected : '';
-      if (selected && !select.value) savePref('audioInput', '');
+      // The saved input stays chosen while it is unplugged (it used to be
+      // forgotten, and the next restart quietly used the laptop microphone).
+      // Without microphone permission Chrome hides device ids: nothing is
+      // known to be missing then.
+      var present = inputs.filter(function(d) { return d.deviceId === selected; })[0];
+      if (present && present.label) savePref('audioInputLabel', present.label);
+      if (selected && !present) {
+        var known = inputs.some(function(d) { return d.deviceId; });
+        var missing = document.createElement('option');
+        missing.value = selected;
+        missing.textContent = (loadPref('audioInputLabel') || 'Chosen audio input') + (known ? ' (not connected)' : '');
+        select.appendChild(missing);
+      }
+      select.value = selected;
     } catch (err) {
       console.warn('[Audio] Could not list input devices:', err.message);
     } finally {
@@ -1595,7 +1645,7 @@ function setApiStatus(state, message) {
     }
   }
   if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
-    navigator.mediaDevices.addEventListener('devicechange', refreshAudioInputs);
+    navigator.mediaDevices.addEventListener('devicechange', function() { refreshAudioInputs().then(resumeIfInputBack); });
   }
 
   async function startListening() {
@@ -1716,25 +1766,54 @@ function setApiStatus(state, message) {
       }
 
     } catch(err) {
+      // release a half-opened stream or AudioContext (e.g. the worklet failed to load)
+      var failed = sessionId === mySession;
+      if (failed) stopListening();
       activeUsesCustomAudioInput = false;
-      updateListeningUI('off');
-      if (err.name === 'NotAllowedError') {
-        showAlert('Microphone access denied. Allow in Chrome and try again.');
-      } else {
-        showAlert('Mic error: ' + err.message);
+      if (!failed) return; // a newer start or a Stop replaced this one
+      if (audioInputId && (err.name === 'NotFoundError' || err.name === 'OverconstrainedError')) {
+        appendTranscription('[ Audio input not connected: waiting for it to come back ]', false, false, true);
+        showAlert('The chosen audio input is not connected. Plug it back in and listening resumes by itself, or choose another input and press Start.');
+        waitForInput(audioInputId);
+        return;
       }
+      updateListeningUI('off');
+      showAlert(micErrorMessage(err));
     }
+  }
+
+  function micErrorMessage(err) {
+    if (err.name === 'NotAllowedError' || err.name === 'SecurityError')
+      return 'Microphone access denied. Allow it in Chrome (the icon in the address bar) and in macOS (System Settings → Privacy & Security → Microphone → Google Chrome), then press Start.';
+    if (err.name === 'NotReadableError' || err.name === 'AbortError')
+      return 'The audio input could not be opened: it may be in use by another app, or it just disconnected. Close apps using it or reconnect it, then press Start. (' + err.message + ')';
+    if (err.name === 'NotFoundError' || err.name === 'OverconstrainedError')
+      return 'No microphone or audio input found. Connect one (or choose System default), then press Start.';
+    return 'Mic error: ' + err.message;
   }
 
   function hardRestart() {
     var was = isListening;
+    var before = audioStream && audioStream.getAudioTracks()[0] ? audioStream.getAudioTracks()[0].label : '';
     stopListening();
-    if (was) setTimeout(function() { startListening(); }, 500);
+    if (!was) return;
+    updateListeningUI('restarting');
+    restartTimer = setTimeout(function() {
+      restartTimer = null;
+      guardedStart().then(function() {
+        var track = audioStream && audioStream.getAudioTracks()[0];
+        // on System default, macOS may have moved to another input (the laptop's own microphone)
+        if (track && before && track.label !== before) showAlert('Listening restarted on a different input: "' + track.label + '" (was "' + before + '"). Check this is the right source.');
+      });
+    }, 500);
   }
 
   function stopListening() {
     isListening = false;
     sessionId++;
+    clearTimeout(restartTimer); restartTimer = null;
+    lastChunk = null; focusUntil = 0;     // a second listen never reaches into a stopped session
+    lastHeartbeat = Date.now();           // the next session's watchdog starts from now
     stopCaptions();
     if (watchdogTimer) { clearInterval(watchdogTimer); watchdogTimer = null; }
     if (workletNode) { try { workletNode.disconnect(); } catch(e) {} workletNode = null; }
@@ -1753,6 +1832,9 @@ function setApiStatus(state, message) {
   // primary: the captions missed this sentence, so Whisper's text is the transcript
   // focus: a second listen to an unclear moment the captions already wrote
   async function sendPCMToWhisper(pcmInt16, rate, mySession, primary, heardAt, focus) {
+    // queued from a session that has since stopped: don't spend quota on it,
+    // and don't make the next session's first sentence wait behind it
+    if (sessionId !== mySession) return;
     try {
       // Convert Int16Array to base64
       var uint8 = new Uint8Array(pcmInt16.buffer);
@@ -2083,6 +2165,13 @@ var base64 = btoa(binary);
       return;
     }
     btn.disabled = false;
+    if (state === 'waiting' || state === 'restarting') {
+      dot.className = 'status-dot ' + (state === 'waiting' ? 'error' : 'warn');
+      label.className = 'listening-label ' + (state === 'waiting' ? 'error' : 'warn');
+      label.textContent = state === 'waiting' ? 'Audio input not connected' : 'Restarting…';
+      btn.textContent = 'Stop';
+      return;
+    }
     dot.className = 'status-dot' + (state==='active'?' active':state==='warn'?' warn':state==='error'?' error':'');
     label.className = 'listening-label' + (state==='active'?' active':state==='warn'?' warn':state==='error'?' error':'');
     label.textContent = state==='active'?'Listening...':state==='warn'?'Slow...':state==='error'?'Recovering...':'Not listening';
