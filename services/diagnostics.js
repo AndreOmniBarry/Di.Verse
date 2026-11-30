@@ -53,7 +53,10 @@ function redactStoredText() {
   let files = 0, records = 0, fields = 0, malformed = 0;
   let names = [];
   try { names = fs.readdirSync(DIR).filter(name => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(name)); }
-  catch (e) { return { files, records, fields, malformed }; }
+  catch (e) {
+    if (e.code === 'ENOENT') return { files, records, fields, malformed };
+    throw new Error('Could not list session logs: ' + e.message);
+  }
   for (const name of names) {
     const target = path.join(DIR, name);
     let raw;
