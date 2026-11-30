@@ -166,7 +166,7 @@ function report(d = today()) {
   if (!advice.length) advice.push('Everything looked healthy. 🙌');
 
   return {
-    day: d, days: days(),
+    day: d, days: days(), privacy: { storeTranscriptText },
     numbers: {
       successRate: success,                      // % of verses on screen that came from speech, not typing
       fromSpeech: fromSpeech.length, typedWhileListening: rescues.length,
