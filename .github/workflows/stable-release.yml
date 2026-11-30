@@ -41,9 +41,47 @@ jobs:
       - name: Run automated tests
         run: npm test
 
+  browser-tests:
+    name: Browser regression gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install SQLite command-line tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes sqlite3
+      - name: Install dependencies (Playwright is pinned in devDependencies)
+        run: npm ci --omit=optional
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      # The four public-domain starter editions only. This is not the owner's
+      # library: the full 57-edition check is scripts/qa-full-catalogue.js,
+      # run on the owner's Mac (see docs/qa/OWNER_RUN_ON_MAC.md).
+      - name: Seed the four public-domain starter translations
+        run: npm run seed
+      - name: Run the seven browser suites sequentially
+        run: npm run test:browser
+      - name: Upload browser test logs and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-tests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: qa-output/browser/
+          if-no-files-found: warn
+          retention-days: 30
+
   packages:
     name: Build Mac and Windows installers
-    needs: tests
+    needs:
+      - tests
+      - browser-tests
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -87,6 +125,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Release Di.Verse v1.12.0')
     needs:
       - tests
+      - browser-tests
       - packages
     runs-on: ubuntu-latest
     permissions:

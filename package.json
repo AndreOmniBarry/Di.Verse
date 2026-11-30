@@ -11,7 +11,8 @@
     "prefetch": "node scripts/prefetch.js",
     "server": "node server.js",
     "bibles": "node scripts/bibles.js",
-    "build:apps": "node scripts/build-apps.js"
+    "build:apps": "node scripts/build-apps.js",
+    "test:browser": "node scripts/run-browser-tests.js"
   },
   "keywords": [],
   "author": "",
@@ -30,5 +31,8 @@
   },
   "optionalDependencies": {
     "better-sqlite3": "^12.11.1"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
   }
 }
