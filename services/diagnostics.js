@@ -57,7 +57,8 @@ function redactStoredText() {
   for (const name of names) {
     const target = path.join(DIR, name);
     let raw;
-    try { raw = fs.readFileSync(target, 'utf8'); } catch (e) { continue; }
+    try { raw = fs.readFileSync(target, 'utf8'); }
+    catch (e) { throw new Error('Could not read session log ' + name + ': ' + e.message); }
     const cleaned = [];
     for (const line of raw.split('\n')) {
       if (!line) continue;
@@ -157,11 +158,11 @@ function report(d = today()) {
   if (heard.length >= 20 && pct(shortSentences, heard.length) > 40) advice.push(`${pct(shortSentences, heard.length)} % of the sentences heard were only 1–3 words — sound reaching the computer in bits. Check the level and that nothing in between (noise gate, Windows enhancements) cuts the voice.`);
   if (missed.length) advice.push(storeTranscriptText
     ? `${missed.length} sentence(s) named a book and a number but no verse came up. Their wording is listed below — send it with the export so the next version understands them.`
-    : `${missed.length} sentence(s) named a book and a number but no verse came up. Their wording was not retained (transcript storage is off).`);
+    : `${missed.length} sentence(s) named a book and a number but no verse came up. Their wording is hidden while transcript storage is off.`);
   if (rescues.length && success != null && success < 90) advice.push(`${rescues.length} verse(s) had to be typed while listening. Compare them with the "missed" list and the heard sentences around the same time to see whether the words were heard wrong (sound) or heard right but not recognised (Di.Verse).`);
   if (nearest.length >= 3) advice.push(storeTranscriptText
     ? `${nearest.length} references named verses that don't exist (e.g. "${nearest[0].said}") — numbers misheard. A clearer feed helps; the closest real verses were offered each time.`
-    : `${nearest.length} references named verses that don't exist — numbers may have been misheard. Their spoken wording was not retained.`);
+    : `${nearest.length} references named verses that don't exist — numbers may have been misheard. Their spoken wording is hidden while transcript storage is off.`);
   if (falseAlarms.length) advice.push(`${falseAlarms.length} verse(s) were cleared within 5 seconds of going up on their own — possible false alarms. The report lists them; if it keeps happening, turn Auto-push off and push from the queue.`);
   if (!advice.length) advice.push('Everything looked healthy. 🙌');
 
