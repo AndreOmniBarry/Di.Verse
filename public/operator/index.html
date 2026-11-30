@@ -1547,6 +1547,9 @@ function setApiStatus(state, message) {
   // pending automatic restart (the watchdog, a lost input) and stops waiting
   // for an input.
   var startClickGuardMs = 400;
+  // Chrome's microphone prompt can sit unanswered: say so after permissionHintMs,
+  // and give up the start after permissionGiveUpMs (Stop works at any time)
+  var permissionHintMs = 8000, permissionGiveUpMs = 60000;
   var startingSession = 0, startClickedAt = 0, restartTimer = null, waitingForInput = null, waitingTimer = null;
   function startInProgress() { return startingSession !== 0 && startingSession === sessionId; }
   async function toggleListening() {
@@ -1669,6 +1672,17 @@ function setApiStatus(state, message) {
     }
     startingSession = mySession;
     updateListeningUI('starting');
+    var permissionHint = setTimeout(function() {
+      if (stale() || stream) return;
+      updateListeningUI('permission');
+      showAlert('Chrome is waiting for microphone permission: allow it with the prompt or the icon in the address bar, or press Stop.');
+    }, permissionHintMs);
+    var permissionGiveUp = setTimeout(function() {
+      if (stale() || stream) return;
+      stopListening();   // this attempt is now stale: if the prompt is answered later, it releases the stream at once
+      showAlert('The microphone request was not answered, so listening did not start. Press Start to try again.');
+    }, permissionGiveUpMs);
+    var clearPermissionTimers = function() { clearTimeout(permissionHint); clearTimeout(permissionGiveUp); };
     var startupAt = performance.now();
     var configStarted = performance.now();
     var configPromise = fetch('/api/transcribe/config').then(function(r) { return r.json(); }).then(function(config) { dvLatencyRecord('mic.config.fetch', performance.now()-configStarted); return config; }).catch(function() { dvLatencyRecord('mic.config.fetch', performance.now()-configStarted); return { chunk: {} }; });
@@ -1688,6 +1702,7 @@ function setApiStatus(state, message) {
       if (audioInputId) audioConstraints.deviceId = { exact: audioInputId };
       var gumStarted = performance.now();
       stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+      clearPermissionTimers();
       dvLatencyRecord('mic.getUserMedia', performance.now()-gumStarted);
       if (stale()) { releaseOwn(); return; }               // Stop (or a newer start) while the microphone was opening
       var refreshStarted = performance.now();
@@ -1805,6 +1820,7 @@ function setApiStatus(state, message) {
       updateListeningUI('off');
       showAlert(micErrorMessage(err));
     } finally {
+      clearPermissionTimers();
       if (startingSession === mySession) startingSession = 0;
     }
   }
@@ -2192,10 +2208,10 @@ var base64 = btoa(binary);
       return;
     }
     btn.disabled = false;
-    if (state === 'waiting' || state === 'restarting' || state === 'starting') {
+    if (state === 'waiting' || state === 'restarting' || state === 'starting' || state === 'permission') {
       dot.className = 'status-dot ' + (state === 'waiting' ? 'error' : 'warn');
       label.className = 'listening-label ' + (state === 'waiting' ? 'error' : 'warn');
-      label.textContent = state === 'waiting' ? 'Audio input not connected' : state === 'starting' ? 'Starting…' : 'Restarting…';
+      label.textContent = { waiting: 'Audio input not connected', starting: 'Starting…', restarting: 'Restarting…', permission: 'Waiting for microphone permission…' }[state];
       btn.textContent = 'Stop';
       return;
     }
