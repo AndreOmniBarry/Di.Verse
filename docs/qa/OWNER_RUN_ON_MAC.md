@@ -9,7 +9,7 @@ From your Di.Verse project folder:
 ```bash
 cd ~/Projects/Di.Verse-rewritten
 git fetch origin
-git switch integration/v1.12.0-rc1
+git switch release/v1.12.0-rc2
 npm ci
 ```
 
@@ -43,7 +43,7 @@ These need the public-domain seed database in the project folder. Seeding writes
 ```bash
 ls db/bible.db || npm run seed
 npx playwright install chromium
-for t in screen-guard listening translations setup-database regression sermon-virtualset; do node test/browser/$t.js || break; done
+npm run test:browser; done
 ```
 
 Run the full automated suite as well:
