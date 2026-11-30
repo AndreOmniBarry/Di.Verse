@@ -39,7 +39,7 @@ function setStoreTranscriptText(enabled) {
   storeTranscriptText = enabled === true;
   fs.mkdirSync(DIR, { recursive: true });
   const temp = SETTINGS_FILE + '.tmp-' + process.pid;
-  fs.writeFileSync(temp, JSON.stringify({ storeTranscriptText }, null, 2) + '\\n');
+  fs.writeFileSync(temp, JSON.stringify({ storeTranscriptText }, null, 2) + '\n');
   fs.renameSync(temp, SETTINGS_FILE);
   return storeTranscriptText;
 }
@@ -52,14 +52,14 @@ function redactStoredText() {
   setStoreTranscriptText(false);
   let files = 0, records = 0, fields = 0, malformed = 0;
   let names = [];
-  try { names = fs.readdirSync(DIR).filter(name => /^\\d{4}-\\d{2}-\\d{2}\\.jsonl$/.test(name)); }
+  try { names = fs.readdirSync(DIR).filter(name => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(name)); }
   catch (e) { return { files, records, fields, malformed }; }
   for (const name of names) {
     const target = path.join(DIR, name);
     let raw;
     try { raw = fs.readFileSync(target, 'utf8'); } catch (e) { continue; }
     const cleaned = [];
-    for (const line of raw.split('\\n')) {
+    for (const line of raw.split('\n')) {
       if (!line) continue;
       let event;
       try { event = JSON.parse(line); }
@@ -75,7 +75,7 @@ function redactStoredText() {
     }
     const temp = target + '.redacting-' + process.pid;
     try {
-      fs.writeFileSync(temp, cleaned.length ? cleaned.join('\\n') + '\\n' : '');
+      fs.writeFileSync(temp, cleaned.length ? cleaned.join('\n') + '\n' : '');
       fs.renameSync(temp, target);
       files++;
     } catch (e) {
@@ -99,8 +99,8 @@ function record(kind, data = {}) {
     if (d !== day) { day = d; fs.mkdirSync(DIR, { recursive: true }); lines = fs.existsSync(file(d)) ? fs.readFileSync(file(d), 'utf8').split('\n').length : 0; }
     if (lines++ > MAX_LINES) return;
     if (kind === 'pushed' && data.why === 'auto') lastAuto = Date.now();
-    if (kind === 'cleared' && lastAuto) data.afterAutoMs = Date.now() - lastAuto;
-    fs.appendFileSync(file(d), JSON.stringify({ t: Date.now(), kind, ...data }) + '\n');
+    if (kind === 'cleared' && lastAuto) saved.afterAutoMs = Date.now() - lastAuto;
+    fs.appendFileSync(file(d), JSON.stringify({ t: Date.now(), kind, ...saved }) + '\n');
   } catch (e) { /* diagnostics must never get in the way of the service */ }
 }
 
