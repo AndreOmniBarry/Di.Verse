@@ -226,6 +226,45 @@ function instrument() {
         { note: `gave up ${gaveUp}, live tracks ${st2.live}, AudioContexts ${st2.contexts}, worklet nodes +${after2.nodes - base.nodes}, caption starts +${after2.caps - base.caps}` });
       if (hasTimers) await op.evaluate(() => { permissionHintMs = __pt[0]; permissionGiveUpMs = __pt[1]; });
 
+      // U4: Stop through the button while the worklet module and the config are
+      // held; the startup already owns its stream and AudioContext. They must be
+      // released at the moment of Stop, before either held promise settles.
+      const guardOver = () => op.waitForFunction(() => typeof startClickedAt !== 'number' || Date.now() - startClickedAt >= startClickGuardMs, null, { timeout: 3000 }).catch(() => {});
+      for (const withNewer of [false, true]) {
+        const id = withNewer ? 'ui-stop-during-worklet-config-newer-session-intact' : 'ui-stop-during-worklet-config-releases-immediately';
+        await reset();
+        let b0 = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
+        await op.evaluate(() => { __hold.worklet = 1; __hold.config = 1; });
+        await clickButton();                                      // Start
+        await held('worklet'); await held('config');              // getUserMedia resolved; AudioContext created
+        const owned = await op.evaluate(() => ({ live: __liveTracks(), ctx: __openContexts() }));
+        await guardOver();
+        await clickButton();                                      // Stop
+        // immediately, with both promises still held
+        const atStop = await op.evaluate(() => ({ live: __liveTracks(), ctx: __openContexts(), held: __held.worklet.length + __held.config.length,
+          listening: isListening, label: document.getElementById('listenLabel').textContent, btn: document.getElementById('listenBtn').textContent.trim() }));
+        const immediate = owned.live === 1 && owned.ctx === 1 && atStop.held === 2 && atStop.live === 0 && atStop.ctx === 0 && !atStop.listening && /not listening/i.test(atStop.label) && /start/i.test(atStop.btn);
+        let newerOk = true, newerNote = '';
+        if (withNewer) {
+          await guardOver();
+          await clickButton();                                    // Start: the newer session (nothing held)
+          newerOk = await until(() => isListening);
+          await snap();
+          b0 = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
+        }
+        await op.evaluate(() => { __release('worklet'); __release('config'); });
+        await op.evaluate(() => new Promise(r => setTimeout(() => setTimeout(r, 0), 0)));
+        const end = await state(); const b1 = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
+        if (withNewer) {
+          const same = await sameAsSnap();
+          newerOk = newerOk && end.listening && end.live === 1 && end.contexts === 1 && same.stream && same.ctx && same.node && same.wd && same.streamLive && same.ctxRunning && /Listening/.test(end.label) && end.alerts.length === 0;
+          newerNote = `; newer session: listening ${end.listening}, kept stream ${same.stream && same.streamLive}, AudioContext ${same.ctx && same.ctxRunning}, worklet ${same.node}, watchdog ${same.wd}, alerts ${end.alerts.length}`;
+        }
+        const inert = b1.nodes === b0.nodes && b1.caps === b0.caps && (withNewer || (!end.listening && end.live === 0 && end.contexts === 0 && /not listening/i.test(end.label)));
+        check(id, immediate && inert && newerOk,
+          { note: `owned before Stop: tracks ${owned.live}, AudioContexts ${owned.ctx}; at Stop (${atStop.held} promises still held): tracks ${atStop.live}, AudioContexts ${atStop.ctx}, label "${atStop.label}"; after release: worklet nodes +${b1.nodes - b0.nodes}, caption starts +${b1.caps - b0.caps}${newerNote}` });
+      }
+
       // U3: a real double click on Start still opens exactly one session
       await reset();
       await op.dblclick('#listenBtn', { timeout: 2000 }).catch(() => {});
@@ -257,12 +296,14 @@ function instrument() {
       await op.evaluate(() => { __hold.worklet = 1; __hold.config = 1; toggleListening(); });
       await held('worklet'); await held('config');
       await op.evaluate(() => toggleListening());               // Stop
+      // released at Stop, while both promises are still held (not merely once they settle)
+      const atStop2 = await op.evaluate(() => ({ live: __liveTracks(), ctx: __openContexts(), held: __held.worklet.length + __held.config.length }));
       await op.evaluate(() => __release('worklet'));
       await op.evaluate(() => __release('config'));
-      const released2 = await until(() => __liveTracks() === 0 && __openContexts() === 0);
+      const released2 = atStop2.held === 2 && atStop2.live === 0 && atStop2.ctx === 0 && await until(() => __liveTracks() === 0 && __openContexts() === 0);
       s1 = await state(); after = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
       check('race-stop-during-worklet-and-config', released2 && !s1.listening && after.nodes === base.nodes && after.caps === base.caps && !/Listening/.test(s1.label),
-        { note: `listening ${s1.listening}, live tracks ${s1.live}, AudioContexts ${s1.contexts}, worklet nodes +${after.nodes - base.nodes}, caption starts +${after.caps - base.caps}, label "${s1.label}"` });
+        { note: `at Stop (${atStop2.held} held): tracks ${atStop2.live}, AudioContexts ${atStop2.ctx}; after release: listening ${s1.listening}, live tracks ${s1.live}, AudioContexts ${s1.contexts}, worklet nodes +${after.nodes - base.nodes}, caption starts +${after.caps - base.caps}, label "${s1.label}"` });
 
       // R3: an old start (held at the microphone) finishes after a newer session is running
       await reset();
