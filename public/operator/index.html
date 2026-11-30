@@ -1360,6 +1360,15 @@ async function clearScreen() {
 // Top-level so sendPCMToWhisper can reach it (it used to be nested inside
 // startListening, so every detection threw "handleDetection is not defined").
 var cuesDone = {}; // sentence number → cues already acted on in it
+// Spoken navigation cues ("next verse", "take it back", "verse 17", "read that
+// again", reading on) apply only while fresh. heardAt is when the words were
+// heard: live captions ~0.1 s before the detection answer; Whisper, the end of
+// the sentence's audio, so the age is its queue wait + transcription + detect.
+// Normal Whisper (no backlog) answers within a few seconds; the page's own
+// captions/Whisper "same words" window is 8 s (addToQueue). 12 s keeps every
+// normal Whisper cue and refuses those only a backlog or a provider timeout
+// (20 s each) can produce, which would step a screen the preacher has moved on from.
+var CUE_MAX_AGE_MS = 12000;
 var handledInUtt = {}; // sentence number → verses already shown or queued from it
 async function handleDetection(detection, meta) {
   meta = meta || {};
@@ -1457,6 +1466,9 @@ async function handleDetection(detection, meta) {
     if (meta.utt == null || done[sig]) return; // the same cue heard again in the same sentence
     done[sig] = true;
     var said = cmd.follow ? 'reading on' : cmd.kind === 'step' ? (cmd.dir === 'next' ? 'next ' : 'previous ') + cmd.unit : cmd.kind === 'repeat' ? 'repeat current passage' : 'verse ' + cmd.verse;
+    // too old to act on: no push, no queue card, no translation or reading-lock change
+    var cueAge = meta.heardAt ? Date.now() - meta.heardAt : 0;
+    if (cueAge > CUE_MAX_AGE_MS) { appendTranscription('[ "' + said + '" ignored — heard ' + Math.round(cueAge / 1000) + ' s ago; spoken cues apply for ' + CUE_MAX_AGE_MS / 1000 + ' s ]', false, true); return; }
     if (cmd.follow) readingUntil = Date.now() + 12000;
     var nav = Object.assign({}, detection.verseData, { confidence: 0.95, type: 'explicit', source: 'cue' });
     // "read the next verse in the NKJV": the edition changes with the step (its real text came back)

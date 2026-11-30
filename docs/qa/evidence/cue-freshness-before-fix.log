@@ -1,0 +1,32 @@
+— Replay of the screenshot (one long caption sentence) —
+interim: "...high priest...tempted like as we are..."            → screen: (none)
+interim grows: "...and Jacob said I will not let you go..."      → screen: (none)
+interim grows: "...the Book of Genesis 32:36" (doesn't exist)    → screen: (none)
+final of that whole sentence arrives                             → screen: (none)
+"in the Book of Genesis 32:32 it says therefore"                 → screen: Genesis 32:32
+   queue top: Genesis 32:32, Genesis 32:22–32, Genesis 32:16?, Genesis 32:26?
+preacher quotes Genesis 32:26 exactly                            → screen: Genesis 32:32
+"...Jabez...Hannah cried unto the Lord" (suggestions)            → screen: Genesis 32:32
+Hebrews 4:15 quoted again 1 min later (shown recently)           → screen: Genesis 32:32
+   transcript note: undefined
+— Race: a late answer about older words —
+late "John 3:16" result after the operator showed Romans 8:28    → screen: Romans 8:28
+— A long sentence's final repeats references caught mid-sentence —
+interim: Philippians 4:13                                        → screen: Philippians 4:13
+interim grows: ...Isaiah 40:31                                   → screen: Isaiah 40:31
+final of the whole sentence                                      → screen: Isaiah 40:31
+— Explicitly naming a recent verse again brings it back —
+"so again Hebrews 4:15 says"                                     → screen: Hebrews 4:15
+— Spoken navigation cues: freshness —
+   ✓ fresh "next verse" (1 s old) moves the screen — screen John 3:17, pushes 1
+   ✓ the same cue again in the same sentence does not step twice — screen John 3:17, pushes 1
+   ✓ cue 11 s old (inside the 12 s window) still works — screen Romans 8:29, pushes 1
+   ✗ expired "next verse" (next, 13 s old, screen unchanged) is ignored — screen Psalms 23:2, pushes 1, queued false, note "[ "next verse" → Psalms 23:2 ] "
+   ✗ expired "take it back" (previous, 13 s old, screen unchanged) is ignored — screen Psalms 23:3, pushes 1, queued false, note "[ "previous verse" → Psalms 23:3 ] "
+   ✗ expired "go to verse 5" (direct verse, 13 s old, screen unchanged) is ignored — screen Psalms 23:5, pushes 1, queued false, note "[ "verse 5" → Psalms 23:5 ] "
+   ✗ expired "read that again" (repeat, 13 s old, screen unchanged) is ignored — screen Psalms 23:2, pushes 1, queued false, note "[ "repeat current passage" → Psalms 23:2 ] "
+   ✓ expired cue after a screen change is ignored — screen John 3:16, pushes 0, queued false
+   ✓ queue-first: fresh cue goes to the queue once, screen unchanged — target Psalms 23:2, queue ["Psalms 23:2"], pushes 0
+   ✗ queue-first: expired cue is not queued — target Psalms 23:5, queue ["Psalms 23:5"]
+
+✗ expired "next verse" (next, 13 s old, screen unchanged) is ignored

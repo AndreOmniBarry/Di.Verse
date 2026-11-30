@@ -76,6 +76,69 @@ const expect = [];
   console.log('— Explicitly naming a recent verse again brings it back —');
   await op.evaluate(() => { shownAt['Hebrews 4:15'] = Date.now() - 60000; });
   await final('so again Hebrews 4:15 says', 10); await screen('"so again Hebrews 4:15 says"');
+
+  // Spoken navigation cues have a freshness window (CUE_MAX_AGE_MS in the
+  // Operator page). Each case: a known verse on screen, the real /api/detect
+  // answer for the cue, handed to handleDetection with a chosen heardAt, so
+  // every age is exact. "Screen stable for a minute" = lastScreenChange set
+  // 60 s back; pushes are counted at broadcast().
+  console.log('— Spoken navigation cues: freshness —');
+  const LIMIT = await op.evaluate(() => typeof CUE_MAX_AGE_MS === 'number' ? CUE_MAX_AGE_MS : 12000);
+  await op.evaluate(() => { window.__pushes = 0; const real = broadcast; window.broadcast = function(p) { if (p && p.action === 'SHOW_VERSE') window.__pushes++; return real.apply(this, arguments); }; });
+  const cueResults = [];
+  const cueCheck = (label, ok, note) => { cueResults.push([label, ok]); console.log(`   ${ok ? '✓' : '✗'} ${label}${note ? ' — ' + note : ''}`); };
+  let cueUtt = 9000;
+  // put ref on screen; stable: the screen last changed a minute ago
+  const onAir = (ref, stable = true) => op.evaluate(async ([ref, stable]) => {
+    await quickGo.call(null, (document.getElementById('quickRef').value = ref));
+    queue.length = 0; renderQueue(); recentlyQueued = {};   // the quick search queued the starting verse: start each case clean
+    if (stable) lastScreenChange = Date.now() - 60000;
+    window.__pushes = 0;
+  }, [ref, stable]);
+  // the cue as the detection route answers it, handed over aged ageMs
+  const cue = (text, ageMs, utt) => op.evaluate(async ([text, ageMs, utt]) => {
+    const cur = { book: currentVerse.book, chapter: currentVerse.chapter, verse: currentVerse.verse, verseEnd: currentVerse.verseEnd, translation: baseTranslation(currentVerse.translation) };
+    const d = await fetch('/api/detect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, activeTranslation, fast: true, current: cur, cues: true, via: 'captions' }) }).then(r => r.json());
+    await handleDetection(d, { utt, heardAt: Date.now() - ageMs });
+    return { type: d.type, target: d.verseData && d.verseData.reference };
+  }, [text, ageMs, utt]);
+  const now = () => op.evaluate(() => ({ screen: currentVerse && currentVerse.reference, pushes: __pushes, queue: queue.map(q => q.reference),
+    note: [...document.querySelectorAll('#transcriptionFeed .sys')].map(e => e.textContent).pop() || '' }));
+  await op.evaluate(() => { autoPush = true; });
+
+  // 1. fresh cue: moves exactly once
+  await onAir('john 3 16');
+  let u = cueUtt++, r = await cue('next verse', 1000, u), st = await now();
+  cueCheck('fresh "next verse" (1 s old) moves the screen', r.type === 'navigate' && st.screen === 'John 3:17' && st.pushes === 1, `screen ${st.screen}, pushes ${st.pushes}`);
+  // 2. duplicate cue in the same sentence (interim then final): not a second step
+  await cue('next verse', 900, u); st = await now();
+  cueCheck('the same cue again in the same sentence does not step twice', st.screen === 'John 3:17' && st.pushes === 1, `screen ${st.screen}, pushes ${st.pushes}`);
+  // 3. just inside the window
+  await onAir('romans 8 28');
+  r = await cue('next verse', LIMIT - 1000, cueUtt++); st = await now();
+  cueCheck(`cue ${(LIMIT - 1000) / 1000} s old (inside the ${LIMIT / 1000} s window) still works`, st.screen === 'Romans 8:29' && st.pushes === 1, `screen ${st.screen}, pushes ${st.pushes}`);
+  // 4. expired, screen unchanged since: no step, no queue card, for every cue kind
+  for (const [text, start, kind] of [['next verse', 'psalm 23 1', 'next'], ['take it back', 'psalm 23 4', 'previous'], ['go to verse 5', 'psalm 23 1', 'direct verse'], ['read that again', 'psalm 23 2', 'repeat']]) {
+    await onAir(start);
+    const before = await now();
+    r = await cue(text, LIMIT + 1000, cueUtt++); st = await now();
+    cueCheck(`expired "${text}" (${kind}, ${(LIMIT + 1000) / 1000} s old, screen unchanged) is ignored`, r.type === 'navigate' && st.pushes === 0 && st.screen === before.screen && !st.queue.includes(r.target) && /ignored/i.test(st.note),
+      `screen ${st.screen}, pushes ${st.pushes}, queued ${st.queue.includes(r.target)}, note "${st.note}"`);
+  }
+  // 5. expired, and the screen changed after it was heard
+  await onAir('john 3 16', false);
+  r = await cue('next verse', LIMIT + 1000, cueUtt++); st = await now();
+  cueCheck('expired cue after a screen change is ignored', st.pushes === 0 && st.screen === 'John 3:16' && !st.queue.includes(r.target), `screen ${st.screen}, pushes ${st.pushes}, queued ${st.queue.includes(r.target)}`);
+  // 6. queue-first (auto-push off): a fresh cue is queued once, not pushed
+  await op.evaluate(() => { autoPush = false; });
+  await onAir('psalm 23 1');
+  u = cueUtt++; r = await cue('next verse', 1000, u); await cue('next verse', 900, u); st = await now();
+  cueCheck('queue-first: fresh cue goes to the queue once, screen unchanged', st.pushes === 0 && st.screen === 'Psalms 23:1' && st.queue.filter(q => q === r.target).length === 1, `target ${r.target}, queue ${JSON.stringify(st.queue)}, pushes ${st.pushes}`);
+  // 7. queue-first: an expired cue is not queued as if fresh
+  await onAir('psalm 23 4');
+  r = await cue('next verse', LIMIT + 1000, cueUtt++); st = await now();
+  cueCheck('queue-first: expired cue is not queued', st.pushes === 0 && !st.queue.includes(r.target), `target ${r.target}, queue ${JSON.stringify(st.queue)}`);
+  await op.evaluate(() => { autoPush = true; });
   await b.close();
   const want = {
     'final of that whole sentence arrives': '(none)',          // the quote waits in the queue (checked below)
@@ -93,6 +156,7 @@ const expect = [];
   try {
     assert.deepStrictEqual(errs, [], 'page errors');
     for (const [label, screen] of expect) if (want[label]) assert.strictEqual(screen, want[label], label);
+    for (const [label, ok] of cueResults) assert.ok(ok, label);
     console.log('\n✓ screen guard holds');
   } finally { srv.kill(); fs.rmSync(data, { recursive: true, force: true }); }
 })().catch(err => { console.error('\n✗ ' + err.message); srv.kill(); process.exit(1); });
