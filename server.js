@@ -324,7 +324,7 @@ async function handleAudioBridgeMessage(ws, data, isBinary) {
         action: 'AUDIO_TRANSCRIPT', text: result.body.text,
         provider: result.body.provider, model: result.body.model, language: result.body.language,
         elapsedMs: result.body.elapsedMs, audioDuration: result.body.audioDuration, warning: result.body.warning,
-        sequence: meta.sequence, heardAt: Date.now(), inputLabel: ws.audioInputLabel || 'Windows audio input',
+        sequence: meta.sequence, heardAt: meta.heardAt, inputLabel: ws.audioInputLabel || 'Windows audio input',
       });
     }).catch(err => {
       console.error('[Audio Bridge] Transcription queue failed:', err.message);
@@ -343,7 +343,9 @@ async function handleAudioBridgeMessage(ws, data, isBinary) {
     alertOperator({ action: 'AUDIO_BRIDGE_STATUS', connected: true, inputLabel: ws.audioInputLabel, sampleRate: ws.audioSampleRate });
   } else if (msg.action === 'AUDIO_CHUNK') {
     if (!Number.isSafeInteger(msg.sequence) || msg.sampleRate !== 16000) return;
-    ws.pendingAudioMeta = { sequence: msg.sequence, sampleRate: msg.sampleRate };
+    // Stamp the chunk as it reaches the Mac, before it waits for Whisper.
+    // The operator's stale-cue guard needs queue + provider time included.
+    ws.pendingAudioMeta = { sequence: msg.sequence, sampleRate: msg.sampleRate, heardAt: Date.now() };
   } else if (msg.action === 'AUDIO_BRIDGE_STOP') {
     alertOperator({ action: 'AUDIO_BRIDGE_STATUS', connected: false, inputLabel: ws.audioInputLabel || 'Windows audio input' });
     ws.pendingAudioMeta = null;

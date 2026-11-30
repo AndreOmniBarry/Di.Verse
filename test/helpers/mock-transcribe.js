@@ -19,6 +19,8 @@ global.fetch = async (url, init) => {
   }
   const mode = u.includes('groq.com') ? process.env.MOCK_GROQ : process.env.MOCK_OPENAI;
   if (mode !== 'ok') return json({ error: { message: 'mock failure', code: mode === '429q' ? 'insufficient_quota' : null } }, parseInt(mode));
+  const delayMs = Math.max(0, Number(process.env.MOCK_TRANSCRIBE_DELAY_MS) || 0);
+  if (delayMs) await new Promise(resolve => setTimeout(resolve, delayMs));
   return json({ text: (u.includes('groq.com') ? 'groq' : 'openai') + ' heard John 3 16' });
 };
 
