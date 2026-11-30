@@ -1551,6 +1551,10 @@ function setApiStatus(state, message) {
   // and give up the start after permissionGiveUpMs (Stop works at any time)
   var permissionHintMs = 8000, permissionGiveUpMs = 60000;
   var startingSession = 0, startClickedAt = 0, restartTimer = null, waitingForInput = null, waitingTimer = null;
+  // Cleanup handles of startup attempts that hold a stream / AudioContext but
+  // have not committed yet. stopListening() releases them at once (Stop, or a
+  // newer start). Each handle releases only its own attempt's resources.
+  var pendingStartups = [];
   function startInProgress() { return startingSession !== 0 && startingSession === sessionId; }
   async function toggleListening() {
     if (remoteAudioBridgeConnected) {
@@ -1666,10 +1670,15 @@ function setApiStatus(state, message) {
     var mySession = ++sessionId;
     var stale = function() { return sessionId !== mySession; };
     var stream = null, ctx = null;
-    function releaseOwn() {
+    function releaseOwn() {   // idempotent; touches only this attempt's locals
       if (ctx) { try { ctx.close(); } catch (e) {} ctx = null; }
       if (stream) { try { stream.getTracks().forEach(function(t) { t.onended = null; t.stop(); }); } catch (e) {} stream = null; }
     }
+    // registered after this attempt's own stopListening() above, so a newer
+    // start can release this attempt, never the other way round
+    var handle = { session: mySession, release: releaseOwn };
+    pendingStartups.push(handle);
+    function forgetHandle() { var i = pendingStartups.indexOf(handle); if (i >= 0) pendingStartups.splice(i, 1); }
     startingSession = mySession;
     updateListeningUI('starting');
     var permissionHint = setTimeout(function() {
@@ -1727,6 +1736,7 @@ function setApiStatus(state, message) {
       if (stale()) { releaseOwn(); return; }               // Stop (or a newer start) while the worklet / config loaded
 
       // Commit point: nothing below awaits, so this attempt is the session
+      forgetHandle();
       audioStream = stream; audioCtx = ctx; stream = null; ctx = null;
       activeUsesCustomAudioInput = useCustomInput;
       var tconf = setupResults[1] || { chunk: {} };
@@ -1821,6 +1831,7 @@ function setApiStatus(state, message) {
       showAlert(micErrorMessage(err));
     } finally {
       clearPermissionTimers();
+      forgetHandle();
       if (startingSession === mySession) startingSession = 0;
     }
   }
@@ -1854,6 +1865,9 @@ function setApiStatus(state, message) {
   function stopListening() {
     isListening = false;
     sessionId++;
+    // every pending startup is now stale: release what each one owns, now
+    // (they hold nothing of the committed session)
+    pendingStartups.splice(0).forEach(function(h) { h.release(); });
     clearTimeout(restartTimer); restartTimer = null;
     lastChunk = null; focusUntil = 0;     // a second listen never reaches into a stopped session
     lastHeartbeat = Date.now();           // the next session's watchdog starts from now
