@@ -177,13 +177,13 @@ function report(d = today()) {
     },
     advice,
     examples: {
-      missed: missed.slice(-15).map(m => ({ t: m.t, text: m.text || null })),
+      missed: missed.slice(-15).map(m => ({ t: m.t, text: storeTranscriptText ? (m.text || null) : null })),
       typed: rescues.slice(-15).map(r => ({ t: r.t, ref: r.ref })),
       falseAlarms: falseAlarms.slice(-10).map(c => {
         const p = pushes.filter(x => x.t <= c.t && x.why === 'auto').pop();
         return { t: c.t, ref: p && p.ref };
       }),
-      nearest: nearest.slice(-10).map(n => ({ t: n.t, said: n.said || null })),
+      nearest: nearest.slice(-10).map(n => ({ t: n.t, said: storeTranscriptText ? (n.said || null) : null })),
     },
   };
 }
@@ -196,7 +196,14 @@ function exportText(d = today()) {
   const out = [`Di.Verse session report — ${d}`, ''];
   for (const [k, v] of Object.entries(r.numbers)) out.push(`${k}: ${v == null ? '—' : v}`);
   out.push('', 'What to look at:', ...r.advice.map(a => '• ' + a), '', 'Timeline:');
-  for (const e of load(d)) {
+  for (const e of load(d).map(event => {
+    if (storeTranscriptText) return event;
+    const safe = { ...event };
+    delete safe.text;
+    delete safe.said;
+    delete safe.cue;
+    return safe;
+  })) {
     if (e.kind === 'audio') continue;
     const what = e.kind === 'heard' ? (e.text ? `heard (${e.via || '?'}): "${e.text}"` : `heard (${e.via || '?'}): [wording not stored${e.words ? ', ' + e.words + ' words' : ''}]`) : e.kind === 'found' ? `found ${e.ref} [${e.source}]`
       : e.kind === 'missed' ? (e.text ? `MISSED: "${e.text}"` : 'MISSED reference phrase [wording not stored]') : e.kind === 'cue' ? (e.cue ? `cue "${e.cue}" → ${e.ref}` : `voice cue → ${e.ref}`) : e.kind === 'nearest' ? (e.said ? `doesn't exist: ${e.said}` : 'doesn\'t exist: [spoken wording not stored]')
