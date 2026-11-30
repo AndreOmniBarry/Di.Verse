@@ -80,7 +80,7 @@ function runSuite(suite) {
   return new Promise(resolve => {
     const child = spawn(process.execPath, args, {
       cwd: ROOT,
-      env: { ...process.env, NODE_NO_WARNINGS: process.env.NODE_NO_WARNINGS || '1' },
+      env: process.env,
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: !IS_WINDOWS,
       windowsHide: true
