@@ -96,9 +96,22 @@ function record(kind, data = {}) {
       if (lastFound.size > 200) lastFound.clear();
     }
     const d = today();
-    if (d !== day) { day = d; fs.mkdirSync(DIR, { recursive: true }); lines = fs.existsSync(file(d)) ? fs.readFileSync(file(d), 'utf8').split('\n').length : 0; }
+    if (d !== day) {
+      day = d;
+      fs.mkdirSync(DIR, { recursive: true });
+      lines = fs.existsSync(file(d)) ? fs.readFileSync(file(d), 'utf8').split('\n').length : 0;
+    }
     if (lines++ > MAX_LINES) return;
     if (kind === 'pushed' && data.why === 'auto') lastAuto = Date.now();
+
+    // Keep operational metadata, references and counts. Verbatim wording is
+    // retained only after the operator explicitly enables it in Settings.
+    const saved = { ...data };
+    if (!storeTranscriptText) {
+      delete saved.text;
+      delete saved.said;
+      delete saved.cue;
+    }
     if (kind === 'cleared' && lastAuto) saved.afterAutoMs = Date.now() - lastAuto;
     fs.appendFileSync(file(d), JSON.stringify({ t: Date.now(), kind, ...saved }) + '\n');
   } catch (e) { /* diagnostics must never get in the way of the service */ }
