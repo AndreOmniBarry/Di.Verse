@@ -1547,6 +1547,24 @@ function setApiStatus(state, message) {
     if (isListening) { stopListening(); } else { await startListening(); }
   }
 
+  // Local-only duration diagnostics: no audio, transcript, reference, device label or credential data.
+  var dvLatencySamples = Object.create(null);
+  function dvLatencyRecord(phase, duration) {
+    var ms = Math.round(Math.max(0, duration) * 10) / 10;
+    var list = dvLatencySamples[phase] || (dvLatencySamples[phase] = []);
+    list.push(ms); if (list.length > 40) list.shift();
+    console.info('[Di.Verse timing]', phase, ms + 'ms');
+  }
+  window.DiVerseLatencyReport = function() {
+    var report = {};
+    Object.keys(dvLatencySamples).forEach(function(phase) {
+      var sorted = dvLatencySamples[phase].slice().sort(function(a,b) { return a-b; });
+      if (!sorted.length) return;
+      var median = sorted.length % 2 ? sorted[(sorted.length-1)/2] : (sorted[sorted.length/2-1]+sorted[sorted.length/2])/2;
+      report[phase] = { count: sorted.length, medianMs: Math.round(median*10)/10, p95Ms: sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*0.95)-1)] };
+    });
+    console.info('[Di.Verse timing summary]', report); return report;
+  };
   var audioInputRefreshInFlight = false;
   async function refreshAudioInputs() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
@@ -1583,6 +1601,9 @@ function setApiStatus(state, message) {
   async function startListening() {
     stopListening();
     var mySession = ++sessionId;
+    var startupAt = performance.now();
+    var configStarted = performance.now();
+    var configPromise = fetch('/api/transcribe/config').then(function(r) { return r.json(); }).then(function(config) { dvLatencyRecord('mic.config.fetch', performance.now()-configStarted); return config; }).catch(function() { dvLatencyRecord('mic.config.fetch', performance.now()-configStarted); return { chunk: {} }; });
 
     try {
       var audioInputId = document.getElementById('audioInputSelect').value || loadPref('audioInput') || '';
@@ -1597,8 +1618,11 @@ function setApiStatus(state, message) {
       };
       activeUsesCustomAudioInput = !!audioInputId;
       if (audioInputId) audioConstraints.deviceId = { exact: audioInputId };
+      var gumStarted = performance.now();
       audioStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
-      await refreshAudioInputs();
+      dvLatencyRecord('mic.getUserMedia', performance.now()-gumStarted);
+      var refreshStarted = performance.now();
+      refreshAudioInputs().then(function() { dvLatencyRecord('mic.deviceRefresh', performance.now()-refreshStarted); });
       var inputTrack = audioStream.getAudioTracks()[0];
       if (inputTrack) {
         var inputSettings = inputTrack.getSettings ? inputTrack.getSettings() : {};
@@ -1607,23 +1631,27 @@ function setApiStatus(state, message) {
       }
 
       // Native rate; the worklet downsamples to 16 kHz itself
+      var ctxStarted = performance.now();
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      dvLatencyRecord('mic.audioContext.create', performance.now()-ctxStarted);
 
-      // Load PCM worklet
-      await audioCtx.audioWorklet.addModule('/worklets/pcm-processor.js');
-
+      // Worklet loading and config retrieval run concurrently.
+      var workletStarted = performance.now();
+      var workletPromise = audioCtx.audioWorklet.addModule('/worklets/pcm-processor.js');
+      var setupResults = await Promise.all([workletPromise, configPromise]);
+      dvLatencyRecord('mic.worklet.load', performance.now()-workletStarted);
+      var tconf = setupResults[1] || { chunk: {} };
       sourceNode = audioCtx.createMediaStreamSource(audioStream);
-
-      // Chunk length depends on the transcription provider (see /api/transcribe/config)
-      var tconf = { chunk: {} };
-      try { tconf = await (await fetch('/api/transcribe/config')).json(); } catch (e) {}
       if (!tconf.provider) reportProblem('No listening key yet — add a free Groq key in Settings (top right)');
       whisperReady = !!tconf.provider;
+      var graphStarted = performance.now();
       workletNode = new AudioWorkletNode(audioCtx, 'pcm-processor', { processorOptions: tconf.chunk || {} });
+      var firstHeartbeat = false;
 
       workletNode.port.onmessage = function(e) {
         if (sessionId !== mySession) return;
         lastHeartbeat = Date.now(); // audio is flowing
+        if (!firstHeartbeat) { firstHeartbeat = true; dvLatencyRecord('mic.firstAudioHeartbeat', performance.now()-startupAt); }
 
         // Level meter
         if (e.data.level !== undefined) {
@@ -1656,10 +1684,12 @@ function setApiStatus(state, message) {
 
       sourceNode.connect(workletNode);
       workletNode.connect(audioCtx.destination);
+      dvLatencyRecord('mic.audioGraph.connect', performance.now()-graphStarted);
       if (!activeUsesCustomAudioInput) startCaptions(mySession);
 
       isListening = true;
       updateListeningUI('active');
+      dvLatencyRecord('mic.start.ready', performance.now()-startupAt);
       appendTranscription('[ Listening started — PCM capture active ]', false, true);
 
       // Watchdog
