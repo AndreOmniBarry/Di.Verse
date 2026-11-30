@@ -43,7 +43,7 @@ These need the public-domain seed database in the project folder. Seeding writes
 ```bash
 ls db/bible.db || npm run seed
 npx playwright install chromium
-npm run test:browser; done
+npm run test:browser
 ```
 
 Run the full automated suite as well:
