@@ -1,0 +1,338 @@
+// Browser harness: microphone lifecycle, caption/Whisper handoff and
+// projection responsiveness on the real Operator and projection pages.
+//
+//   node test/browser/mic-lifecycle.js [results.json]
+//   MIC_LONG_SECONDS=600 node test/browser/mic-lifecycle.js   (prolonged run)
+//
+// Real Chromium with a fake audio device (getUserMedia, AudioContext, the PCM
+// worklet and its chunking are all real). Chrome's speech recognition is
+// replaced by a scripted stand-in so captions can be healthy, silent or
+// blocked on demand; /api/transcribe is answered locally with a chosen delay,
+// so no key or internet is needed. Startup phases come from Track A's
+// window.DiVerseLatencyReport(); this harness adds no app instrumentation.
+// Records outcome codes and durations only: no audio and no real speech.
+const { spawn, execSync } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
+let chromium;
+try { chromium = require('playwright').chromium; } catch (e) { chromium = require(execSync('npm root -g').toString().trim() + '/playwright').chromium; }
+const ROOT = path.join(__dirname, '..', '..');
+const OUT = process.argv[2];
+const LONG_SECONDS = Number(process.env.MIC_LONG_SECONDS || 60);
+const freePort = () => new Promise((resolve, reject) => { const p = net.createServer(); p.once('error', reject); p.listen(0, '127.0.0.1', () => { const n = p.address().port; p.close(() => resolve(n)); }); });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const stats = xs => { const s = xs.slice().sort((a, b) => a - b); if (!s.length) return null; const q = p => s[Math.min(s.length - 1, Math.ceil(s.length * p) - 1)];
+  return { n: s.length, min: +s[0].toFixed(1), median: +(s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2).toFixed(1), p95: +q(0.95).toFixed(1), max: +s[s.length - 1].toFixed(1) }; };
+
+// Synthetic "speech": 2 s bursts of syllable-rate modulated noise, 1.2 s of
+// near-silence between them (enough for the worklet to cut a sentence).
+// Not speech; nothing is recognised from it.
+function speechLikeWav(file, seconds = 30, rate = 48000) {
+  const n = seconds * rate, data = Buffer.alloc(n * 2);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1;
+  for (let i = 0; i < n; i++) {
+    const t = i / rate, inBurst = (t % 3.2) < 2.0;
+    const env = inBurst ? 0.25 * (0.55 + 0.45 * Math.sin(2 * Math.PI * 4 * t)) : 0.0005;
+    data.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(rnd() * env * 32767))), i * 2);
+  }
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + data.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
+  h.write('data', 36); h.writeUInt32LE(data.length, 40);
+  fs.writeFileSync(file, Buffer.concat([h, data]));
+}
+
+const results = [];
+function record(id, outcome, detail = {}) {
+  results.push({ id, outcome, ...detail });
+  const mark = outcome === 'PASS' ? '✓' : outcome === 'INFO' ? '·' : '✗';
+  console.log(`  ${mark} ${outcome.padEnd(4)} ${id}${detail.note ? ' — ' + detail.note : ''}${detail.timing ? ' ' + JSON.stringify(detail.timing) : ''}`);
+}
+const check = (id, cond, detail) => record(id, cond ? 'PASS' : 'FAIL', detail);
+
+// Installed in the Operator page before its own scripts run
+function instrument() {
+  const md = navigator.mediaDevices;
+  const realGum = md.getUserMedia.bind(md), realEnum = md.enumerateDevices.bind(md);
+  window.__mic = { calls: 0, tracks: [], contexts: [], fail: null, unplugged: new Set(), usb: true };
+  md.getUserMedia = async function(c) {
+    window.__mic.calls++;
+    if (window.__mic.fail) { const f = window.__mic.fail; const e = new Error(f.message || f.name); e.name = f.name; throw e; }
+    const want = c && c.audio && c.audio.deviceId && c.audio.deviceId.exact;
+    if (want && (window.__mic.unplugged.has(want) || (want === 'usb-test' && !window.__mic.usb))) { const e = new Error('Requested device not found'); e.name = 'OverconstrainedError'; e.constraint = 'deviceId'; throw e; }
+    const audio = Object.assign({}, c.audio); delete audio.deviceId;    // the fake device stands in for the USB interface
+    const stream = await realGum({ audio });
+    stream.getAudioTracks().forEach(t => { t.__device = want || 'default'; window.__mic.tracks.push(t); });
+    return stream;
+  };
+  md.enumerateDevices = async function() {
+    const list = await realEnum();
+    return window.__mic.usb ? list.concat([{ kind: 'audioinput', deviceId: 'usb-test', label: 'USB Audio Interface (test)', groupId: 'usb' }]) : list;
+  };
+  window.__liveTracks = () => window.__mic.tracks.filter(t => t.readyState === 'live').length;
+  const RealCtx = window.AudioContext;
+  window.AudioContext = function(o) { const ctx = new RealCtx(o); window.__mic.contexts.push(ctx); return ctx; };
+  window.AudioContext.prototype = RealCtx.prototype;
+  window.__openContexts = () => window.__mic.contexts.filter(c => c.state !== 'closed').length;
+
+  // Scripted stand-in for Chrome speech recognition
+  window.__cap = { mode: 'healthy', instances: 0, starts: 0, live: null };
+  function FakeRec() { window.__cap.instances++; this.continuous = false; this.interimResults = false; this.lang = 'en-US'; }
+  FakeRec.prototype.start = function() {
+    window.__cap.starts++;
+    window.__cap.live = this;
+    if (window.__cap.mode === 'blocked') { setTimeout(() => { this.onerror && this.onerror({ error: 'not-allowed' }); this.onend && this.onend(); }, 20); }
+  };
+  FakeRec.prototype.stop = FakeRec.prototype.abort = function() { if (window.__cap.live === this) window.__cap.live = null; };
+  window.SpeechRecognition = window.webkitSpeechRecognition = FakeRec;
+  window.__caption = (text, final) => {
+    const r = window.__cap.live; if (!r || !r.onresult) return false;
+    const res = [{ transcript: text }]; res.isFinal = !!final;
+    r.onresult({ resultIndex: 0, results: [res] });
+    return true;
+  };
+  window.__captionEnd = () => { const r = window.__cap.live; if (r && r.onend) r.onend(); };
+}
+
+(async () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-mic-'));
+  fs.mkdirSync(path.join(data, 'db'));
+  execSync(`sqlite3 "${path.join(ROOT, 'db', 'bible.db')}" ".backup '${path.join(data, 'db', 'bible.db')}'"`);
+  const PORT = await freePort(), base = 'http://localhost:' + PORT;
+  const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, PORT: String(PORT), DIVERSE_DATA: data, DIVERSE_NO_BROWSER: '1', NODE_NO_WARNINGS: '1',
+    DIVERSE_STATE_FILE: path.join(data, 'state.json'), VMIX_URL: '', OPENAI_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '', ANTHROPIC_API_KEY: '', APIBIBLE_KEY: '' }, stdio: 'ignore' });
+  const wav = path.join(data, 'speech-like.wav');
+  speechLikeWav(wav);
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + wav, '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info'] });
+  const errors = [];
+  let exitCode = 0;
+  try {
+    for (let i = 0; i < 200; i++) { try { await fetch(base + '/api/version'); break; } catch (e) { await wait(100); } }
+    const ctx = await b.newContext({ viewport: { width: 1500, height: 900 }, permissions: ['microphone'] });
+    const op = await ctx.newPage();
+    op.on('pageerror', e => errors.push(e.message));
+    await op.addInitScript(instrument);
+
+    // Whisper stand-in: delay and text chosen per phase; counts requests
+    const tx = { delay: 300, text: 'and the people said amen', calls: 0, focus: 0, log: [], hashes: [] };
+    await op.route('**/api/transcribe/config', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ provider: 'groq', model: 'test', chunk: { minSeconds: 2.5, maxSeconds: 8 } }) }));
+    const crypto = require('crypto');
+    await op.route('**/api/transcribe', async r => { tx.calls++; const at = Date.now();
+      try { tx.hashes.push(crypto.createHash('sha1').update(JSON.parse(r.request().postData()).audio).digest('hex')); } catch (e) {} await wait(tx.delay); tx.log.push({ at, done: Date.now() }); r.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: tx.text, provider: 'groq', model: 'test' }) }); });
+
+    await op.goto(base + '/operator');
+    await op.waitForFunction(() => typeof toggleListening === 'function' && typeof DiVerseLatencyReport === 'function');
+    const state = () => op.evaluate(() => ({ listening: isListening, live: __liveTracks(), contexts: __openContexts(), label: document.getElementById('listenLabel').textContent,
+      btn: document.getElementById('listenBtn').textContent, custom: activeUsesCustomAudioInput, pref: localStorage.getItem('diverse.audioInput') || '',
+      alerts: [...document.querySelectorAll('#alertContainer .a-msg')].map(e => e.textContent) }));
+    const startTimed = () => op.evaluate(async () => { const t0 = performance.now(); await toggleListening(); return performance.now() - t0; });
+    const stop = async () => { await op.evaluate(() => { if (isListening) toggleListening(); }); await wait(250); };
+    const sys = () => op.evaluate(() => [...document.querySelectorAll('#transcriptionFeed .sys, #transcriptionFeed .err')].map(e => e.textContent));
+    const clearAlerts = () => op.evaluate(() => { document.getElementById('alertContainer').innerHTML = ''; });
+
+    console.log('\nStart / Stop');
+    const cold = await startTimed();
+    let s = await state();
+    check('cold-start', s.listening && s.live === 1 && s.contexts === 1, { timing: { startMs: +cold.toFixed(1) }, note: `label "${s.label}"` });
+    await wait(600);
+    const heartbeat = await op.evaluate(() => Date.now() - lastHeartbeat);
+    check('worklet-heartbeat', heartbeat < 500, { timing: { msSinceHeartbeat: heartbeat } });
+    await stop();
+    s = await state();
+    check('stop-releases-everything', !s.listening && s.live === 0 && s.contexts === 0, { note: `live tracks ${s.live}, open AudioContexts ${s.contexts}` });
+
+    const warm = [];
+    for (let i = 0; i < 12; i++) { warm.push(await startTimed()); await wait(150); await stop(); }
+    s = await state();
+    check('repeated-stop-start-x12', !s.listening && s.live === 0 && s.contexts === 0, { timing: { startMs: stats(warm) }, note: `${await op.evaluate(() => __mic.calls)} getUserMedia calls; no leaks` });
+    record('track-a-phase-report', 'INFO', { timing: await op.evaluate(() => DiVerseLatencyReport()) });
+
+    // Double click on Start (or a click during the permission prompt)
+    await op.evaluate(() => { toggleListening(); toggleListening(); });
+    await wait(1500);
+    s = await state();
+    check('double-start-one-stream', s.listening && s.live === 1 && s.contexts === 1, { note: `live tracks ${s.live}, open AudioContexts ${s.contexts}` });
+    await stop();
+    s = await state();
+    check('double-start-cleans-up', s.live === 0 && s.contexts === 0, { note: `after Stop: live tracks ${s.live}, open AudioContexts ${s.contexts}` });
+    await op.evaluate(() => __mic.tracks.forEach(t => t.stop()));
+
+    // The watchdog restarts the mic, and the operator presses Stop meanwhile
+    await startTimed();
+    await op.evaluate(() => { hardRestart(); toggleListening(); });
+    await wait(1200);
+    s = await state();
+    check('stop-wins-over-pending-restart', !s.listening && s.live === 0, { note: `listening ${s.listening}, live tracks ${s.live}` });
+    await stop(); await op.evaluate(() => __mic.tracks.forEach(t => t.stop()));
+
+    console.log('\nPermission and device errors');
+    await clearAlerts();
+    await op.evaluate(() => { __mic.fail = { name: 'NotAllowedError' }; });
+    await op.evaluate(() => toggleListening());
+    s = await state();
+    check('permission-denied', !s.listening && s.live === 0 && /denied|allow/i.test(s.alerts.join(' ')) && /start/i.test(s.btn), { note: s.alerts[0] || 'no alert' });
+    await clearAlerts();
+    await op.evaluate(() => { __mic.fail = { name: 'NotReadableError', message: 'Could not start audio source' }; });
+    await op.evaluate(() => toggleListening());
+    s = await state();
+    check('input-busy-message', !s.listening && /another app|in use|busy/i.test(s.alerts.join(' ')), { note: s.alerts[0] || 'no alert' });
+    await clearAlerts();
+    await op.evaluate(() => { __mic.fail = { name: 'NotFoundError', message: 'Requested device not found' }; });
+    await op.evaluate(() => toggleListening());
+    s = await state();
+    check('no-input-message', !s.listening && /no (microphone|audio input)|not found|connect/i.test(s.alerts.join(' ')), { note: s.alerts[0] || 'no alert' });
+    await op.evaluate(() => { __mic.fail = null; });
+    await clearAlerts();
+
+    // USB interface selected, then unplugged mid-service, then plugged back in
+    await op.evaluate(async () => { await refreshAudioInputs(); const sel = document.getElementById('audioInputSelect'); sel.value = 'usb-test'; savePref('audioInput', 'usb-test'); });
+    await startTimed();
+    s = await state();
+    check('usb-input-selected', s.listening && s.custom && await op.evaluate(() => __mic.tracks[__mic.tracks.length - 1].__device) === 'usb-test', { note: 'custom input: Whisper hears it, captions off' });
+    const unplugAt = Date.now();
+    await op.evaluate(() => { __mic.usb = false; navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+      const t = __mic.tracks.filter(x => x.readyState === 'live').pop(); t.stop(); t.dispatchEvent(new Event('ended')); });
+    await wait(2000);
+    s = await state();
+    const lastDevice = await op.evaluate(() => { const t = __mic.tracks.filter(x => x.readyState === 'live').pop(); return t ? t.__device : null; });
+    check('unplug-no-silent-switch', !(s.listening && lastDevice === 'default'), { note: s.listening ? `listening on "${lastDevice}"` : 'waiting for the interface' });
+    check('unplug-keeps-choice', s.pref === 'usb-test', { note: `saved input "${s.pref || '(system default)'}"` });
+    check('unplug-tells-operator', /disconnect|unplug|reconnect|not found/i.test(s.alerts.join(' ') + ' ' + (await sys()).join(' ')), { note: s.alerts[0] || (await sys()).slice(-1)[0] });
+    await op.evaluate(() => { __mic.usb = true; navigator.mediaDevices.dispatchEvent(new Event('devicechange')); });
+    let resumed = null;
+    for (let i = 0; i < 40 && !resumed; i++) { await wait(100); const x = await state(); if (x.listening && x.custom) resumed = Date.now() - unplugAt - 2000; }
+    check('replug-resumes-automatically', resumed !== null, { timing: resumed !== null ? { resumeAfterReplugMs: resumed } : undefined });
+    await stop(); await op.evaluate(() => { __mic.tracks.forEach(t => t.stop()); document.getElementById('audioInputSelect').value = ''; savePref('audioInput', ''); });
+    await clearAlerts();
+
+    console.log('\nCaptions, Whisper and the second listen');
+    // Captions healthy and writing: the worklet's chunks are covered, Whisper stays idle
+    await startTimed();
+    await op.evaluate(() => { window.__capTimer = setInterval(() => __caption('the preacher is speaking', false), 300); });
+    const before = tx.calls;
+    await wait(9000);
+    const chunksCovered = await op.evaluate(() => !!lastChunk);
+    check('captions-healthy-whisper-standby', chunksCovered && tx.calls === before, { note: `worklet chunks produced: ${chunksCovered}; Whisper requests: ${tx.calls - before}` });
+    // second listen: exactly one request for the unsent sentence, never twice
+    // the unclear sentence is identified by a hash of its audio (the following
+    // sentences also go to Whisper for 8 s by design: "listening harder")
+    const target = await op.evaluate(() => { if (!lastChunk) return null; lastChunk.sent = false; lastChunk.at = Date.now();
+      const u8 = new Uint8Array(lastChunk.pcm.buffer); let bin = ''; for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(bin); });
+    const targetHash = target && crypto.createHash('sha1').update(target).digest('hex');
+    const sysBefore = (await sys()).filter(t => /listened again/.test(t)).length;
+    await op.evaluate(() => { handleDetection({ type: 'none', listenAgain: true }); handleDetection({ type: 'none', listenAgain: true }); });
+    await wait(1500);
+    const sameAudio = tx.hashes.filter(h => h === targetHash).length;
+    check('second-listen-exactly-once', !!target && sameAudio === 1, { note: `the unclear sentence was sent ${sameAudio} time(s) for two listen-again signals` });
+    const listened = (await sys()).filter(t => /listened again/.test(t)).length - sysBefore;
+    check('second-listen-reaches-detection', listened >= 1, { note: `${listened} "listened again" line(s) (the unclear sentence, plus any sentence in the next 8 s)` });
+    await op.evaluate(() => clearInterval(window.__capTimer));
+    // a stopped session never sends its old sentence when listening starts again
+    await stop();
+    await startTimed();
+    const stale = tx.calls;
+    await op.evaluate(() => handleDetection({ type: 'none', listenAgain: true }));
+    await wait(700);
+    check('second-listen-not-across-sessions', tx.calls === stale, { note: `${tx.calls - stale} request(s) after Stop/Start` });
+    // captions go deaf while speech is heard: rebuilt within 3 to 8 s, Whisper covers meanwhile
+    const inst0 = await op.evaluate(() => __cap.instances);
+    await wait(9000);
+    const rebuilt = (await op.evaluate(() => __cap.instances)) - inst0;
+    check('deaf-captions-rebuilt', rebuilt >= 1, { note: `${rebuilt} rebuild(s) in 9 s of uncaptioned audio; Whisper requests meanwhile: ${tx.calls - stale}` });
+    // Chrome ends recognition after a pause: restarted in about 250 ms
+    const starts0 = await op.evaluate(() => __cap.starts);
+    const endAt = Date.now();
+    await op.evaluate(() => __captionEnd());
+    let restartMs = null;
+    for (let i = 0; i < 30 && restartMs === null; i++) { await wait(50); if ((await op.evaluate(() => __cap.starts)) > starts0) restartMs = Date.now() - endAt; }
+    check('caption-onend-restart', restartMs !== null && restartMs < 1500, { timing: { restartMs } });
+    await stop();
+
+    // Captions blocked: Whisper is the transcript; chunk → transcript timing
+    await op.evaluate(() => { __cap.mode = 'blocked'; });
+    tx.delay = 400; tx.text = 'turn with me to Romans 8:28';
+    await startTimed();
+    const t0 = tx.calls;
+    await wait(12000);
+    const primary = (await op.evaluate(() => [...document.querySelectorAll('#transcriptionFeed span')].filter(e => /^\[WHISPER · groq/.test(e.textContent)).length));
+    const queued = await op.evaluate(() => queue.some(q => q.reference === 'Romans 8:28'));
+    check('captions-blocked-whisper-primary', tx.calls > t0 && primary > 0 && queued, { note: `${tx.calls - t0} Whisper request(s), ${primary} transcript line(s), Romans 8:28 queued: ${queued}` });
+    check('engine-label-honest', /whisper/i.test(await op.evaluate(() => document.getElementById('engineLabel').textContent)), { note: await op.evaluate(() => document.getElementById('engineLabel').textContent) });
+    await stop();
+
+    // Slow transcription: requests take 6 s while sentences keep coming
+    tx.delay = 6000; tx.text = 'and the people said amen'; tx.log.length = 0;
+    await startTimed();
+    const chunkTimes = [];
+    for (let i = 0; i < 150; i++) { await wait(200); const at = await op.evaluate(() => lastChunk && lastChunk.at); if (at && at !== chunkTimes[chunkTimes.length - 1]) chunkTimes.push(at); }
+    // caption path while Whisper is backed up: a caption final reaches the queue on its own
+    await op.evaluate(() => { __cap.mode = 'healthy'; stopCaptions(); startCaptions(sessionId); queue.length = 0; renderQueue(); });
+    const capAt = Date.now();
+    await op.evaluate(() => __caption('turn with me to John 3:16', true));
+    let capMs = null;
+    for (let i = 0; i < 100 && capMs === null; i++) { await wait(50); if (await op.evaluate(() => queue.some(q => q.reference === 'John 3:16'))) capMs = Date.now() - capAt; }
+    check('caption-path-not-blocked-by-whisper', capMs !== null && capMs < 2000, { timing: { captionFinalToQueueMs: capMs }, note: `${chunkTimes.length - tx.log.length} sentence(s) still waiting for Whisper` });
+    const sentBeforeStop = tx.calls;
+    await stop();
+    await wait(13000);
+    const afterStop = tx.calls - sentBeforeStop;
+    const lags = tx.log.slice(0, chunkTimes.length).map((l, i) => l.at - chunkTimes[i]).filter(x => x >= 0);
+    record('slow-transcription-backlog', 'INFO', { timing: { sentences: chunkTimes.length, transcribed: tx.log.length, waitBeforeSendMs: stats(lags) },
+      note: `6 s per request, a sentence every ~3.2 s: the serial chain falls behind; the holdback guard decides whether late words may still change the screen` });
+    check('no-whisper-requests-after-stop', afterStop <= 1, { note: `${afterStop} request(s) sent after Stop (at most the one already in flight)` });
+    await op.evaluate(() => { __cap.mode = 'blocked'; });
+    await op.evaluate(() => { __cap.mode = 'healthy'; });
+    tx.delay = 300;
+
+    console.log('\nProjection responsiveness while listening');
+    const scr = await ctx.newPage();
+    await scr.goto(base + '/projection');
+    await scr.evaluate(() => { window.__seen = []; new MutationObserver(() => { const t = document.getElementById('ltRef').textContent; if (t && (!__seen.length || __seen[__seen.length - 1].ref !== t)) __seen.push({ ref: t, at: Date.now() }); })
+      .observe(document.body, { subtree: true, childList: true, characterData: true }); });
+    await startTimed();
+    await op.evaluate(() => { window.__capTimer = setInterval(() => __caption('the preacher is speaking', false), 300); });
+    const pushed = [];
+    for (let v = 1; v <= 20; v++) {
+      const at = await op.evaluate(async v => { const at = Date.now(); await pushVerse({ reference: 'Psalms 23:' + (v % 6 + 1) + ' (' + v + ')', translation: 'KJV', text: 'Synthetic verse ' + v, book: 'Psalms', chapter: 23, verse: v % 6 + 1, type: 'manual', confidence: 1 }); return at; }, v);
+      pushed.push({ ref: 'Psalms 23:' + (v % 6 + 1) + ' (' + v + ')', at });
+      await wait(250);
+    }
+    await wait(800);
+    const seen = await scr.evaluate(() => __seen);
+    const lat = pushed.map(p => { const hit = seen.find(x => x.ref === p.ref); return hit ? hit.at - p.at : null; });
+    check('projection-under-push', lat.every(x => x !== null) && stats(lat.filter(x => x !== null)).p95 < 500, { timing: { pushToScreenMs: stats(lat.filter(x => x !== null)) }, note: `${lat.filter(x => x !== null).length}/20 rendered` });
+    await op.evaluate(() => clearInterval(window.__capTimer));
+
+    console.log(`\nProlonged listening (${LONG_SECONDS} s)`);
+    const heap0 = await op.evaluate(() => performance.memory ? performance.memory.usedJSHeapSize : 0);
+    const restarts0 = (await sys()).filter(t => /Watchdog/.test(t)).length;
+    let maxGap = 0;
+    await op.evaluate(() => { window.__capTimer = setInterval(() => __caption('the preacher is speaking', false), 400); window.__capEnd = setInterval(() => __captionEnd(), 15000); });
+    for (let i = 0; i < LONG_SECONDS * 2; i++) { await wait(500); maxGap = Math.max(maxGap, await op.evaluate(() => Date.now() - lastHeartbeat)); }
+    await op.evaluate(() => { clearInterval(window.__capTimer); clearInterval(window.__capEnd); });
+    const heap1 = await op.evaluate(() => performance.memory ? performance.memory.usedJSHeapSize : 0);
+    s = await state();
+    const restarts = (await sys()).filter(t => /Watchdog/.test(t)).length - restarts0;
+    check('prolonged-listening', s.listening && s.live === 1 && restarts === 0 && maxGap < 1000, { timing: { maxHeartbeatGapMs: maxGap, heapGrowthKB: Math.round((heap1 - heap0) / 1024) }, note: `${restarts} watchdog restart(s), ${await op.evaluate(() => __cap.starts)} caption starts` });
+
+    // Audio stops arriving (AudioContext stalls): the watchdog restarts after 30 s
+    const stallAt = Date.now();
+    await op.evaluate(() => audioCtx.suspend());
+    let recovered = null;
+    for (let i = 0; i < 90 && recovered === null; i++) { await wait(500); if ((await sys()).some(t => /Watchdog: restarting/.test(t)) && await op.evaluate(() => isListening && Date.now() - lastHeartbeat < 1000)) recovered = Date.now() - stallAt; }
+    check('watchdog-recovers-stalled-audio', recovered !== null, { timing: recovered !== null ? { recoverMs: recovered } : undefined });
+    await stop();
+    s = await state();
+    check('final-cleanup', s.live === 0 && s.contexts === 0, { note: `live tracks ${s.live}, open AudioContexts ${s.contexts}` });
+    check('no-page-errors', errors.length === 0, { note: errors.slice(0, 3).join(' | ') });
+  } catch (err) {
+    console.error('\nHarness error: ' + err.stack);
+    exitCode = 2;
+  } finally {
+    await b.close(); srv.kill(); fs.rmSync(data, { recursive: true, force: true });
+  }
+  const failed = results.filter(r => r.outcome === 'FAIL');
+  console.log(`\n${results.filter(r => r.outcome === 'PASS').length} passed, ${failed.length} failed, ${results.filter(r => r.outcome === 'INFO').length} measurements`);
+  if (OUT) fs.writeFileSync(OUT, JSON.stringify({ at: new Date().toISOString(), longSeconds: LONG_SECONDS, results }, null, 2));
+  process.exit(exitCode || (failed.length ? 1 : 0));
+})();
