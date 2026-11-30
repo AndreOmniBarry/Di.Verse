@@ -75,9 +75,10 @@ These are in `public/operator/index.html` on this branch. None of Track A's timi
 
 ## Open items (not changed; need coordination or an owner decision)
 
-- **O1, `startListening` has no stale-session checks after its awaits** (Track A's code: the instrumented, parallelised sequence).
-  - The entry guard closes the practical paths: a double click, or a restart against a click.
-  - For defence in depth, add `if (sessionId !== mySession) { release this attempt's stream and AudioContext; return; }` after the `getUserMedia` await and after the `Promise.all` of worklet and config. That should be done on Track A's branch to avoid conflicting edits.
+- **O1, stale startup sessions: resolved on `claude/startup-session-guard-v1.12.0`.**
+  - Each startup attempt now owns its stream and AudioContext until one commit point after its last await, and checks its session after every await.
+  - A stale attempt releases only what it acquired, shows no alert and leaves the newer session and the UI alone. Stop can be pressed while a start is in progress.
+  - Deferred-promise race tests (R1 to R4b in `test/browser/mic-lifecycle.js`) fail 6 out of 6 on the previous code and pass 6 out of 6 with the fix. Evidence: `docs/qa/evidence/startup-races-before-fix.json` and `docs/qa/evidence/startup-races-after-fix.json`.
 - **O2, a chosen interface turns the live captions off.** Chrome's speech recognition always listens to the Mac's default input, so with the interface chosen in Di.Verse's list every reference waits for Whisper: seconds, and it needs internet and a key.
   - Recommended routing in the hardware procedure: make the interface the Mac's default input and leave Di.Verse on System default. Captions and Whisper then both hear it.
   - A short hint in the input list would make this discoverable.

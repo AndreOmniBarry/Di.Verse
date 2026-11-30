@@ -54,15 +54,43 @@ const check = (id, cond, detail) => record(id, cond ? 'PASS' : 'FAIL', detail);
 function instrument() {
   const md = navigator.mediaDevices;
   const realGum = md.getUserMedia.bind(md), realEnum = md.enumerateDevices.bind(md);
-  window.__mic = { calls: 0, tracks: [], contexts: [], fail: null, unplugged: new Set(), usb: true };
+  window.__mic = { calls: 0, tracks: [], contexts: [], fail: null, unplugged: new Set(), usb: true, nodes: 0 };
+  // Deferred hold points: the test decides exactly when (and how) each held
+  // step completes. __hold.x = n holds the next n calls of step x.
+  window.__hold = { gum: 0, worklet: 0, config: 0 };
+  window.__held = { gum: [], worklet: [], config: [] };
+  const holdPoint = name => {
+    if (!window.__hold[name]) return null;
+    window.__hold[name]--;
+    let d; const p = new Promise((resolve, reject) => { d = { resolve, reject }; });
+    window.__held[name].push(d);
+    return p;
+  };
+  window.__release = (name, errName) => { const d = window.__held[name].shift(); if (!d) return false;
+    if (errName) { const e = new Error('late ' + errName); e.name = errName; d.reject(e); } else d.resolve(); return true; };
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async function(url, opts) {
+    if (String(url).indexOf('/api/transcribe/config') >= 0) { const held = holdPoint('config'); if (held) await held; }
+    return realFetch(url, opts);
+  };
+  const realAddModule = AudioWorklet.prototype.addModule;
+  AudioWorklet.prototype.addModule = async function(url, o) { const r = await realAddModule.call(this, url, o); const held = holdPoint('worklet'); if (held) await held; return r; };
+  const RealNode = window.AudioWorkletNode;
+  window.AudioWorkletNode = function(ctx, name, o) { window.__mic.nodes++; return new RealNode(ctx, name, o); };
+  window.AudioWorkletNode.prototype = RealNode.prototype;
   md.getUserMedia = async function(c) {
     window.__mic.calls++;
+    const heldGum = holdPoint('gum');
     if (window.__mic.fail) { const f = window.__mic.fail; const e = new Error(f.message || f.name); e.name = f.name; throw e; }
     const want = c && c.audio && c.audio.deviceId && c.audio.deviceId.exact;
     if (want && (window.__mic.unplugged.has(want) || (want === 'usb-test' && !window.__mic.usb))) { const e = new Error('Requested device not found'); e.name = 'OverconstrainedError'; e.constraint = 'deviceId'; throw e; }
     const audio = Object.assign({}, c.audio); delete audio.deviceId;    // the fake device stands in for the USB interface
     const stream = await realGum({ audio });
     stream.getAudioTracks().forEach(t => { t.__device = want || 'default'; window.__mic.tracks.push(t); });
+    if (heldGum) {
+      // the device was acquired; the answer reaches the page only when released
+      try { await heldGum; } catch (e) { stream.getTracks().forEach(t => t.stop()); throw e; }
+    }
     return stream;
   };
   md.enumerateDevices = async function() {
@@ -129,6 +157,109 @@ function instrument() {
     const stop = async () => { await op.evaluate(() => { if (isListening) toggleListening(); }); await wait(250); };
     const sys = () => op.evaluate(() => [...document.querySelectorAll('#transcriptionFeed .sys, #transcriptionFeed .err')].map(e => e.textContent));
     const clearAlerts = () => op.evaluate(() => { document.getElementById('alertContainer').innerHTML = ''; });
+    const held = (name, n = 1) => op.waitForFunction(([name, n]) => __held[name].length >= n, [name, n], { timeout: 5000 });
+    const until = (fn, arg) => op.waitForFunction(fn, arg, { timeout: 3000 }).then(() => true, () => false);
+    const reset = async () => {
+      await op.evaluate(() => { __hold = { gum: 0, worklet: 0, config: 0 }; ['gum', 'worklet', 'config'].forEach(n => { while (__release(n)) {} }); });
+      await stop(); await op.evaluate(() => { if (isListening) toggleListening(); __mic.tracks.forEach(t => t.stop()); });
+      await clearAlerts();
+    };
+    // Snapshot of what a session owns, compared by identity
+    const snap = () => op.evaluate(() => { window.__snapRef = { stream: audioStream, ctx: audioCtx, node: workletNode, wd: watchdogTimer }; });
+    const sameAsSnap = () => op.evaluate(() => { const r = window.__snapRef; return { stream: audioStream === r.stream, ctx: audioCtx === r.ctx, node: workletNode === r.node, wd: watchdogTimer === r.wd,
+      streamLive: !!(audioStream && audioStream.getAudioTracks()[0].readyState === 'live'), ctxRunning: !!(audioCtx && audioCtx.state !== 'closed') }; });
+    // Each scenario presses Start and Stop the way the operator does (toggleListening).
+    // A deliberate click a moment after Start is a Stop; the double-click guard
+    // window is set to 0 here so no test waits on a timer.
+    async function raceScenarios() {
+      await op.evaluate(() => { window.__guardWas = typeof startClickGuardMs === 'number' ? startClickGuardMs : null; if (window.__guardWas !== null) startClickGuardMs = 0; });
+
+      // R1: Stop while the microphone is still being acquired
+      await reset();
+      let base = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
+      await op.evaluate(() => { __hold.gum = 1; toggleListening(); });
+      await held('gum');
+      await op.evaluate(() => toggleListening());               // Stop
+      const uiStopped = await op.evaluate(() => !isListening && !/Listening/.test(document.getElementById('listenLabel').textContent));
+      await op.evaluate(() => __release('gum'));
+      const released = await until(() => __liveTracks() === 0 && __openContexts() === 0);
+      let s1 = await state(); let after = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
+      check('race-stop-during-getUserMedia', uiStopped && released && !s1.listening && after.nodes === base.nodes && after.caps === base.caps && !/Listening/.test(s1.label),
+        { note: `listening ${s1.listening}, live tracks ${s1.live}, AudioContexts ${s1.contexts}, worklet nodes +${after.nodes - base.nodes}, caption starts +${after.caps - base.caps}, label "${s1.label}"` });
+
+      // R2: Stop while the worklet module and the transcription config are loading
+      await reset();
+      base = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
+      await op.evaluate(() => { __hold.worklet = 1; __hold.config = 1; toggleListening(); });
+      await held('worklet'); await held('config');
+      await op.evaluate(() => toggleListening());               // Stop
+      await op.evaluate(() => __release('worklet'));
+      await op.evaluate(() => __release('config'));
+      const released2 = await until(() => __liveTracks() === 0 && __openContexts() === 0);
+      s1 = await state(); after = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
+      check('race-stop-during-worklet-and-config', released2 && !s1.listening && after.nodes === base.nodes && after.caps === base.caps && !/Listening/.test(s1.label),
+        { note: `listening ${s1.listening}, live tracks ${s1.live}, AudioContexts ${s1.contexts}, worklet nodes +${after.nodes - base.nodes}, caption starts +${after.caps - base.caps}, label "${s1.label}"` });
+
+      // R3: an old start (held at the microphone) finishes after a newer session is running
+      await reset();
+      await op.evaluate(() => { __hold.gum = 1; toggleListening(); });
+      await held('gum');
+      await op.evaluate(() => toggleListening());               // Stop
+      await op.evaluate(() => toggleListening());               // Start again: the new session
+      const bUp = await until(() => isListening);
+      await snap();
+      await op.evaluate(() => __release('gum'));                // the old attempt's microphone answers now
+      await until(() => __liveTracks() <= 1);
+      let same = await sameAsSnap(); s1 = await state();
+      check('race-old-start-after-new-session (microphone)', bUp && s1.listening && s1.live === 1 && s1.contexts === 1 && same.stream && same.ctx && same.node && same.wd && same.streamLive && same.ctxRunning && /Listening/.test(s1.label),
+        { note: `listening ${s1.listening}, live tracks ${s1.live}, AudioContexts ${s1.contexts}, newer session kept: stream ${same.stream && same.streamLive}, AudioContext ${same.ctx && same.ctxRunning}, worklet ${same.node}, watchdog ${same.wd}` });
+
+      // R3b: the old start is held at the worklet stage instead
+      await reset();
+      await op.evaluate(() => { __hold.worklet = 1; toggleListening(); });
+      await held('worklet');
+      await op.evaluate(() => toggleListening());
+      await op.evaluate(() => toggleListening());
+      const bUp2 = await until(() => isListening);
+      await snap();
+      await op.evaluate(() => __release('worklet'));
+      await until(() => __liveTracks() <= 1 && __openContexts() <= 1);
+      same = await sameAsSnap(); s1 = await state();
+      check('race-old-start-after-new-session (worklet)', bUp2 && s1.listening && s1.live === 1 && s1.contexts === 1 && same.stream && same.ctx && same.node && same.wd && same.streamLive && same.ctxRunning,
+        { note: `listening ${s1.listening}, live tracks ${s1.live}, AudioContexts ${s1.contexts}, newer session kept: stream ${same.stream && same.streamLive}, AudioContext ${same.ctx && same.ctxRunning}, worklet ${same.node}, watchdog ${same.wd}` });
+
+      // R4: a late error from the obsolete start (microphone refused after all)
+      await reset();
+      await op.evaluate(() => { __hold.gum = 1; toggleListening(); });
+      await held('gum');
+      await op.evaluate(() => toggleListening());
+      await op.evaluate(() => toggleListening());
+      const bUp3 = await until(() => isListening);
+      await snap();
+      await op.evaluate(() => __release('gum', 'NotAllowedError'));
+      // the rejection is handled within microtasks: two task turns later every late handler has run
+      await op.evaluate(() => new Promise(r => setTimeout(() => setTimeout(r, 0), 0)));
+      same = await sameAsSnap(); s1 = await state();
+      check('race-late-error-ignored (microphone)', bUp3 && s1.listening && s1.alerts.length === 0 && same.stream && same.ctx && same.streamLive && /Listening/.test(s1.label),
+        { note: `listening ${s1.listening}, alerts ${JSON.stringify(s1.alerts)}, newer session kept ${same.stream && same.ctx && same.streamLive}` });
+
+      // R4b: the obsolete start's worklet load fails late
+      await reset();
+      await op.evaluate(() => { __hold.worklet = 1; toggleListening(); });
+      await held('worklet');
+      await op.evaluate(() => toggleListening());
+      await op.evaluate(() => toggleListening());
+      const bUp4 = await until(() => isListening);
+      await snap();
+      await op.evaluate(() => __release('worklet', 'AbortError'));
+      await until(() => __openContexts() <= 1 && __liveTracks() <= 1);
+      same = await sameAsSnap(); s1 = await state();
+      check('race-late-error-ignored (worklet)', bUp4 && s1.listening && s1.alerts.length === 0 && s1.live === 1 && s1.contexts === 1 && same.stream && same.ctx && same.node && same.streamLive && same.ctxRunning,
+        { note: `listening ${s1.listening}, alerts ${JSON.stringify(s1.alerts)}, live tracks ${s1.live}, AudioContexts ${s1.contexts}` });
+
+      await reset();
+      await op.evaluate(() => { if (window.__guardWas !== null) startClickGuardMs = window.__guardWas; });
+    }
 
     console.log('\nStart / Stop');
     const cold = await startTimed();
@@ -164,6 +295,9 @@ function instrument() {
     s = await state();
     check('stop-wins-over-pending-restart', !s.listening && s.live === 0, { note: `listening ${s.listening}, live tracks ${s.live}` });
     await stop(); await op.evaluate(() => __mic.tracks.forEach(t => t.stop()));
+
+    console.log('\nStartup races (deferred promises)');
+    await raceScenarios();
 
     console.log('\nPermission and device errors');
     await clearAlerts();
