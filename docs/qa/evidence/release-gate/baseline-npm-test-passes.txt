@@ -1,0 +1,5 @@
+# tests 209
+# pass 205
+# fail 0
+# skipped 4
+npm test exit 0 (same vulnerable operator page)

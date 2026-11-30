@@ -1,0 +1,15 @@
+{
+  "at": "2026-11-30T21:33:34.012Z",
+  "node": "v22.23.5",
+  "suites": [
+    {
+      "suite": "screen-guard",
+      "ok": false,
+      "exitCode": 1,
+      "signal": null,
+      "seconds": 7.3
+    }
+  ],
+  "passed": 0,
+  "failed": 1
+}

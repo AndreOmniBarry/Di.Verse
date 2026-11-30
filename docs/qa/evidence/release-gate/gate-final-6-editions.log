@@ -1,0 +1,278 @@
+
+> diverse@1.12.0 test:browser
+> node scripts/run-browser-tests.js
+
+[browser tests] 7 suite(s), sequential. Evidence: qa-output/browser
+[browser tests] Starter editions only; the full-library check is scripts/qa-full-catalogue.js (owner, on the Mac).
+
+========== listening ==========
+— Reading through —
+operator shows Mark 9:9                                      → Mark 9:9
+reading it aloud (mid-sentence)                              → Mark 9:9
+reading with Matthew 17:9's wording                          → Mark 9:9
+finishing the verse                                          → Mark 9:9
+reading on into verse 10                                     → Mark 9:10
+…and verse 11                                                → Mark 9:11
+back to preaching                                            → Mark 9:11
+— Book now, numbers next —
+"let us turn with me to the book of Romans"                  → Mark 9:11
+"chapter eight verse twenty eight"                           → Romans 8:28
+— Listening again —
+   focus result: {"current":"Romans 8:28","onScreen":"Romans 8:28","autoPush":true,"queue":[{"reference":"Romans 8:28","source":"parser","confidence":0.97,"type":"explicit"},{"reference":"Matthew 28:1–10","confidence":0.6,"type":"story"},{"reference":"Mark 9:9","source":"seed","confidence":1,"type":"manual"}],"transcript":["[ Bible story: The resurrection — Matthew 28:1–10 (in the queue: R shows the reference, O opens it) ] ","[ Romans (said just before) + 8:28 → Romans 8:28 ] ","[ listened again: \"turn with me to Romans 8:28\" ] "]}
+captions garble the numbers: "Romans ate twenty ate"         → Romans 8:28
+   transcript: [ listened again: "turn with me to Romans 8:28" ] 
+
+✓ listening checks hold
+---------- listening: PASSED in 11.6 s
+
+========== mic-lifecycle ==========
+
+Start / Stop
+  ✓ PASS cold-start — label "Listening..." {"startMs":56.7}
+  ✓ PASS worklet-heartbeat {"msSinceHeartbeat":31}
+  ✓ PASS stop-releases-everything — live tracks 0, open AudioContexts 0
+  ✓ PASS repeated-stop-start-x12 — 13 getUserMedia calls; no leaks {"startMs":{"n":12,"min":15.9,"median":19.8,"p95":23.5,"max":23.5}}
+  · INFO track-a-phase-report {"mic.config.fetch":{"count":13,"medianMs":7.5,"p95Ms":10.4},"mic.getUserMedia":{"count":13,"medianMs":4.2,"p95Ms":35},"mic.audioContext.create":{"count":13,"medianMs":1.1,"p95Ms":3.1},"mic.deviceRefresh":{"count":13,"medianMs":3.1,"p95Ms":4.3},"mic.worklet.load":{"count":13,"medianMs":10,"p95Ms":13.2},"mic.audioGraph.connect":{"count":13,"medianMs":0.1,"p95Ms":0.4},"mic.start.ready":{"count":13,"medianMs":18.8,"p95Ms":53.3},"mic.firstAudioHeartbeat":{"count":13,"medianMs":100.9,"p95Ms":144.5}}
+  ✓ PASS double-start-one-stream — live tracks 1, open AudioContexts 1
+  ✓ PASS double-start-cleans-up — after Stop: live tracks 0, open AudioContexts 0
+  ✓ PASS stop-wins-over-pending-restart — listening false, live tracks 0
+
+Startup races (deferred promises)
+  ✓ PASS race-stop-during-getUserMedia — listening false, live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0, label "Not listening"
+  ✓ PASS race-stop-during-worklet-and-config — at Stop (2 held): tracks 0, AudioContexts 0; after release: listening false, live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0, label "Not listening"
+  ✓ PASS race-old-start-after-new-session (microphone) — listening true, live tracks 1, AudioContexts 1, newer session kept: stream true, AudioContext true, worklet true, watchdog true
+  ✓ PASS race-old-start-after-new-session (worklet) — listening true, live tracks 1, AudioContexts 1, newer session kept: stream true, AudioContext true, worklet true, watchdog true
+  ✓ PASS race-late-error-ignored (microphone) — listening true, alerts [], newer session kept true
+  ✓ PASS race-late-error-ignored (worklet) — listening true, alerts [], live tracks 1, AudioContexts 1
+
+Cancelling a pending start through the Operator UI
+  ✓ PASS ui-pending-start-shows-usable-stop — button "Stop", disabled false, label "Starting…"
+  ✓ PASS ui-stop-cancels-pending-start — button "Start", label "Not listening"
+  ✓ PASS ui-cancelled-start-released-and-inert — live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0, restart pending false, label "Not listening"
+  ✓ PASS ui-start-stop-normal-after-cancel — started true, stopped cleanly true
+  ✓ PASS ui-permission-wait-explained — label "Waiting for microphone permission…", button "Stop"
+  ✓ PASS ui-unanswered-permission-gives-up-and-releases — gave up true, live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0
+  ✓ PASS ui-stop-during-worklet-config-releases-immediately — owned before Stop: tracks 1, AudioContexts 1; at Stop (2 promises still held): tracks 0, AudioContexts 0, label "Not listening"; after release: worklet nodes +0, caption starts +0
+  ✓ PASS ui-stop-during-worklet-config-newer-session-intact — owned before Stop: tracks 1, AudioContexts 1; at Stop (2 promises still held): tracks 0, AudioContexts 0, label "Not listening"; after release: worklet nodes +0, caption starts +0; newer session: listening true, kept stream true, AudioContext true, worklet true, watchdog true, alerts 0
+  ✓ PASS ui-double-click-one-session — listening true, live tracks 1, AudioContexts 1
+
+Permission and device errors
+  ✓ PASS permission-denied — Microphone access denied. Allow it in Chrome (the icon in the address bar) and in macOS (System Settings → Privacy & Security → Microphone → Google Chrome), then press Start.
+  ✓ PASS input-busy-message — The audio input could not be opened: it may be in use by another app, or it just disconnected. Close apps using it or reconnect it, then press Start. (Could not start audio source)
+  ✓ PASS no-input-message — No microphone or audio input found. Connect one (or choose System default), then press Start.
+  ✓ PASS usb-input-selected — custom input: Whisper hears it, captions off
+  ✓ PASS unplug-no-silent-switch — waiting for the interface
+  ✓ PASS unplug-keeps-choice — saved input "usb-test"
+  ✓ PASS unplug-tells-operator — The chosen audio input is not connected. Plug it back in and listening resumes by itself, or choose another input and press Start.
+  ✓ PASS replug-resumes-automatically {"resumeAfterReplugMs":121}
+
+Captions, Whisper and the second listen
+  ✓ PASS captions-healthy-whisper-standby — worklet chunks produced: true; Whisper requests: 0
+  ✓ PASS second-listen-exactly-once — the unclear sentence was sent 1 time(s) for two listen-again signals
+  ✓ PASS second-listen-reaches-detection — 2 "listened again" line(s) (the unclear sentence, plus any sentence in the next 8 s)
+  ✓ PASS second-listen-not-across-sessions — 0 request(s) after Stop/Start
+  ✓ PASS deaf-captions-rebuilt — 1 rebuild(s) in 9 s of uncaptioned audio; Whisper requests meanwhile: 3
+  ✓ PASS caption-onend-restart {"restartMs":263}
+  ✓ PASS captions-blocked-whisper-primary — 3 Whisper request(s), 5 transcript line(s), Romans 8:28 queued: true
+  ✓ PASS engine-label-honest — Whisper
+  ✓ PASS caption-path-not-blocked-by-whisper — 5 sentence(s) still waiting for Whisper {"captionFinalToQueueMs":55}
+  · INFO slow-transcription-backlog — 6 s per request, a sentence every ~3.2 s: the serial chain falls behind; the holdback guard decides whether late words may still change the screen {"sentences":9,"transcribed":5,"waitBeforeSendMs":{"n":5,"min":13,"median":5645,"p95":11280,"max":11280}}
+  ✓ PASS no-whisper-requests-after-stop — 0 request(s) sent after Stop (at most the one already in flight)
+
+Projection responsiveness while listening
+  ✓ PASS projection-under-push — 20/20 rendered {"pushToScreenMs":{"n":20,"min":5,"median":7,"p95":10,"max":11}}
+
+Prolonged listening (60 s)
+  ✓ PASS prolonged-listening — 0 watchdog restart(s), 35 caption starts {"maxHeartbeatGapMs":110,"heapGrowthKB":161}
+  ✓ PASS watchdog-recovers-stalled-audio {"recoverMs":32238}
+  ✓ PASS final-cleanup — live tracks 0, open AudioContexts 0
+  ✓ PASS no-page-errors
+
+45 passed, 0 failed, 2 measurements
+---------- mic-lifecycle: PASSED in 197.3 s
+
+========== regression ==========
+— Display modes —
+  ✓ lower-third shows John 3:16
+  ✓ squeeze shows John 3:16
+  ✓ full-screen shows John 3:16
+— Ranges, preacher monitor —
+  ✓ a range shows its verse numbers (28-30)
+  ✓ preacher monitor shows the same passage
+— Footnote superscripts: scripture only —
+  ✓ footnote markers [a] [12] shown as superscripts on scripture
+  ✓ lyrics are never reformatted as footnotes
+— Reference only, stories, duplicates —
+  ✓ a Bible story is suggested (Abraham and Isaac)
+  ✓ story reference is Genesis 22 (Genesis 22:1–19)
+  ✓ reference-only lower third shown
+  ✓ the same reference heard twice is queued once
+— Presentation clicker —
+  ✓ clicker forward (PageDown) goes to John 3:17
+  ✓ clicker back (PageUp) returns to John 3:16
+— Reconnection after a server restart —
+  ✓ projection shows Reconnecting while the server is down
+  ✓ after restart the projection shows the same verse again
+  ✓ reconnected
+— Other pages load without errors —
+  ✓ no JavaScript errors on any page
+
+17 checks passed
+---------- regression: PASSED in 22.9 s
+
+========== screen-guard ==========
+— Replay of the screenshot (one long caption sentence) —
+interim: "...high priest...tempted like as we are..."            → screen: (none)
+interim grows: "...and Jacob said I will not let you go..."      → screen: (none)
+interim grows: "...the Book of Genesis 32:36" (doesn't exist)    → screen: (none)
+final of that whole sentence arrives                             → screen: (none)
+"in the Book of Genesis 32:32 it says therefore"                 → screen: Genesis 32:32
+   queue top: Genesis 32:32, Genesis 32:22–32, Genesis 32:16?, Genesis 32:26?
+preacher quotes Genesis 32:26 exactly                            → screen: Genesis 32:32
+"...Jabez...Hannah cried unto the Lord" (suggestions)            → screen: Genesis 32:32
+Hebrews 4:15 quoted again 1 min later (shown recently)           → screen: Genesis 32:32
+   transcript note: undefined
+— Race: a late answer about older words —
+late "John 3:16" result after the operator showed Romans 8:28    → screen: Romans 8:28
+— A long sentence's final repeats references caught mid-sentence —
+interim: Philippians 4:13                                        → screen: Philippians 4:13
+interim grows: ...Isaiah 40:31                                   → screen: Isaiah 40:31
+final of the whole sentence                                      → screen: Isaiah 40:31
+— Explicitly naming a recent verse again brings it back —
+"so again Hebrews 4:15 says"                                     → screen: Hebrews 4:15
+— Spoken navigation cues: freshness —
+   ✓ fresh "next verse" (1 s old) moves the screen — screen John 3:17, pushes 1
+   ✓ the same cue again in the same sentence does not step twice — screen John 3:17, pushes 1
+   ✓ cue 11 s old (inside the 12 s window) still works — screen Romans 8:29, pushes 1
+   ✓ expired "next verse" (next, 13 s old, screen unchanged) is ignored — screen Psalms 23:1, pushes 0, queued false, note "[ "next verse" ignored — heard 13 s ago; spoken cues apply for 12 s ] "
+   ✓ expired "take it back" (previous, 13 s old, screen unchanged) is ignored — screen Psalms 23:4, pushes 0, queued false, note "[ "previous verse" ignored — heard 13 s ago; spoken cues apply for 12 s ] "
+   ✓ expired "go to verse 5" (direct verse, 13 s old, screen unchanged) is ignored — screen Psalms 23:1, pushes 0, queued false, note "[ "verse 5" ignored — heard 13 s ago; spoken cues apply for 12 s ] "
+   ✓ expired "read that again" (repeat, 13 s old, screen unchanged) is ignored — screen Psalms 23:2, pushes 0, queued false, note "[ "repeat current passage" ignored — heard 13 s ago; spoken cues apply for 12 s ] "
+   ✓ expired cue after a screen change is ignored — screen John 3:16, pushes 0, queued false
+   ✓ queue-first: fresh cue goes to the queue once, screen unchanged — target Psalms 23:2, queue ["Psalms 23:2"], pushes 0
+   ✓ queue-first: expired cue is not queued — target Psalms 23:5, queue []
+
+✓ screen guard holds
+---------- screen-guard: PASSED in 7.9 s
+
+========== sermon-virtualset ==========
+  ✓ Alt+1 to Alt+7 open each of the seven sections
+  ✓ the program column (on screen, queue, push) stays visible
+  ✓ a spoken point appears as a suggestion in Live Control
+  ✓ the Sermon Notes badge counts it
+  ✓ Show puts the point on screen
+  ✓ the verse is still on screen under the note
+  ✓ the program column shows the note is on air
+  ✓ H hides the note
+  ✓ hiding the note leaves the verse on screen
+  ✓ the title suggestion offers Show 10 s
+  ✓ the title shows for 10 seconds
+  ✓ the screen labels it as the sermon title
+  ✓ a reference that does not exist is refused
+  ✓ a manual highlight is added with its reference
+  ✓ edited wording keeps what was heard
+  ✓ notes are all there after reloading the Operator page
+  ✓ the page reopens on the last section
+  ✓ the preview shows the draft profile
+  ✓ the live screen is unchanged while previewing
+  ✓ Take live applies the profile on the screen
+  ✓ the display mode follows the profile (cinematic)
+  ✓ the Operator mode button shows the new mode
+  ✓ split at 4K: camera window left (2.5%, 46%), scripture right
+  ✓ Presentation History lists the verse and the note
+  ✓ no JavaScript errors
+
+✓ sermon notes and virtual set: 25 checks
+---------- sermon-virtualset: PASSED in 24.6 s
+
+========== setup-database ==========
+— Health —
+  ✓ opening Setup does not run the slow full check
+  ✓ Check again runs it: Healthy, with the time of the check
+  ✓ shows the active database (the throwaway copy)
+  ✓ shows packaged / development mode
+  ✓ shows the SQLite engine
+  ✓ lists stored translations with verse counts
+  ✓ backup status: none yet
+— Back up now —
+  ✓ reports the backup with its size, checked
+  ✓ one backup listed
+  ✓ backup status updated
+  ✓ metadata file written beside it
+— Restore, cancelled —
+  ✓ cancelling the confirmation changes nothing
+— Restore, confirmed —
+  ✓ reports the restore, integrity checked
+  ✓ safety backup of the replaced database listed
+  ✓ still healthy after restore
+  ✓ verse lookups work after restore
+— Damaged backup —
+  ✓ damaged file appears in the list with its own Restore button
+  ✓ damaged backup refused with the reason
+  ✓ current database unchanged and healthy
+  ✓ no page errors
+
+20 checks passed
+---------- setup-database: PASSED in 14.7 s
+
+========== translations ==========
+— Open Operator page picks up imported and removed translations —
+  ✓ TST not offered before the import
+  ✓ imported TST through the existing import route
+  ✓ TST appears after the page regains focus
+  ✓ one list request per focus (no duplicate listeners)
+  ✓ selection (ASV) kept
+  ✓ screen untouched by the refresh
+  ✓ TST gone after removal (visibility change)
+  ✓ removed selection falls back to KJV
+  ✓ operator told why
+  ✓ screen still untouched
+  ✓ refresh registered once
+— Spoken translation switching —
+  ✓ John 3:16 KJV on screen
+  ✓ translation-only: same verse, now ASV
+  ✓ ASV text actually fetched
+  ✓ dropdown follows
+  ✓ Now Playing updated
+  ✓ range kept (John 3:16-18) in YLT
+  ✓ Amplified unavailable: screen unchanged
+  ✓ selection unchanged
+  ✓ reported honestly
+  ✓ Passion (TPT) unavailable: never shown as KJV under its name
+  ✓ back to KJV, range kept
+— Reference with a translation —
+  ✓ Genesis 4:3 ASV shown directly
+  ✓ and ASV carries on
+  ✓ Genesis 4:4 TPT unavailable: nothing labelled TPT (got KJV)
+  ✓ operator told TPT was not shown
+— Overlapping requests —
+  ✓ newer YLT request wins over the slower ASV one (got YLT)
+  ✓ selection is the newer one
+  ✓ a late answer never replaces a screen that moved on
+— Natural requests (examples of how a preacher asks, not fixed commands) —
+  ✓ John 3:16-18 KJV on screen
+  ✓ "Can we have YLT on screen?": same range, YLT text projected
+  ✓ "Keep this reference, but show it in the ASV": range kept, ASV text
+  ✓ dropdown follows the natural request
+  ✓ "Can we read this same passage on BBE?": range kept, BBE
+  ✓ "Read the next verse in the YLT": moves on to John 3:19 and changes edition
+  ✓ and YLT carries on
+  ✓ NLT and MSG (not installed): screen unchanged, never shown under their names
+  ✓ badge and selection unchanged
+  ✓ "Read the next verse in the NKJV" (not installed): nothing moves on under a stand-in label
+  ✓ overlapping natural requests: the newer one (YLT) wins, range kept
+  ✓ no page errors
+
+41 checks passed
+---------- translations: PASSED in 21.1 s
+
+[browser tests] Summary
+  PASS  listening            11.6 s
+  PASS  mic-lifecycle       197.3 s
+  PASS  regression           22.9 s
+  PASS  screen-guard          7.9 s
+  PASS  sermon-virtualset    24.6 s
+  PASS  setup-database       14.7 s
+  PASS  translations         21.1 s
+[browser tests] 7 passed, 0 failed
+gate exit 0

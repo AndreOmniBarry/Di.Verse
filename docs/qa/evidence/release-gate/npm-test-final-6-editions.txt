@@ -1,0 +1,11 @@
+ok 63 - every installed edition passes the ten catalogue checks # SKIP run through scripts/qa-full-catalogue.js
+ok 177 - all locally installed translations are recognised and loaded from spoken references # SKIP
+ok 215 - modern (NIV-style) wording finds the verse too # SKIP no modern translation installed
+# tests 221
+# pass 218
+# fail 0
+# cancelled 0
+# skipped 3
+# todo 0
+# duration_ms 115375.280898
+npm test exit 0
