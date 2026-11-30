@@ -171,6 +171,70 @@ function instrument() {
     // Each scenario presses Start and Stop the way the operator does (toggleListening).
     // A deliberate click a moment after Start is a Stop; the double-click guard
     // window is set to 0 here so no test waits on a timer.
+    // Real clicks on the listening button (Playwright), the normal 400 ms
+    // double-click window left in place: the test waits for that window to
+    // pass (a condition, not a sleep) before clicking Stop.
+    const button = () => op.evaluate(() => { const b = document.getElementById('listenBtn'); const r = b.getBoundingClientRect();
+      return { text: b.textContent.trim(), disabled: b.disabled, visible: r.width > 0 && r.height > 0 && getComputedStyle(b).visibility !== 'hidden', label: document.getElementById('listenLabel').textContent }; });
+    const clickButton = () => op.click('#listenBtn', { timeout: 2000 }).then(() => true, e => (console.log('    click failed: ' + e.message.split('\n')[0]), false));
+    async function uiCancelScenarios() {
+      // U1: Start, then Stop while the microphone request is still pending
+      await reset();
+      let base = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
+      await op.evaluate(() => { __hold.gum = 1; });
+      await clickButton();                                         // Start
+      await held('gum');
+      const pending = await button();
+      const usable = pending.visible && !pending.disabled && /stop/i.test(pending.text);
+      check('ui-pending-start-shows-usable-stop', usable, { note: `button "${pending.text}", disabled ${pending.disabled}, label "${pending.label}"` });
+      await op.waitForFunction(() => typeof startClickedAt !== 'number' || Date.now() - startClickedAt >= startClickGuardMs, null, { timeout: 3000 }).catch(() => {});
+      const clicked = await clickButton();                         // Stop
+      const afterStop = await button();
+      check('ui-stop-cancels-pending-start', clicked && !(await op.evaluate(() => isListening)) && /start/i.test(afterStop.text) && /not listening/i.test(afterStop.label),
+        { note: clicked ? `button "${afterStop.text}", label "${afterStop.label}"` : 'the button could not be clicked' });
+      await op.evaluate(() => __release('gum'));                   // the permission/microphone answer arrives late
+      const freed = await until(() => __liveTracks() === 0 && __openContexts() === 0);
+      await op.evaluate(() => new Promise(r => setTimeout(() => setTimeout(r, 0), 0)));
+      const st = await state(); const after = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts, restart: typeof restartTimer !== 'undefined' && !!restartTimer }));
+      check('ui-cancelled-start-released-and-inert', freed && !st.listening && after.nodes === base.nodes && after.caps === base.caps && !after.restart && /not listening/i.test(st.label),
+        { note: `live tracks ${st.live}, AudioContexts ${st.contexts}, worklet nodes +${after.nodes - base.nodes}, caption starts +${after.caps - base.caps}, restart pending ${after.restart}, label "${st.label}"` });
+      // Start / Stop still work normally afterwards
+      await clickButton();
+      const restarted = await until(() => isListening);
+      await op.waitForFunction(() => typeof startClickedAt !== 'number' || Date.now() - startClickedAt >= startClickGuardMs, null, { timeout: 3000 }).catch(() => {});
+      await clickButton();
+      const stoppedAgain = await until(() => !isListening && __liveTracks() === 0 && __openContexts() === 0);
+      check('ui-start-stop-normal-after-cancel', restarted && stoppedAgain, { note: `started ${restarted}, stopped cleanly ${stoppedAgain}` });
+
+      // U2: an unanswered permission prompt is not waited on for ever
+      await reset();
+      const hasTimers = await op.evaluate(() => typeof permissionHintMs === 'number');
+      if (hasTimers) await op.evaluate(() => { window.__pt = [permissionHintMs, permissionGiveUpMs]; permissionHintMs = 150; permissionGiveUpMs = 600; });
+      base = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
+      await op.evaluate(() => { __hold.gum = 1; });
+      await clickButton();
+      await held('gum');
+      const hinted = await until(() => /permission/i.test(document.getElementById('listenLabel').textContent) && /permission/i.test(document.getElementById('alertContainer').textContent));
+      const hintUi = await button();
+      check('ui-permission-wait-explained', hinted && /stop/i.test(hintUi.text) && !hintUi.disabled, { note: `label "${hintUi.label}", button "${hintUi.text}"` });
+      const gaveUp = await until(() => !isListening && /not listening/i.test(document.getElementById('listenLabel').textContent) && /not answered/i.test(document.getElementById('alertContainer').textContent));
+      await op.evaluate(() => __release('gum'));                   // the prompt is answered after Di.Verse gave up
+      const freed2 = await until(() => __liveTracks() === 0 && __openContexts() === 0);
+      await op.evaluate(() => new Promise(r => setTimeout(() => setTimeout(r, 0), 0)));
+      const st2 = await state(); const after2 = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
+      check('ui-unanswered-permission-gives-up-and-releases', gaveUp && freed2 && !st2.listening && after2.nodes === base.nodes && after2.caps === base.caps,
+        { note: `gave up ${gaveUp}, live tracks ${st2.live}, AudioContexts ${st2.contexts}, worklet nodes +${after2.nodes - base.nodes}, caption starts +${after2.caps - base.caps}` });
+      if (hasTimers) await op.evaluate(() => { permissionHintMs = __pt[0]; permissionGiveUpMs = __pt[1]; });
+
+      // U3: a real double click on Start still opens exactly one session
+      await reset();
+      await op.dblclick('#listenBtn', { timeout: 2000 }).catch(() => {});
+      const one = await until(() => isListening && __liveTracks() === 1 && __openContexts() === 1);
+      const s3 = await state();
+      check('ui-double-click-one-session', one, { note: `listening ${s3.listening}, live tracks ${s3.live}, AudioContexts ${s3.contexts}` });
+      await reset();
+    }
+
     async function raceScenarios() {
       await op.evaluate(() => { window.__guardWas = typeof startClickGuardMs === 'number' ? startClickGuardMs : null; if (window.__guardWas !== null) startClickGuardMs = 0; });
 
@@ -298,6 +362,9 @@ function instrument() {
 
     console.log('\nStartup races (deferred promises)');
     await raceScenarios();
+
+    console.log('\nCancelling a pending start through the Operator UI');
+    await uiCancelScenarios();
 
     console.log('\nPermission and device errors');
     await clearAlerts();
