@@ -36,11 +36,18 @@ function readSettings() {
 readSettings();
 
 function setStoreTranscriptText(enabled) {
-  storeTranscriptText = enabled === true;
+  const next = enabled === true;
   fs.mkdirSync(DIR, { recursive: true });
   const temp = SETTINGS_FILE + '.tmp-' + process.pid;
-  fs.writeFileSync(temp, JSON.stringify({ storeTranscriptText }, null, 2) + '\n');
-  fs.renameSync(temp, SETTINGS_FILE);
+  try {
+    fs.writeFileSync(temp, JSON.stringify({ storeTranscriptText: next }, null, 2) + '\n');
+    fs.renameSync(temp, SETTINGS_FILE);
+  } catch (error) {
+    try { fs.unlinkSync(temp); } catch (_) {}
+    // Keep the live setting unchanged when persistence fails.
+    throw error;
+  }
+  storeTranscriptText = next;
   return storeTranscriptText;
 }
 
