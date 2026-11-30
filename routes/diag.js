@@ -20,6 +20,26 @@ router.get('/diag/report', (req, res) => {
   res.json(diag.report(day(req.query.day)));
 });
 
+router.post('/diag/privacy', (req, res) => {
+  if (!req.app.locals.isOperator(req)) return res.status(403).json({ error: 'Operator laptop only' });
+  const enabled = req.body && req.body.storeTranscriptText;
+  if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'storeTranscriptText must be true or false' });
+  try {
+    res.json({ storeTranscriptText: diag.setStoreTranscriptText(enabled) });
+  } catch (error) {
+    res.status(500).json({ error: 'Could not save the transcript storage setting' });
+  }
+});
+
+router.post('/diag/redact', (req, res) => {
+  if (!req.app.locals.isOperator(req)) return res.status(403).json({ error: 'Operator laptop only' });
+  try {
+    res.json({ ok: true, ...diag.redactStoredText() });
+  } catch (error) {
+    res.status(500).json({ error: 'Could not redact all stored session wording' });
+  }
+});
+
 router.get('/diag/export', (req, res) => {
   if (!req.app.locals.isOperator(req)) return res.status(403).send('Operator laptop only');
   const d = day(req.query.day) || new Date().toISOString().slice(0, 10);

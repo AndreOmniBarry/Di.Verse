@@ -56,6 +56,17 @@
   <h2>Session report <select id="repDay" onchange="loadReport()" style="margin-left:8px;background:var(--brand);color:var(--text);border:1px solid var(--mid);border-radius:4px;font-size:0.72rem;padding:2px 6px;letter-spacing:0;text-transform:none;"></select>
     <a id="repExport" href="/api/diag/export" class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:6px;letter-spacing:0;text-transform:none;text-decoration:none;">Export</a></h2>
   <div id="report"><p>Loading…</p></div>
+  <div class="card" style="margin-top:10px;">
+    <label style="display:flex;align-items:flex-start;gap:9px;font-weight:600;">
+      <input id="storeTranscriptText" type="checkbox" onchange="updateTranscriptPrivacy()" style="margin-top:3px;">
+      Keep verbatim sermon wording in session diagnostics
+    </label>
+    <p style="margin:8px 0;color:#889;font-size:0.78rem;line-height:1.5;">
+      Off by default. When enabled, finished speech phrases can be stored in the local daily report and included in an export. Audio recordings are not stored by this setting.
+    </p>
+    <button class="btn btn-dim" onclick="redactTranscriptText()">Remove previously stored sermon wording</button>
+    <span id="privacyMsg" style="margin-left:8px;font-size:0.78rem;"></span>
+  </div>
 
   <h2>Bible database <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:8px;letter-spacing:0;text-transform:none;" onclick="loadDb(true)" title="Runs a full integrity check: a few seconds on a large library, during which Di.Verse pauses. Avoid during a live service.">Check again</button>
     <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:6px;letter-spacing:0;text-transform:none;" onclick="backupNow()">Back up now</button></h2>
@@ -107,6 +118,7 @@
       var d = await (await fetch('/api/diag/report' + (sel.value ? '?day=' + sel.value : ''))).json();
       if (!sel.options.length) sel.innerHTML = (d.days.length ? d.days : [d.day]).map(function(x) { return '<option>' + x + '</option>'; }).join('');
       document.getElementById('repExport').href = '/api/diag/export?day=' + d.day;
+      document.getElementById('storeTranscriptText').checked = !!(d.privacy && d.privacy.storeTranscriptText);
       var n = d.numbers, v = function(x, suffix) { return x == null ? '—' : x + (suffix || ''); };
       var stat = function(value, label) { return '<div class="stat"><div class="v">' + value + '</div><div class="k">' + label + '</div></div>'; };
       var time = function(t) { return new Date(t).toTimeString().slice(0, 5); };
@@ -121,10 +133,56 @@
         ex('Typed while listening', d.examples.typed, function(x) { return x.ref; }) +
         ex('Cleared within seconds (possible false alarms)', d.examples.falseAlarms, function(x) { return x.ref || '?'; }) +
         ex('Numbers that don\'t exist (misheard)', d.examples.nearest, function(x) { return '"' + x.said + '"'; }) +
-        '<p style="margin-top:10px;font-size:0.75rem;color:#889;">Kept on this computer only, one file per day. <b>Export</b> saves it as a text file to send to your helper.</p>';
+        '<p style="margin-top:10px;font-size:0.75rem;color:#889;">Session reports are kept on this computer, one file per day. Verbatim sermon wording is ' + (d.privacy && d.privacy.storeTranscriptText ? 'enabled and may appear in exports' : 'not stored') + '. <b>Export</b> saves the report as a text file.</p>';
     } catch (err) { el.innerHTML = '<p class="err">Couldn\'t load the report: ' + esc(err.message) + '</p>'; }
   }
   loadReport();
+
+  async function updateTranscriptPrivacy() {
+    var checkbox = document.getElementById('storeTranscriptText');
+    var msg = document.getElementById('privacyMsg');
+    var enabled = checkbox.checked;
+    if (enabled && !confirm('Enable storage of verbatim sermon wording? Finished phrases may be saved in local daily logs and included in exported session reports.')) {
+      checkbox.checked = false;
+      return;
+    }
+    checkbox.disabled = true;
+    try {
+      var response = await fetch('/api/diag/privacy', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storeTranscriptText: enabled })
+      });
+      var data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not save privacy setting');
+      msg.textContent = enabled ? 'Verbatim wording storage enabled.' : 'Verbatim wording storage disabled.';
+      msg.style.color = 'var(--live)';
+      loadReport();
+    } catch (err) {
+      checkbox.checked = !enabled;
+      msg.textContent = err.message;
+      msg.style.color = 'var(--danger)';
+    } finally {
+      checkbox.disabled = false;
+    }
+  }
+
+  async function redactTranscriptText() {
+    if (!confirm('Permanently remove verbatim sermon wording from all saved daily session reports on this computer? Counts, verse references and diagnostic timings will remain. This also turns future wording storage off.')) return;
+    var msg = document.getElementById('privacyMsg');
+    msg.textContent = 'Removing stored wording…';
+    try {
+      var response = await fetch('/api/diag/redact', { method: 'POST' });
+      var data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not redact saved wording');
+      document.getElementById('storeTranscriptText').checked = false;
+      msg.textContent = 'Removed wording from ' + data.records + ' event(s) across ' + data.files + ' daily file(s).';
+      msg.style.color = 'var(--live)';
+      loadReport();
+    } catch (err) {
+      msg.textContent = err.message;
+      msg.style.color = 'var(--danger)';
+    }
+  }
 
   // Which Bible database is in use, whether it's healthy, what's in it, and its backups
   function mb(b) { return b == null ? '—' : (b / 1048576).toFixed(1) + ' MB'; }
