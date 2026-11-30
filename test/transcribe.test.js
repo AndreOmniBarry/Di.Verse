@@ -3,6 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { spawn } = require('child_process');
 const path = require('path');
+const net = require('node:net');
+const WebSocket = require('ws');
 
 const transcribeRoute = require('../routes/transcribe');
 
@@ -126,4 +128,73 @@ test('backup Groq key: first key out of quota → second key carries on, same re
     assert.strictEqual(r.body.provider, 'groq');
     assert.match(r.body.text, /groq heard/);
   } finally { p.kill(); }
+});
+
+
+async function freePort() {
+  const probe = net.createServer();
+  await new Promise((resolve, reject) => {
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', resolve);
+  });
+  const port = probe.address().port;
+  await new Promise(resolve => probe.close(resolve));
+  return port;
+}
+
+function openWebSocket(url) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url);
+    ws.once('open', () => resolve(ws));
+    ws.once('error', reject);
+  });
+}
+
+test('Windows audio bridge preserves chunk age through delayed Whisper transcription', async () => {
+  const port = await freePort();
+  const delayMs = 900;
+  const p = await boot(port, {
+    GROQ_API_KEY: 'g',
+    MOCK_GROQ: 'ok',
+    MOCK_TRANSCRIBE_DELAY_MS: String(delayMs),
+  });
+  let operator, bridge;
+  try {
+    // The downloaded connector contains the one-time token used by the
+    // Windows audio bridge. Loopback is an authorized operator connection.
+    const connector = await fetch('http://127.0.0.1:' + port + '/api/audio-bridge/connector.bat');
+    const script = await connector.text();
+    assert.strictEqual(connector.status, 200, script);
+    const token = script.match(/audio-bridge\?token=([a-f0-9]+)/i)?.[1];
+    assert.ok(token, 'connector should contain the one-time audio bridge token');
+
+    operator = await openWebSocket('ws://127.0.0.1:' + port + '?type=operator');
+    const transcriptPromise = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Windows audio transcript was not delivered')), 10000);
+      operator.on('message', raw => {
+        const message = JSON.parse(raw.toString());
+        if (message.action === 'AUDIO_TRANSCRIPT') {
+          clearTimeout(timer);
+          resolve(message);
+        }
+      });
+    });
+
+    bridge = await openWebSocket('ws://127.0.0.1:' + port + '?type=audio-bridge&token=' + token);
+    bridge.send(JSON.stringify({ action: 'AUDIO_BRIDGE_INFO', inputLabel: 'test input', sampleRate: 16000 }));
+    bridge.send(JSON.stringify({ action: 'AUDIO_CHUNK', sequence: 1, sampleRate: 16000 }));
+    bridge.send(Buffer.alloc(32000)); // valid 1 s, 16 kHz mono PCM chunk
+
+    const transcript = await transcriptPromise;
+    assert.match(transcript.text, /John 3 16/);
+    const ageAtDelivery = Date.now() - transcript.heardAt;
+    assert.ok(
+      ageAtDelivery >= delayMs - 250,
+      'heardAt must include the ' + delayMs + ' ms transcription wait; age was ' + ageAtDelivery + ' ms'
+    );
+  } finally {
+    if (bridge && bridge.readyState === WebSocket.OPEN) bridge.close();
+    if (operator && operator.readyState === WebSocket.OPEN) operator.close();
+    p.kill();
+  }
 });
