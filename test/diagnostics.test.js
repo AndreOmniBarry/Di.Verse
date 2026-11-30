@@ -50,6 +50,14 @@ test('session diagnostics default to metadata-only and can redact prior wording'
   raw = fs.readFileSync(logFile, 'utf8');
   assert.equal(raw.includes(marker), true, 'explicit opt-in should retain wording');
 
+  diag.setStoreTranscriptText(false);
+  report = diag.report(day);
+  assert.equal(report.privacy.storeTranscriptText, false);
+  assert.equal(report.examples.missed.every(item => item.text === null), true, 'reports hide historic wording while storage is off');
+  exported = diag.exportText(day);
+  assert.equal(exported.includes(marker), false, 'exports hide historic wording while storage is off');
+  assert.match(exported, /wording not stored/);
+
   const result = diag.redactStoredText();
   assert.equal(diag.transcriptTextEnabled(), false, 'redaction must disable future wording capture');
   assert.ok(result.files >= 1);
