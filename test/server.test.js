@@ -76,6 +76,36 @@ test.before(async () => {
 });
 test.after(async () => { await stopTestServer(server); });
 
+test('session report exposes transcript privacy controls to the operator', async () => {
+  const before = await fetch(base + '/api/diag/report');
+  assert.strictEqual(before.status, 200);
+  assert.strictEqual((await before.json()).privacy.storeTranscriptText, false);
+
+  const invalid = await fetch(base + '/api/diag/privacy', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ storeTranscriptText: 'true' })
+  });
+  assert.strictEqual(invalid.status, 400);
+
+  const enabled = await fetch(base + '/api/diag/privacy', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ storeTranscriptText: true })
+  });
+  assert.strictEqual(enabled.status, 200);
+  assert.strictEqual((await enabled.json()).storeTranscriptText, true);
+
+  const disabled = await fetch(base + '/api/diag/privacy', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ storeTranscriptText: false })
+  });
+  assert.strictEqual(disabled.status, 200);
+  assert.strictEqual((await disabled.json()).storeTranscriptText, false);
+
+  const redacted = await fetch(base + '/api/diag/redact', { method: 'POST' });
+  assert.strictEqual(redacted.status, 200);
+  assert.strictEqual((await redacted.json()).ok, true);
+});
+
 test('server boots without an OpenAI key and explains why listening is off', async () => {
   const res = await fetch(base + '/api/transcribe', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
