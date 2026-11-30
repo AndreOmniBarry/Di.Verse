@@ -496,7 +496,7 @@ test('system check lists what a service depends on, each with a state and what t
   assert.ok(['ok', 'warn', 'fail'].includes(d.worst));
 });
 
-test('session report: success rate, missed references word for word, false alarms, sound health and advice', async () => {
+test('session report: success rate, opted-in missed wording, false alarms, sound health and advice', async () => {
   const os = require('os'), fs = require('fs');
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-diag-'));
   const port = await freePort();
@@ -506,6 +506,7 @@ test('session report: success rate, missed references word for word, false alarm
   const post = (u, body) => fetch(B + u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
   try {
     await waitForTestServer(srv, B + '/api/version', 'Session-report test server');
+    await post('/api/diag/privacy', { storeTranscriptText: true }); // this test explicitly exercises verbatim wording
     await post('/api/detect', { text: 'turn with me to John 3:16', fast: true, via: 'captions' });                 // found
     await post('/api/detect', { text: 'turn with me to John 3:16', fast: true, interim: true });                 // same verse mid-sentence: counted once
     await post('/api/detect', { text: 'let us look at romance 8:28 this morning', fast: true, via: 'captions' }); // misheard book: missed
@@ -519,6 +520,7 @@ test('session report: success rate, missed references word for word, false alarm
     await post('/api/push', { action: 'SHOW_VERSE', verse: v('Psalms 23:1'), why: 'mode' });                      // not counted
     await post('/api/diag', { kind: 'audio', okSec: 20, whisperSec: 30, speechSec: 50, rebuilds: 1, level: 0.01 });
     const r = await (await fetch(B + '/api/diag/report')).json();
+    assert.strictEqual(r.privacy.storeTranscriptText, true);
     assert.strictEqual(r.numbers.found, 1);
     assert.strictEqual(r.numbers.fromSpeech, 2);
     assert.strictEqual(r.numbers.typedWhileListening, 1);
