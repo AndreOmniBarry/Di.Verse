@@ -1,6 +1,6 @@
-# Hardware validation: Mac + Chrome + USB audio interface (v1.12.0 RC1, Track B)
+# Hardware validation: Mac + Chrome + USB audio interface (v1.12.0 RC2, Track B)
 
-For the church Mac running Di.Verse, with the preacher's microphone reaching it through a USB audio interface: a Focusrite, the mixer's own USB output, or a sound-desk feed into an interface. Run it on the RC1 candidate in a separate Chrome profile or window. Leave the live v1.11.1 installation untouched.
+For the church Mac running Di.Verse, with the preacher's microphone reaching it through a USB audio interface: a Focusrite, the mixer's own USB output, or a sound-desk feed into an interface. Run it on the RC2 candidate in a separate Chrome profile or window. Leave the live v1.11.1 installation untouched.
 
 Record **outcome codes and timings only**. Do not keep recordings, transcripts or sermon text. The timing figures come from the Operator page itself. Only outcome codes, timings and device names go in the results table.
 
