@@ -54,6 +54,7 @@ Use the pulpit mic through the B link, or Chrome's own microphone on the Mac for
 | C14 | Direct verse and range | Say "Take me to the seventeenth verse", then "verses twenty-one to twenty-three" while Romans 8 is current | Romans 8:17, then Romans 8:21–23 | |
 | C15 | Repeat current passage | With Romans 8:28–30 shown, say "Church, read that again" | Romans 8:28–30 is re-shown, not 8:27 | |
 | C16 | Cue safety | Say "The next point is important", "we will continue next week", then "Amen. Next verse." | First two do nothing; final cue advances exactly once | |
+| C17 | Windows bridge stale-audio guard | With the Windows audio link active and Whisper responding slowly, speak a navigation cue, then immediately push a different verse manually before Whisper returns | The delayed older audio result must not replace or advance past the newer verse; repeat with the network in a degraded state | |
 
 ## D. Translation switching by voice
 
