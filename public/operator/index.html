@@ -1504,6 +1504,9 @@ async function handleDetection(detection, meta) {
       (detection.also || []).forEach(function(d) { seenInUtt[d.reference] = true; });
     }
     var item = Object.assign({}, v, { confidence: detection.confidence || 0.9, type: 'explicit', source: detection.source || v.source, textSource: v.source, heardVia: meta.via || undefined });
+    // a re-hearing that disagrees with the captions' verse on screen: queued, and
+    // not what a following edition request refers to (that is the verse on screen)
+    var rehear = rehearConflict(item, meta);
     // "Genesis 4:3 TPT": that translation, now real text is in hand, carries on for the next verses
     var said = detection.reference && detection.reference.translation;
     if (!detection.stale && said && said !== activeTranslation && !v.fallback && baseTranslation(v.translation) === said && translations[said] && translations[said].available) {
@@ -1514,7 +1517,7 @@ async function handleDetection(detection, meta) {
     if (addToQueue(item)) {
       // named outright by the preacher: what a following edition request refers to
       // (a push below changes the screen, which retires it again)
-      if (!detection.stale && /^(parser|attention)$/.test(detection.source || '') && v.book && v.chapter && v.verse)
+      if (!detection.stale && !rehear && /^(parser|attention)$/.test(detection.source || '') && v.book && v.chapter && v.verse)
         pendingSpoken = { reference: v.reference, book: v.book, chapter: v.chapter, verse: v.verse, verseEnd: v.verseEnd, screenCount: screenChangeCount };
       appendTranscription(v.reference, true);
       if (detection.stale) appendTranscription('[ Earlier speech result — kept in the queue for review; it will not change the live screen or translation. ]', false, true);
@@ -1530,7 +1533,7 @@ async function handleDetection(detection, meta) {
       // it may be an older one that was already shown, e.g. John 3:16 before Ephesians 2:8)
       else if (meta.aiWindow || !/^(parser|quote|finder|attention)$/.test(detection.source || '')) appendTranscription('[ ' + v.reference + ' — AI suggestion, in the queue ]', false, true);
       else if (!detection.stale && autoPush && (item.confidence || 0) >= AUTO_PUSH_MIN_CONFIDENCE) {
-        var why = holdBack(item, detection.source, meta.heardAt) || rehearConflict(item, meta);
+        var why = holdBack(item, detection.source, meta.heardAt) || rehear;
         if (why) appendTranscription('[ ' + v.reference + ' in the queue — ' + why + ' ]', false, true);
         else { noteSpeechPush(item.reference, meta.heardAt); await pushVerse(item, false, 'auto', meta.trace); }
       }

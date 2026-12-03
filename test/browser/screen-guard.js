@@ -246,6 +246,22 @@ const expect = [];
     cueCheck(`${kind}: Whisper's "${wrong}" does not replace the captions' ${ref}`, fs2.screen === ref && fs2.queue.includes(wrong) && whisperCalls === 1,
       `screen ${fs2.screen}, queue ${JSON.stringify(fs2.queue)}, Whisper calls ${whisperCalls}`);
   }
+  // after such a disagreement, "in the ASV" is about the verse on screen, not Whisper's queued reading
+  const asv = await op.evaluate(() => translations.ASV && translations.ASV.available);
+  if (asv) {
+    await onAir('psalm 23 1'); await resetFocus(); whisperText = 'turn with me to Isaiah 59 verse 9';
+    await caption('turn with me to Isaiah 59:19', await op.evaluate(() => Date.now() - 2500));
+    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Isaiah 59:19', null, { timeout: 3000 }).catch(() => {});
+    await op.waitForTimeout(100); await rehear('double-check', 0); await op.waitForTimeout(300);
+    await caption('can we have that in the American Standard Version', await op.evaluate(() => Date.now() - 1500));
+    await op.waitForFunction(() => currentVerse && /ASV/.test(currentVerse.translation || ''), null, { timeout: 3000 }).catch(() => {});
+    const tr = await op.evaluate(() => ({ screen: currentVerse && currentVerse.reference, translation: currentVerse && currentVerse.translation,
+      card: (queue.find(q => q.reference === 'Isaiah 59:9') || {}).translation }));
+    cueCheck('after a disagreement, an edition request re-shows the verse on screen', tr.screen === 'Isaiah 59:19' && /ASV/.test(tr.translation) && tr.card !== 'ASV',
+      `screen ${tr.screen} ${tr.translation}, queued 59:9 in ${tr.card}`);
+    await op.evaluate(() => setTranslation('KJV', false));
+  } else cueCheck('ASV is installed for the edition check', false, 'ASV missing from the test database');
+
   // the captions found nothing in the sentence: Whisper's reference still goes up
   await onAir('psalm 23 1'); await resetFocus(); whisperText = 'turn with me to Isaiah 59:19'; whisperCalls = 0;
   await caption('and when the enemy shall come in', await op.evaluate(() => Date.now() - 2500));
