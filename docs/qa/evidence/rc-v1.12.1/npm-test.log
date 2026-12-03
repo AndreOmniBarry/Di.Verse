@@ -1,0 +1,1560 @@
+head 8b4b3d6 2026-12-03T12:53:12Z node v22.23.5
+
+> diverse@1.12.0 test
+> node scripts/run-tests.js && node scripts/run-spoken-tests.js
+
+[Di.Verse tests] Using a disposable database: /tmp/diverse-test-data-bkHNSj/db/bible.db
+[Di.Verse tests] Live db/bible.db will not be modified.
+TAP version 13
+# [Bible] John 3:16 (TPT) unavailable: TPT is a licensed edition and requires API.Bible access (set APIBIBLE_KEY) or an authorised local import. AI-generated wording is not the published TPT text. — showing KJV
+# [Library] TPT stored: 1 books (0 OT, 1 NT), 1 verses in 1 passage records, 31101 verses missing vs KJV layout
+# [Bible] John 3:16 (TPT) unavailable: TPT is a licensed edition and requires API.Bible access (set APIBIBLE_KEY) or an authorised local import. AI-generated wording is not the published TPT text. — showing KJV
+# [Library] TPT stored: 2 books (1 OT, 1 NT), 2 verses in 2 passage records, 31100 verses missing vs KJV layout
+# [Bible] Genesis 1:1 (TPT) unavailable: Genesis 1:1 is not part of the TPT text; API.Bible: TPT needs an API.Bible key (APIBIBLE_KEY in .env) — showing KJV
+# [Library] TPT stored: 1 books (0 OT, 1 NT), 1 verses in 1 passage records, 31101 verses missing vs KJV layout
+# [API.Bible] Translations available: TPT
+# [Library] TPT stored: 1 books (0 OT, 1 NT), 1 verses in 1 passage records, 31101 verses missing vs KJV layout
+# [API.Bible] Translations available: TPT
+# [AI Verse] Gemini model: gemini-3.5-flash
+# [AI Verse] Groq models: groq/compound, llama-3.3-70b-versatile
+# [Bible] John 3:16 (ZZT) unavailable: ZZT wording could not be confirmed (UNVERIFIED (claude only) — check wording) — showing KJV
+# [AI Verse] Gemini model: gemini-3.5-flash
+# [Bible] John 3:16 (ZZT) unavailable: ZZT wording could not be confirmed (UNVERIFIED (sources disagreed, showing gemini web-searched) — check wording) — showing KJV
+# [AI Verse] Groq models: groq/compound, llama-3.3-70b-versatile
+# [AI Verse] Gemini gemini-3.5-flash: no free quota (429) — trying the next model
+# [AI Verse] Gemini gemini-3.5-flash-lite: no free quota (429) — trying the next model
+# [AI Verse] Gemini gemini-2.5-flash: no free quota (429) — trying the next model
+# [AI Verse] gemini free-tier limit reached
+# [AI Verse] Groq models: groq/compound, llama-3.3-70b-versatile
+# [Bible] John 3:16 (ZZT) unavailable: No AI provider could find ZZT wording for this verse — showing KJV
+# [AI Verse] Groq models: groq/compound, llama-3.3-70b-versatile
+# [AI Verse] Groq groq/compound did not give the wording. Reply: {"found":false,"text":""}
+# [AI Verse] Gemini gemini-3.5-flash: web search too slow — asking without search
+# [AI Verse] Gemini model: gemini-3.5-flash
+# [AI Verse] Gemini model list unavailable (TimeoutError) — trying known models
+# [AI Verse] Gemini gemini-3.8-flash: no free quota (404) — trying the next model
+# [AI Verse] Gemini model: gemini-3.5-flash
+# [AI Verse] Groq models: groq/compound, llama-3.3-70b-versatile
+# [AI Verse] Groq models: groq/compound, llama-3.3-70b-versatile
+# [AI Verse] Groq models: groq/compound, llama-3.3-70b-versatile
+# Subtest: parseReply copes with prose, footnotes and "not found"
+ok 1 - parseReply copes with prose, footnotes and "not found"
+  ---
+  duration_ms: 17.501819
+  type: 'test'
+  ...
+# Subtest: TPT is never fabricated from agreeing AI providers
+ok 2 - TPT is never fabricated from agreeing AI providers
+  ---
+  duration_ms: 25.731168
+  type: 'test'
+  ...
+# Subtest: TPT remains unavailable in the picker when only AI keys are configured
+ok 3 - TPT remains unavailable in the picker when only AI keys are configured
+  ---
+  duration_ms: 23.454471
+  type: 'test'
+  ...
+# Subtest: legacy AI-cached TPT wording never counts as an installed local translation
+ok 4 - legacy AI-cached TPT wording never counts as an installed local translation
+  ---
+  duration_ms: 57.242223
+  type: 'test'
+  ...
+# Subtest: an authorised local partial TPT import is available for its stored passages
+ok 5 - an authorised local partial TPT import is available for its stored passages
+  ---
+  duration_ms: 52.945384
+  type: 'test'
+  ...
+# Subtest: API.Bible fills TPT passages missing from an authorised partial local import
+ok 6 - API.Bible fills TPT passages missing from an authorised partial local import
+  ---
+  duration_ms: 46.617826
+  type: 'test'
+  ...
+# Subtest: an empty TPT catalogue record does not block exact API.Bible text when the plan includes it
+ok 7 - an empty TPT catalogue record does not block exact API.Bible text when the plan includes it
+  ---
+  duration_ms: 52.146951
+  type: 'test'
+  ...
+# Subtest: unlicensed experimental editions may still use the clearly marked AI beta path
+ok 8 - unlicensed experimental editions may still use the clearly marked AI beta path
+  ---
+  duration_ms: 48.360878
+  type: 'test'
+  ...
+# Subtest: a single AI recall for an experimental edition is not saved
+ok 9 - a single AI recall for an experimental edition is not saved
+  ---
+  duration_ms: 39.229893
+  type: 'test'
+  ...
+# Subtest: AI providers disagreeing on an experimental edition is reported
+ok 10 - AI providers disagreeing on an experimental edition is reported
+  ---
+  duration_ms: 36.655752
+  type: 'test'
+  ...
+# Subtest: one AI provider out of quota does not block the other providers
+ok 11 - one AI provider out of quota does not block the other providers
+  ---
+  duration_ms: 42.511653
+  type: 'test'
+  ...
+# Subtest: a paragraph instead of one verse is rejected for an experimental edition
+ok 12 - a paragraph instead of one verse is rejected for an experimental edition
+  ---
+  duration_ms: 36.826373
+  type: 'test'
+  ...
+# Subtest: Groq first model declines → second model asked
+ok 13 - Groq first model declines → second model asked
+  ---
+  duration_ms: 5.337137
+  type: 'test'
+  ...
+# Subtest: Gemini web search times out → asks again without search
+ok 14 - Gemini web search times out → asks again without search
+  ---
+  duration_ms: 1.524425
+  type: 'test'
+  ...
+# Subtest: Gemini model list too slow → known model names are tried
+ok 15 - Gemini model list too slow → known model names are tried
+  ---
+  duration_ms: 1.925416
+  type: 'test'
+  ...
+# Subtest: two Groq models with the same wording → verified on their own
+ok 16 - two Groq models with the same wording → verified on their own
+  ---
+  duration_ms: 3.320532
+  type: 'test'
+  ...
+# Subtest: two Groq models disagree (e.g. one gives KJV wording) → unverified
+ok 17 - two Groq models disagree (e.g. one gives KJV wording) → unverified
+  ---
+  duration_ms: 3.288647
+  type: 'test'
+  ...
+# Subtest: live: answers as soon as two sources agree, without waiting for a slow Gemini
+ok 18 - live: answers as soon as two sources agree, without waiting for a slow Gemini
+  ---
+  duration_ms: 102.399605
+  type: 'test'
+  ...
+# [AI Verse] Gemini model: gemini-3.5-flash
+# [Keys] GEMINI_API_KEY key …bad1 was rejected — using the next key
+# [AI Verse] Gemini model: gemini-3.5-flash
+# Subtest: live: after the deadline shows what it has, and saves a later confirmation
+ok 19 - live: after the deadline shows what it has, and saves a later confirmation
+  ---
+  duration_ms: 1803.492288
+  type: 'test'
+  ...
+# Subtest: AI_SHOW_UNVERIFIED=true lets flagged single-source wording into the queue
+ok 20 - AI_SHOW_UNVERIFIED=true lets flagged single-source wording into the queue
+  ---
+  duration_ms: 30.808667
+  type: 'test'
+  ...
+# Subtest: backup Gemini key takes over when the first is rejected
+ok 21 - backup Gemini key takes over when the first is rejected
+  ---
+  duration_ms: 2.009492
+  type: 'test'
+  ...
+# Subtest: recognises chapter JSON paths with and without an enclosing directory
+ok 22 - recognises chapter JSON paths with and without an enclosing directory
+  ---
+  duration_ms: 1.71154
+  type: 'test'
+  ...
+# Subtest: accepts common testament folder spellings and flags mismatch without losing metadata
+ok 23 - accepts common testament folder spellings and flags mismatch without losing metadata
+  ---
+  duration_ms: 0.289814
+  type: 'test'
+  ...
+# Subtest: recognises partial translation archives without testament folders
+ok 24 - recognises partial translation archives without testament folders
+  ---
+  duration_ms: 0.273263
+  type: 'test'
+  ...
+# Subtest: ignores paths outside the chapter archive convention
+ok 25 - ignores paths outside the chapter archive convention
+  ---
+  duration_ms: 0.28936
+  type: 'test'
+  ...
+# Subtest: rejects unsafe and absolute ZIP paths
+ok 26 - rejects unsafe and absolute ZIP paths
+  ---
+  duration_ms: 0.780211
+  type: 'test'
+  ...
+# Subtest: parses and numerically sorts chapter verse maps
+ok 27 - parses and numerically sorts chapter verse maps
+  ---
+  duration_ms: 1.16283
+  type: 'test'
+  ...
+# Subtest: accepts text objects and counts invalid verse entries
+ok 28 - accepts text objects and counts invalid verse entries
+  ---
+  duration_ms: 0.239585
+  type: 'test'
+  ...
+# Subtest: preserves MSG and PHILLIPS verse ranges as single text blocks
+ok 29 - preserves MSG and PHILLIPS verse ranges as single text blocks
+  ---
+  duration_ms: 0.398242
+  type: 'test'
+  ...
+# Subtest: rejects malformed and empty chapter JSON
+ok 30 - rejects malformed and empty chapter JSON
+  ---
+  duration_ms: 0.565022
+  type: 'test'
+  ...
+# Subtest: refuses ZIP import without an explicit authorization attestation
+ok 31 - refuses ZIP import without an explicit authorization attestation
+  ---
+  duration_ms: 16.152298
+  type: 'test'
+  ...
+# Subtest: previews and imports testament-less partial TPT chapters without assuming all 66 books
+ok 32 - previews and imports testament-less partial TPT chapters without assuming all 66 books
+  ---
+  duration_ms: 17.082004
+  type: 'test'
+  ...
+# Subtest: previews and imports selected ZIP translations one at a time
+ok 33 - previews and imports selected ZIP translations one at a time
+  ---
+  duration_ms: 6.934915
+  type: 'test'
+  ...
+# Subtest: previews and imports MSG and PHILLIPS chapter files with verse ranges intact
+ok 34 - previews and imports MSG and PHILLIPS chapter files with verse ranges intact
+  ---
+  duration_ms: 7.878762
+  type: 'test'
+  ...
+# Subtest: requires explicit confirmation before replacing an installed ZIP translation
+ok 35 - requires explicit confirmation before replacing an installed ZIP translation
+  ---
+  duration_ms: 3.592799
+  type: 'test'
+  ...
+# Subtest: refuses import when the archive differs from the preview
+ok 36 - refuses import when the archive differs from the preview
+  ---
+  duration_ms: 1.268662
+  type: 'test'
+  ...
+# Subtest: speech-time ordering rejects an older result that returns late
+ok 37 - speech-time ordering rejects an older result that returns late
+  ---
+  duration_ms: 1.605146
+  type: 'test'
+  ...
+# Subtest: a late book result cannot overwrite a newer pending book
+ok 38 - a late book result cannot overwrite a newer pending book
+  ---
+  duration_ms: 0.387394
+  type: 'test'
+  ...
+# Subtest: a late number phrase cannot consume a newer book memory
+ok 39 - a late number phrase cannot consume a newer book memory
+  ---
+  duration_ms: 0.258732
+  type: 'test'
+  ...
+# Subtest: older invalid-reference candidates cannot replace or complete newer candidates
+ok 40 - older invalid-reference candidates cannot replace or complete newer candidates
+  ---
+  duration_ms: 1.051167
+  type: 'test'
+  ...
+# Subtest: expired book and candidate context is not reused
+ok 41 - expired book and candidate context is not reused
+  ---
+  duration_ms: 11.076045
+  type: 'test'
+  ...
+# Subtest: heardAt accepts a plausible client clock and normalises invalid or skewed values
+ok 42 - heardAt accepts a plausible client clock and normalises invalid or skewed values
+  ---
+  duration_ms: 0.280925
+  type: 'test'
+  ...
+# [Library] TST stored: 1 books (1 OT, 0 NT), 174 verses in 174 passage records
+# Subtest: engine is better-sqlite3
+ok 43 - engine is better-sqlite3
+  ---
+  duration_ms: 0.725873
+  type: 'test'
+  ...
+# Subtest: uses a temporary data folder, never the real database
+ok 44 - uses a temporary data folder, never the real database
+  ---
+  duration_ms: 0.156328
+  type: 'test'
+  ...
+# Subtest: a backup includes changes still in the WAL file
+ok 45 - a backup includes changes still in the WAL file
+  ---
+  duration_ms: 14.821397
+  type: 'test'
+  ...
+# Subtest: a backup never overwrites another, even in the same second
+ok 46 - a backup never overwrites another, even in the same second
+  ---
+  duration_ms: 12.586292
+  type: 'test'
+  ...
+# Subtest: the list gives names and facts, not folder paths
+ok 47 - the list gives names and facts, not folder paths
+  ---
+  duration_ms: 0.346809
+  type: 'test'
+  ...
+# Subtest: restore refuses without confirmation and leaves the database alone
+ok 48 - restore refuses without confirmation and leaves the database alone
+  ---
+  duration_ms: 39.791358
+  type: 'test'
+  ...
+# Subtest: restore brings the backup back and saves the replaced database first
+ok 49 - restore brings the backup back and saves the replaced database first
+  ---
+  duration_ms: 14.940951
+  type: 'test'
+  ...
+# Subtest: restored text comes back through the normal lookup and translation list
+ok 50 - restored text comes back through the normal lookup and translation list
+  ---
+  duration_ms: 0.682026
+  type: 'test'
+  ...
+# Subtest: after a restore, the catalogue parser recognises the restored translation again
+ok 51 - after a restore, the catalogue parser recognises the restored translation again
+  ---
+  duration_ms: 3.51204
+  type: 'test'
+  ...
+# Subtest: a damaged backup is refused and the current database stays
+ok 52 - a damaged backup is refused and the current database stays
+  ---
+  duration_ms: 1.471173
+  type: 'test'
+  ...
+# Subtest: a missing backup and a database that is not a Bible are refused
+ok 53 - a missing backup and a database that is not a Bible are refused
+  ---
+  duration_ms: 3.162744
+  type: 'test'
+  ...
+# Subtest: if the restored database fails to open, the previous one is put back
+ok 54 - if the restored database fails to open, the previous one is put back
+  ---
+  duration_ms: 8.406034
+  type: 'test'
+  ...
+# Subtest: health reports the active database and its translations
+ok 55 - health reports the active database and its translations
+  ---
+  duration_ms: 2.690063
+  type: 'test'
+  ...
+# [Library] TST stored: 1 books (1 OT, 0 NT), 174 verses in 174 passage records
+# Subtest: engine is node:sqlite
+ok 56 - engine is node:sqlite
+  ---
+  duration_ms: 1.308617
+  type: 'test'
+  ...
+# Subtest: uses a temporary data folder, never the real database
+ok 57 - uses a temporary data folder, never the real database
+  ---
+  duration_ms: 0.144785
+  type: 'test'
+  ...
+# Subtest: a backup includes changes still in the WAL file
+ok 58 - a backup includes changes still in the WAL file
+  ---
+  duration_ms: 13.216833
+  type: 'test'
+  ...
+# Subtest: a backup never overwrites another, even in the same second
+ok 59 - a backup never overwrites another, even in the same second
+  ---
+  duration_ms: 11.37476
+  type: 'test'
+  ...
+# Subtest: the list gives names and facts, not folder paths
+ok 60 - the list gives names and facts, not folder paths
+  ---
+  duration_ms: 0.332626
+  type: 'test'
+  ...
+# Subtest: restore refuses without confirmation and leaves the database alone
+ok 61 - restore refuses without confirmation and leaves the database alone
+  ---
+  duration_ms: 39.83589
+  type: 'test'
+  ...
+# Subtest: restore brings the backup back and saves the replaced database first
+ok 62 - restore brings the backup back and saves the replaced database first
+  ---
+  duration_ms: 11.899674
+  type: 'test'
+  ...
+# Subtest: restored text comes back through the normal lookup and translation list
+ok 63 - restored text comes back through the normal lookup and translation list
+  ---
+  duration_ms: 0.613176
+  type: 'test'
+  ...
+# Subtest: after a restore, the catalogue parser recognises the restored translation again
+ok 64 - after a restore, the catalogue parser recognises the restored translation again
+  ---
+  duration_ms: 3.842101
+  type: 'test'
+  ...
+# Subtest: a damaged backup is refused and the current database stays
+ok 65 - a damaged backup is refused and the current database stays
+  ---
+  duration_ms: 1.371204
+  type: 'test'
+  ...
+# Subtest: a missing backup and a database that is not a Bible are refused
+ok 66 - a missing backup and a database that is not a Bible are refused
+  ---
+  duration_ms: 2.470911
+  type: 'test'
+  ...
+# Subtest: if the restored database fails to open, the previous one is put back
+ok 67 - if the restored database fails to open, the previous one is put back
+  ---
+  duration_ms: 11.60684
+  type: 'test'
+  ...
+# Subtest: health reports the active database and its translations
+ok 68 - health reports the active database and its translations
+  ---
+  duration_ms: 2.149375
+  type: 'test'
+  ...
+# Subtest: session diagnostics default to metadata-only and can redact prior wording
+ok 69 - session diagnostics default to metadata-only and can redact prior wording
+  ---
+  duration_ms: 10.548132
+  type: 'test'
+  ...
+# Subtest: every installed edition passes the ten catalogue checks
+ok 70 - every installed edition passes the ten catalogue checks # SKIP run through scripts/qa-full-catalogue.js
+  ---
+  duration_ms: 0.602024
+  type: 'test'
+  ...
+# [Library] ZZU stored: 1 books (0 OT, 1 NT), 879 verses in 879 passage records, 30223 verses missing vs KJV layout
+# [Library] ZZO stored: 1 books (0 OT, 1 NT), 678 verses in 678 passage records, 30424 verses missing vs KJV layout
+# [Library] ZZJ stored: 1 books (0 OT, 1 NT), 1151 verses in 1151 passage records, 29951 verses missing vs KJV layout
+# [Library] ZZR stored: 1 books (0 OT, 1 NT), 15 verses in 5 passage records, 31087 verses missing vs KJV layout
+# [Bible] John 3:16 (ZZT) unavailable: ZZT is registered but has no verse text stored. Import an authorised ZZT archive; npm run seed does not install it. — showing KJV
+# [Library] ZZM stored: 1 books (0 OT, 1 NT), 1151 verses in 1151 passage records, 29951 verses missing vs KJV layout
+# [Bible] Genesis 1:1 (ZZM) unavailable: Genesis 1:1 is not part of the ZZM text — showing KJV
+# [Library] ZZJ stored: 1 books (1 OT, 0 NT), 2461 verses in 2461 passage records, 28641 verses missing vs KJV layout
+# [Library] ZZJ stored: 1 books (1 OT, 0 NT) · verse numbering differs from KJV, 2461 verses in 2461 passage records, 28791 verses missing vs KJV layout — WARNING: 150 verses numbered past KJV chapter ends (Psalms 1, Psalms 2, Psalms 3, Psalms 4, Psalms 5…)
+# Subtest: USFM: one book, footnotes and markers stripped, coverage reported
+ok 71 - USFM: one book, footnotes and markers stripped, coverage reported
+  ---
+  duration_ms: 42.3208
+  type: 'test'
+  ...
+# Subtest: OSIS (container and milestone forms) and JSON (flat and nested)
+ok 72 - OSIS (container and milestone forms) and JSON (flat and nested)
+  ---
+  duration_ms: 43.351233
+  type: 'test'
+  ...
+# Subtest: manual imports require explicit authorization and record the source note; KJV cannot be replaced
+ok 73 - manual imports require explicit authorization and record the source note; KJV cannot be replaced
+  ---
+  duration_ms: 23.845213
+  type: 'test'
+  ...
+# Subtest: range-based scripture remains one block in storage and lookup
+ok 74 - range-based scripture remains one block in storage and lookup
+  ---
+  duration_ms: 9.770449
+  type: 'test'
+  ...
+# Subtest: empty translation metadata is reported honestly and never recommends the seed script for licensed text
+ok 75 - empty translation metadata is reported honestly and never recommends the seed script for licensed text
+  ---
+  duration_ms: 55.00516
+  type: 'test'
+  ...
+# Subtest: an imported translation is offered as local, with what it covers; removing it removes it
+ok 76 - an imported translation is offered as local, with what it covers; removing it removes it
+  ---
+  duration_ms: 90.660375
+  type: 'test'
+  ...
+# Subtest: bible.helloao.org format: verse text joined cleanly round footnote markers
+ok 77 - bible.helloao.org format: verse text joined cleanly round footnote markers
+  ---
+  duration_ms: 0.558174
+  type: 'test'
+  ...
+# Subtest: free catalogue entries have identifiers and do not mislabel the Noyes Bible
+ok 78 - free catalogue entries have identifiers and do not mislabel the Noyes Bible
+  ---
+  duration_ms: 0.301337
+  type: 'test'
+  ...
+# Subtest: JSON laid out book → chapter → verse (as many Bible datasets are), plain or wrapped
+ok 79 - JSON laid out book → chapter → verse (as many Bible datasets are), plain or wrapped
+  ---
+  duration_ms: 1.108197
+  type: 'test'
+  ...
+# Subtest: a translation that numbers verses differently is flagged (e.g. Psalms numbered the Latin way)
+ok 80 - a translation that numbers verses differently is flagged (e.g. Psalms numbered the Latin way)
+  ---
+  duration_ms: 67.471717
+  type: 'test'
+  ...
+# Subtest: translation-only requests in natural words
+ok 81 - translation-only requests in natural words
+  ---
+  duration_ms: 1852.143661
+  type: 'test'
+  ...
+# Subtest: a reference with an edition loads that reference in that edition
+ok 82 - a reference with an edition loads that reference in that edition
+  ---
+  duration_ms: 11.22219
+  type: 'test'
+  ...
+# Subtest: a cue and an edition in one breath: "read the next verse in the YLT"
+ok 83 - a cue and an edition in one breath: "read the next verse in the YLT"
+  ---
+  duration_ms: 102.74395
+  type: 'test'
+  ...
+# Subtest: sermon talk does not switch editions
+ok 84 - sermon talk does not switch editions
+  ---
+  duration_ms: 58.041976
+  type: 'test'
+  ...
+# Subtest: spoken navigation through /api/detect: repeat, chapter and verse cues
+ok 85 - spoken navigation through /api/detect: repeat, chapter and verse cues
+  ---
+  duration_ms: 62.182659
+  type: 'test'
+  ...
+# Subtest: short cues wait for the end of the sentence; ordinary preaching never navigates
+ok 86 - short cues wait for the end of the sentence; ordinary preaching never navigates
+  ---
+  duration_ms: 84.294621
+  type: 'test'
+  ...
+# Subtest: late recognition cannot replace a newer pending book reference
+ok 87 - late recognition cannot replace a newer pending book reference
+  ---
+  duration_ms: 11.493852
+  type: 'test'
+  ...
+# Subtest: Chapter twelve verse seven, said while Hebrews is the passage in context, is Hebrews 12:7
+ok 88 - Chapter twelve verse seven, said while Hebrews is the passage in context, is Hebrews 12:7
+  ---
+  duration_ms: 10.629743
+  type: 'test'
+  ...
+# Subtest: late navigation is marked stale, and rolling AI cannot issue translation commands
+ok 89 - late navigation is marked stale, and rolling AI cannot issue translation commands
+  ---
+  duration_ms: 43.72339
+  type: 'test'
+  ...
+# Subtest: the owner's examples
+ok 90 - the owner's examples
+  ---
+  duration_ms: 150.142976
+  type: 'test'
+  ...
+# Subtest: every intent family works for every edition, by code and by full name
+ok 91 - every intent family works for every edition, by code and by full name
+  ---
+  duration_ms: 4390.255096
+  type: 'test'
+  ...
+# Subtest: a reference and an edition in one sentence, either word order
+ok 92 - a reference and an edition in one sentence, either word order
+  ---
+  duration_ms: 71.177251
+  type: 'test'
+  ...
+# Subtest: ambiguous sermon words never switch editions on their own
+ok 93 - ambiguous sermon words never switch editions on their own
+  ---
+  duration_ms: 33.916888
+  type: 'test'
+  ...
+# Subtest: next / previous verse crosses chapters and books
+ok 94 - next / previous verse crosses chapters and books
+  ---
+  duration_ms: 16.364182
+  type: 'test'
+  ...
+# Subtest: next / previous chapter
+ok 95 - next / previous chapter
+  ---
+  duration_ms: 0.356725
+  type: 'test'
+  ...
+# Subtest: the preacher's cues are understood
+ok 96 - the preacher's cues are understood
+  ---
+  duration_ms: 4.413704
+  type: 'test'
+  ...
+# Subtest: a cue resolves against the verse on screen, never past the chapter
+ok 97 - a cue resolves against the verse on screen, never past the chapter
+  ---
+  duration_ms: 0.57535
+  type: 'test'
+  ...
+# Subtest: local translation navigation keeps missing verse numbers visible and respects explicit ranges
+ok 98 - local translation navigation keeps missing verse numbers visible and respects explicit ranges
+  ---
+  duration_ms: 5.256797
+  type: 'test'
+  ...
+# Subtest: natural next-verse variations are recognised without stealing sermon phrases
+ok 99 - natural next-verse variations are recognised without stealing sermon phrases
+  ---
+  duration_ms: 0.991295
+  type: 'test'
+  ...
+# Subtest: previous-verse variations
+ok 100 - previous-verse variations
+  ---
+  duration_ms: 0.245452
+  type: 'test'
+  ...
+# Subtest: specific verse instructions accept natural word order, ordinals and ranges
+ok 101 - specific verse instructions accept natural word order, ordinals and ranges
+  ---
+  duration_ms: 0.344501
+  type: 'test'
+  ...
+# Subtest: repeat cues re-show the current passage instead of stepping backwards
+ok 102 - repeat cues re-show the current passage instead of stepping backwards
+  ---
+  duration_ms: 0.33402
+  type: 'test'
+  ...
+# Subtest: next and previous chapter, in natural phrasing, keep book boundaries
+ok 103 - next and previous chapter, in natural phrasing, keep book boundaries
+  ---
+  duration_ms: 0.573949
+  type: 'test'
+  ...
+# Subtest: punctuation, an amen or a form of address before the command
+ok 104 - punctuation, an amen or a form of address before the command
+  ---
+  duration_ms: 0.431532
+  type: 'test'
+  ...
+# Subtest: ordinary preaching never moves the screen
+ok 105 - ordinary preaching never moves the screen
+  ---
+  duration_ms: 0.586303
+  type: 'test'
+  ...
+# Subtest: an edition named with the cue keeps working: "read the next verse in the NKJV"
+ok 106 - an edition named with the cue keeps working: "read the next verse in the NKJV"
+  ---
+  duration_ms: 0.390964
+  type: 'test'
+  ...
+# Subtest: cues on a partial translation still follow its stored chapters
+ok 107 - cues on a partial translation still follow its stored chapters
+  ---
+  duration_ms: 3.051693
+  type: 'test'
+  ...
+# Subtest: a note left on screen does not reappear after a long break
+ok 108 - a note left on screen does not reappear after a long break
+  ---
+  duration_ms: 2225.061117
+  type: 'test'
+  ...
+# Subtest: a restart during the service still brings the note back
+ok 109 - a restart during the service still brings the note back
+  ---
+  duration_ms: 2140.435017
+  type: 'test'
+  ...
+# Subtest: explicit references in natural speech
+ok 110 - explicit references in natural speech
+  ---
+  duration_ms: 137.241648
+  type: 'test'
+  ...
+# Subtest: spelled-out hundreds are read in full, not truncated
+ok 111 - spelled-out hundreds are read in full, not truncated
+  ---
+  duration_ms: 0.586366
+  type: 'test'
+  ...
+# Subtest: ordinary speech is not turned into a reference
+ok 112 - ordinary speech is not turned into a reference
+  ---
+  duration_ms: 1.30398
+  type: 'test'
+  ...
+# Subtest: translation requests
+ok 113 - translation requests
+  ---
+  duration_ms: 1.323314
+  type: 'test'
+  ...
+# Subtest: installed catalogue aliases recognise full names and spaced spoken codes
+ok 114 - installed catalogue aliases recognise full names and spaced spoken codes
+  ---
+  duration_ms: 26.270861
+  type: 'test'
+  ...
+# Subtest: recognises common audio-caption variants of Zephaniah and Ephesians
+ok 115 - recognises common audio-caption variants of Zephaniah and Ephesians
+  ---
+  duration_ms: 0.787044
+  type: 'test'
+  ...
+# Subtest: recognises Whisper phonetic variants of Proverbs and other sermon book names
+ok 116 - recognises Whisper phonetic variants of Proverbs and other sermon book names
+  ---
+  duration_ms: 0.784097
+  type: 'test'
+  ...
+# Subtest: MSG and PHILLIPS are recognised in spoken translation requests
+ok 117 - MSG and PHILLIPS are recognised in spoken translation requests
+  ---
+  duration_ms: 1.264719
+  type: 'test'
+  ...
+# Subtest: long sentences without numbers return instantly (old pattern froze the server)
+ok 118 - long sentences without numbers return instantly (old pattern froze the server)
+  ---
+  duration_ms: 2.741491
+  type: 'test'
+  ...
+# Subtest: verse ranges
+ok 119 - verse ranges
+  ---
+  duration_ms: 0.685156
+  type: 'test'
+  ...
+# Subtest: everyday sermon words do not switch the translation
+ok 120 - everyday sermon words do not switch the translation
+  ---
+  duration_ms: 2.235117
+  type: 'test'
+  ...
+# Subtest: the many ways a reference is said (live testing, Nov 2026)
+ok 121 - the many ways a reference is said (live testing, Nov 2026)
+  ---
+  duration_ms: 2.352716
+  type: 'test'
+  ...
+# Subtest: every reference in a sentence, in order
+ok 122 - every reference in a sentence, in order
+  ---
+  duration_ms: 0.516532
+  type: 'test'
+  ...
+# Subtest: book names that are everyday words need a cue when they come with one number
+ok 123 - book names that are everyday words need a cue when they come with one number
+  ---
+  duration_ms: 1.26354
+  type: 'test'
+  ...
+# Subtest: sentence punctuation does not change the verse
+ok 124 - sentence punctuation does not change the verse
+  ---
+  duration_ms: 0.682924
+  type: 'test'
+  ...
+# Subtest: punctuation still separates two numbers
+ok 125 - punctuation still separates two numbers
+  ---
+  duration_ms: 0.198688
+  type: 'test'
+  ...
+# Subtest: numeric references keep their punctuation-sensitive forms
+ok 126 - numeric references keep their punctuation-sensitive forms
+  ---
+  duration_ms: 0.20634
+  type: 'test'
+  ...
+# Subtest: punctuated and hyphenated speech is not turned into a reference
+ok 127 - punctuated and hyphenated speech is not turned into a reference
+  ---
+  duration_ms: 0.622934
+  type: 'test'
+  ...
+# Subtest: a number pair without "verse" stays below the auto-push level
+ok 128 - a number pair without "verse" stays below the auto-push level
+  ---
+  duration_ms: 0.426083
+  type: 'test'
+  ...
+# Subtest: a heard point becomes a suggestion with the verse on screen attached
+ok 129 - a heard point becomes a suggestion with the verse on screen attached
+  ---
+  duration_ms: 1567.159855
+  type: 'test'
+  ...
+# Subtest: showing and hiding a note never touches the scripture underneath
+ok 130 - showing and hiding a note never touches the scripture underneath
+  ---
+  duration_ms: 1333.592791
+  type: 'test'
+  ...
+# Subtest: a title shows for 10 seconds by default and can be replayed
+ok 131 - a title shows for 10 seconds by default and can be replayed
+  ---
+  duration_ms: 523.318102
+  type: 'test'
+  ...
+# Subtest: references must exist; nothing is guessed
+ok 132 - references must exist; nothing is guessed
+  ---
+  duration_ms: 22.521902
+  type: 'test'
+  ...
+# Subtest: editing keeps the original; notes are read back after a refresh
+ok 133 - editing keeps the original; notes are read back after a refresh
+  ---
+  duration_ms: 10.019825
+  type: 'test'
+  ...
+# Subtest: Clear removes the note too; a new sermon starts an empty list
+ok 134 - Clear removes the note too; a new sermon starts an empty list
+  ---
+  duration_ms: 322.646398
+  type: 'test'
+  ...
+# Subtest: virtual set: take a profile live, keep it for new screens, refuse bad edits
+ok 135 - virtual set: take a profile live, keep it for new screens, refuse bad edits
+  ---
+  duration_ms: 1030.397156
+  type: 'test'
+  ...
+# Subtest: presentation history records scripture and notes
+ok 136 - presentation history records scripture and notes
+  ---
+  duration_ms: 7.258073
+  type: 'test'
+  ...
+# Subtest: the operator page keeps every control, adds the sections and has no emoji
+ok 137 - the operator page keeps every control, adds the sections and has no emoji
+  ---
+  duration_ms: 12.60071
+  type: 'test'
+  ...
+# Subtest: other devices cannot write sermon notes or profiles
+ok 138 - other devices cannot write sermon notes or profiles
+  ---
+  duration_ms: 14.313035
+  type: 'test'
+  ...
+# Subtest: vMix: split layouts place the camera opposite the scripture; notes never move it; Clear restores
+ok 139 - vMix: split layouts place the camera opposite the scripture; notes never move it; Clear restores
+  ---
+  duration_ms: 3766.233755
+  type: 'test'
+  ...
+# [Quotes] Indexed 31102 KJV verses for quote matching
+# Subtest: quoted verses are recognised without a reference
+ok 140 - quoted verses are recognised without a reference
+  ---
+  duration_ms: 1010.344736
+  type: 'test'
+  ...
+# Subtest: ordinary speech and stock phrases are not matched
+ok 141 - ordinary speech and stock phrases are not matched
+  ---
+  duration_ms: 0.339316
+  type: 'test'
+  ...
+# Subtest: matching is fast
+ok 142 - matching is fast
+  ---
+  duration_ms: 61.543112
+  type: 'test'
+  ...
+# [Quotes] Indexed 31102 KJV verses for quote matching
+# Subtest: quotes in modern wording still find the verse
+ok 143 - quotes in modern wording still find the verse
+  ---
+  duration_ms: 1080.73994
+  type: 'test'
+  ...
+# Subtest: everyday church talk matches nothing
+ok 144 - everyday church talk matches nothing
+  ---
+  duration_ms: 0.595333
+  type: 'test'
+  ...
+# Subtest: reading the verse on screen aloud is recognised, even in a parallel passage's words
+ok 145 - reading the verse on screen aloud is recognised, even in a parallel passage's words
+  ---
+  duration_ms: 18.902008
+  type: 'test'
+  ...
+# Subtest: reading on into the next verse is followed — across chapters and after a range
+ok 146 - reading on into the next verse is followed — across chapters and after a range
+  ---
+  duration_ms: 1.193829
+  type: 'test'
+  ...
+# Subtest: ordinary preaching is not reading
+ok 147 - ordinary preaching is not reading
+  ---
+  duration_ms: 0.582188
+  type: 'test'
+  ...
+# Subtest: a book named without its numbers yet is noticed (for joining with the next words)
+ok 148 - a book named without its numbers yet is noticed (for joining with the next words)
+  ---
+  duration_ms: 2.678164
+  type: 'test'
+  ...
+# Subtest: renders alphabetic footnote markers as superscripts
+ok 149 - renders alphabetic footnote markers as superscripts
+  ---
+  duration_ms: 0.765479
+  type: 'test'
+  ...
+# Subtest: renders numeric footnote markers and numeric ranges as superscripts
+ok 150 - renders numeric footnote markers and numeric ranges as superscripts
+  ---
+  duration_ms: 0.115413
+  type: 'test'
+  ...
+# Subtest: does not alter ordinary bracketed text or unsupported groups
+ok 151 - does not alter ordinary bracketed text or unsupported groups
+  ---
+  duration_ms: 0.120278
+  type: 'test'
+  ...
+# Subtest: keeps source text unchanged when producing a display string
+ok 152 - keeps source text unchanged when producing a display string
+  ---
+  duration_ms: 0.07562
+  type: 'test'
+  ...
+# Subtest: handles null and non-string input safely
+ok 153 - handles null and non-string input safely
+  ---
+  duration_ms: 0.116693
+  type: 'test'
+  ...
+# Subtest: titles are recognised from natural announcements
+ok 154 - titles are recognised from natural announcements
+  ---
+  duration_ms: 4.833225
+  type: 'test'
+  ...
+# Subtest: numbered points, including spoken ordinals and "finally"
+ok 155 - numbered points, including spoken ordinals and "finally"
+  ---
+  duration_ms: 4.245676
+  type: 'test'
+  ...
+# Subtest: highlights: a cue with content, and a bare cue taking the next sentence
+ok 156 - highlights: a cue with content, and a bare cue taking the next sentence
+  ---
+  duration_ms: 1.696559
+  type: 'test'
+  ...
+# Subtest: ordinary sermon talk is not a note
+ok 157 - ordinary sermon talk is not a note
+  ---
+  duration_ms: 0.199076
+  type: 'test'
+  ...
+# Subtest: display wording only removes words, never adds or invents
+ok 158 - display wording only removes words, never adds or invents
+  ---
+  duration_ms: 1.420105
+  type: 'test'
+  ...
+# Subtest: references: spoken ones only, validated; numbering is never read as a book
+ok 159 - references: spoken ones only, validated; numbering is never read as a book
+  ---
+  duration_ms: 63.907077
+  type: 'test'
+  ...
+# Subtest: observe: suggestions keep the heard wording, attach context, and de-duplicate
+ok 160 - observe: suggestions keep the heard wording, attach context, and de-duplicate
+  ---
+  duration_ms: 10.451554
+  type: 'test'
+  ...
+# Subtest: notes persist (a refresh or restart reads them back) in presentation.db only
+ok 161 - notes persist (a refresh or restart reads them back) in presentation.db only
+  ---
+  duration_ms: 4.561527
+  type: 'test'
+  ...
+# Subtest: dismissed notes leave the list; deleting removes only the note
+ok 162 - dismissed notes leave the list; deleting removes only the note
+  ---
+  duration_ms: 4.439827
+  type: 'test'
+  ...
+# Subtest: virtual-set profiles: seeded, validated, and the live one cannot be deleted
+ok 163 - virtual-set profiles: seeded, validated, and the live one cannot be deleted
+  ---
+  duration_ms: 3.858269
+  type: 'test'
+  ...
+# Subtest: history keeps what went on screen, newest first
+ok 164 - history keeps what went on screen, newest first
+  ---
+  duration_ms: 1.241818
+  type: 'test'
+  ...
+# Subtest: vMix: squeeze geometry unchanged; split windows match the projection page
+ok 165 - vMix: squeeze geometry unchanged; split windows match the projection page
+  ---
+  duration_ms: 0.599897
+  type: 'test'
+  ...
+# Subtest: session report exposes transcript privacy controls to the operator
+ok 166 - session report exposes transcript privacy controls to the operator
+  ---
+  duration_ms: 1786.67214
+  type: 'test'
+  ...
+# Subtest: server boots without an OpenAI key and explains why listening is off
+ok 167 - server boots without an OpenAI key and explains why listening is off
+  ---
+  duration_ms: 4.332976
+  type: 'test'
+  ...
+# Subtest: push forwards theme and font size to the projection screen
+ok 168 - push forwards theme and font size to the projection screen
+  ---
+  duration_ms: 20.432968
+  type: 'test'
+  ...
+# Subtest: verse lookup rejects non-numeric chapter
+ok 169 - verse lookup rejects non-numeric chapter
+  ---
+  duration_ms: 2.963865
+  type: 'test'
+  ...
+# Subtest: editing a song replaces its slides instead of duplicating them
+ok 170 - editing a song replaces its slides instead of duplicating them
+  ---
+  duration_ms: 13.753723
+  type: 'test'
+  ...
+# Subtest: saving a song that was deleted elsewhere says so (404, not a crash)
+ok 171 - saving a song that was deleted elsewhere says so (404, not a crash)
+  ---
+  duration_ms: 3.33849
+  type: 'test'
+  ...
+# Subtest: a reference that doesn't exist gets the closest verses offered, once, with no red error
+ok 172 - a reference that doesn't exist gets the closest verses offered, once, with no red error
+  ---
+  duration_ms: 259.916151
+  type: 'test'
+  ...
+# Subtest: several references in one breath: the first is shown, the others queued; "Psalm 11" also offers 1:1
+ok 173 - several references in one breath: the first is shown, the others queued; "Psalm 11" also offers 1:1
+  ---
+  duration_ms: 9.24516
+  type: 'test'
+  ...
+# Subtest: spoken MSG and PHILLIPS references preserve translation and verse range
+ok 174 - spoken MSG and PHILLIPS references preserve translation and verse range
+  ---
+  duration_ms: 368.016269
+  type: 'test'
+  ...
+# Subtest: the preacher's cues follow what is really on screen, even when another operator page put it there
+ok 175 - the preacher's cues follow what is really on screen, even when another operator page put it there
+  ---
+  duration_ms: 45.217766
+  type: 'test'
+  ...
+# Subtest: a quoted verse is shown without a reference; a misheard reference gets the quoted verse offered
+ok 176 - a quoted verse is shown without a reference; a misheard reference gets the quoted verse offered
+  ---
+  duration_ms: 10.43342
+  type: 'test'
+  ...
+# Subtest: a screen that reconnects gets the current picture back
+ok 177 - a screen that reconnects gets the current picture back
+  ---
+  duration_ms: 408.846523
+  type: 'test'
+  ...
+# Subtest: a screen reports its browser and errors; the operator is told
+ok 178 - a screen reports its browser and errors; the operator is told
+  ---
+  duration_ms: 308.157587
+  type: 'test'
+  ...
+# Subtest: an operator cannot send screen reports (projection pages only)
+ok 179 - an operator cannot send screen reports (projection pages only)
+  ---
+  duration_ms: 206.086255
+  type: 'test'
+  ...
+# Subtest: squeeze mode switches vMix to the squeeze scene and back to the camera that was live
+ok 180 - squeeze mode switches vMix to the squeeze scene and back to the camera that was live
+  ---
+  duration_ms: 2113.056503
+  type: 'test'
+  ...
+# Subtest: automatic squeeze: vMix zooms the live camera into the window, then puts it back
+ok 181 - automatic squeeze: vMix zooms the live camera into the window, then puts it back
+  ---
+  duration_ms: 2336.116831
+  type: 'test'
+  ...
+# Subtest: an old page left open in vMix is reported, and vMix is told to reload it
+ok 182 - an old page left open in vMix is reported, and vMix is told to reload it
+  ---
+  duration_ms: 2406.469865
+  type: 'test'
+  ...
+# Subtest: pages are never cached (vMix kept old copies)
+ok 183 - pages are never cached (vMix kept old copies)
+  ---
+  duration_ms: 19.413733
+  type: 'test'
+  ...
+# Subtest: next / previous verse endpoint
+ok 184 - next / previous verse endpoint
+  ---
+  duration_ms: 84.202728
+  type: 'test'
+  ...
+# Subtest: verse-step API follows the selected local partial translation
+ok 185 - verse-step API follows the selected local partial translation
+  ---
+  duration_ms: 18.1784
+  type: 'test'
+  ...
+# Subtest: the preacher says "next verse" / "verse 17" while a verse is on screen
+ok 186 - the preacher says "next verse" / "verse 17" while a verse is on screen
+  ---
+  duration_ms: 53.496076
+  type: 'test'
+  ...
+# Subtest: manual box: words of a verse find it
+ok 187 - manual box: words of a verse find it
+  ---
+  duration_ms: 31.051295
+  type: 'test'
+  ...
+# Subtest: a misheard paraphrase in the sermon is shown
+ok 188 - a misheard paraphrase in the sermon is shown
+  ---
+  duration_ms: 13.684994
+  type: 'test'
+  ...
+# Subtest: packaged app: data lives in its own folder; settings save keys without ever sending them back
+ok 189 - packaged app: data lives in its own folder; settings save keys without ever sending them back
+  ---
+  duration_ms: 2278.45035
+  type: 'test'
+  ...
+# Subtest: system check lists what a service depends on, each with a state and what to do
+ok 190 - system check lists what a service depends on, each with a state and what to do
+  ---
+  duration_ms: 726.198833
+  type: 'test'
+  ...
+# Subtest: session report: success rate, opted-in missed wording, false alarms, sound health and advice
+ok 191 - session report: success rate, opted-in missed wording, false alarms, sound health and advice
+  ---
+  duration_ms: 2167.710812
+  type: 'test'
+  ...
+# Subtest: Windows audio connector is paired, loopback-only and streams PCM through Whisper
+ok 192 - Windows audio connector is paired, loopback-only and streams PCM through Whisper
+  ---
+  duration_ms: 37.586576
+  type: 'test'
+  ...
+# Subtest: listening harder: a book now and its numbers next are joined; an unclear reference asks for a second listen and is completed by what follows; reading holds the screen
+ok 193 - listening harder: a book now and its numbers next are joined; an unclear reference asks for a second listen and is completed by what follows; reading holds the screen
+  ---
+  duration_ms: 26.124031
+  type: 'test'
+  ...
+# Subtest: a story told across two sentences is offered once; a reference-only note goes to the screens
+ok 194 - a story told across two sentences is offered once; a reference-only note goes to the screens
+  ---
+  duration_ms: 23.554576
+  type: 'test'
+  ...
+# Subtest: 2 December: wrong automatic verses no longer read as 100 % success and 0 false alarms
+ok 195 - 2 December: wrong automatic verses no longer read as 100 % success and 0 false alarms
+  ---
+  duration_ms: 3.802221
+  type: 'test'
+  ...
+# Subtest: outcomes: what counts as a wrong verse, and what does not
+ok 196 - outcomes: what counts as a wrong verse, and what does not
+  ---
+  duration_ms: 0.418435
+  type: 'test'
+  ...
+# Subtest: the 2 December shape under the pre-v1.12.1 rule read 100 % / 0 false alarms
+ok 197 - the 2 December shape under the pre-v1.12.1 rule read 100 % / 0 false alarms
+  ---
+  duration_ms: 0.1701
+  type: 'test'
+  ...
+# Subtest: push origin labels are short and never wording
+ok 198 - push origin labels are short and never wording
+  ---
+  duration_ms: 0.435894
+  type: 'test'
+  ...
+# Subtest: all locally installed translations are recognised and loaded from spoken references
+ok 199 - all locally installed translations are recognised and loaded from spoken references # SKIP
+  ---
+  duration_ms: 0.677763
+  type: 'test'
+  ...
+# Subtest: every story points at verses that exist
+ok 200 - every story points at verses that exist
+  ---
+  duration_ms: 22.740425
+  type: 'test'
+  ...
+# Subtest: a story being told is recognised
+ok 201 - a story being told is recognised
+  ---
+  duration_ms: 1.183974
+  type: 'test'
+  ...
+# Subtest: ordinary preaching does not suggest a story
+ok 202 - ordinary preaching does not suggest a story
+  ---
+  duration_ms: 1.529502
+  type: 'test'
+  ...
+# Subtest: Whisper prompt builder accepts MSG and J. B. Phillips catalogue names
+ok 203 - Whisper prompt builder accepts MSG and J. B. Phillips catalogue names
+  ---
+  duration_ms: 0.92519
+  type: 'test'
+  ...
+# Subtest: Groq (free) is used first and gets longer chunks
+ok 204 - Groq (free) is used first and gets longer chunks
+  ---
+  duration_ms: 1442.720685
+  type: 'test'
+  ...
+# Subtest: Groq transcription request sends full Whisper Large V3 and English language
+ok 205 - Groq transcription request sends full Whisper Large V3 and English language
+  ---
+  duration_ms: 1418.110078
+  type: 'test'
+  ...
+# Subtest: Groq quota used up → OpenAI takes over and the operator is told
+ok 206 - Groq quota used up → OpenAI takes over and the operator is told
+  ---
+  duration_ms: 1519.017401
+  type: 'test'
+  ...
+# Subtest: OpenAI only, no credit → clear billing message
+ok 207 - OpenAI only, no credit → clear billing message
+  ---
+  duration_ms: 1611.743573
+  type: 'test'
+  ...
+# Subtest: detection runs free on Groq when there is no Anthropic key
+ok 208 - detection runs free on Groq when there is no Anthropic key
+  ---
+  duration_ms: 1723.554587
+  type: 'test'
+  ...
+# Subtest: dead Anthropic key → Groq takes over detection, operator told why
+ok 209 - dead Anthropic key → Groq takes over detection, operator told why
+  ---
+  duration_ms: 1698.893073
+  type: 'test'
+  ...
+# Subtest: no AI keys at all → parser-only, no error spam
+ok 210 - no AI keys at all → parser-only, no error spam
+  ---
+  duration_ms: 1798.05237
+  type: 'test'
+  ...
+# Subtest: backup Groq key: first key out of quota → second key carries on, same request
+ok 211 - backup Groq key: first key out of quota → second key carries on, same request
+  ---
+  duration_ms: 1512.267377
+  type: 'test'
+  ...
+# Subtest: Windows audio bridge preserves chunk age through delayed Whisper transcription
+ok 212 - Windows audio bridge preserves chunk age through delayed Whisper transcription
+  ---
+  duration_ms: 2489.244598
+  type: 'test'
+  ...
+# [Library] TST stored: 1 books (1 OT, 0 NT), 174 verses in 174 passage records
+# Subtest: stored verses and translation_meta are written
+ok 213 - stored verses and translation_meta are written
+  ---
+  duration_ms: 10.983216
+  type: 'test'
+  ...
+# Subtest: a fresh connection sees the stored translation
+ok 214 - a fresh connection sees the stored translation
+  ---
+  duration_ms: 3.992916
+  type: 'test'
+  ...
+# Subtest: the server lists it and serves its passages
+ok 215 - the server lists it and serves its passages
+  ---
+  duration_ms: 266.404948
+  type: 'test'
+  ...
+# Subtest: it is still there after the server restarts
+ok 216 - it is still there after the server restarts
+  ---
+  duration_ms: 236.561215
+  type: 'test'
+  ...
+# Subtest: database health is operator-only data and reports the translation
+ok 217 - database health is operator-only data and reports the translation
+  ---
+  duration_ms: 4.188805
+  type: 'test'
+  ...
+# Subtest: database routes refuse other devices
+ok 218 - database routes refuse other devices
+  ---
+  duration_ms: 15.948057
+  type: 'test'
+  ...
+# [Library] ASV stored: 1 books (1 OT, 0 NT), 174 verses in 174 passage records
+# [Bible] John 3:16 (NKJV) unavailable: NKJV is a licensed edition and requires API.Bible access (set APIBIBLE_KEY) or an authorised local import. AI-generated wording is not the published NKJV text. — showing KJV
+# [Bible] John 3:16 (TPT) unavailable: TPT is a licensed edition and requires API.Bible access (set APIBIBLE_KEY) or an authorised local import. AI-generated wording is not the published TPT text. — showing KJV
+# [Bible] John 3:17 (TPT) unavailable: TPT is a licensed edition and requires API.Bible access (set APIBIBLE_KEY) or an authorised local import. AI-generated wording is not the published TPT text. — showing KJV
+# [Bible] John 3:18 (TPT) unavailable: TPT is a licensed edition and requires API.Bible access (set APIBIBLE_KEY) or an authorised local import. AI-generated wording is not the published TPT text. — showing KJV
+# [Library] PART stored: 1 books (1 OT, 0 NT), 138 verses in 138 passage records
+# [Bible] John 3:16 (PART) unavailable: John 3:16 is not part of the PART text — showing KJV
+# Subtest: translation-only requests, by name and by abbreviation
+ok 219 - translation-only requests, by name and by abbreviation
+  ---
+  duration_ms: 50.261091
+  type: 'test'
+  ...
+# Subtest: switching back to KJV is heard while another translation is active
+ok 220 - switching back to KJV is heard while another translation is active
+  ---
+  duration_ms: 1.029452
+  type: 'test'
+  ...
+# Subtest: everyday words are not taken for a translation
+ok 221 - everyday words are not taken for a translation
+  ---
+  duration_ms: 5.612744
+  type: 'test'
+  ...
+# Subtest: a reference with a translation keeps both, with its range
+ok 222 - a reference with a translation keeps both, with its range
+  ---
+  duration_ms: 1.317946
+  type: 'test'
+  ...
+# Subtest: a lookup in the new translation returns its own text for the whole range
+ok 223 - a lookup in the new translation returns its own text for the whole range
+  ---
+  duration_ms: 5.724016
+  type: 'test'
+  ...
+# Subtest: an unavailable translation is flagged, never labelled as itself
+ok 224 - an unavailable translation is flagged, never labelled as itself
+  ---
+  duration_ms: 1.934865
+  type: 'test'
+  ...
+# Subtest: a passage the translation does not contain is flagged too
+ok 225 - a passage the translation does not contain is flagged too
+  ---
+  duration_ms: 1.953832
+  type: 'test'
+  ...
+# [Bible] Acts 8:37 (ASV) unavailable: Acts 8:37 is not part of the ASV text — showing KJV
+# [Bible] John 3:16 (NKJV) unavailable: NKJV is a licensed edition and requires API.Bible access (set APIBIBLE_KEY) or an authorised local import. AI-generated wording is not the published NKJV text. — showing KJV
+# [API.Bible] Translations available: NKJV, AMP
+# [API.Bible] Translations available: NKJV, AMP
+# [Bible] Philemon 1:6 (AMP) unavailable: AMP is a licensed edition, but its exact text is unavailable: Your API.Bible plan does not include this translation. Import an authorised copy or use a plan that includes it. AI-generated wording is not the published AMP text. — showing KJV
+# [API.Bible] Verse fetch failed: API.Bible HTTP 403: forbidden
+# [Bible] John 3:16 (TPT) unavailable: TPT is a licensed edition, but its exact text is unavailable: TPT is not available on your API.Bible plan. Import an authorised copy or use a plan that includes it. AI-generated wording is not the published TPT text. — showing KJV
+# [API.Bible] Translations available: NKJV, AMP
+# [Bible] Acts 8:37 (ASV) unavailable: Acts 8:37 is not part of the ASV text — showing KJV
+# Subtest: local public-domain translations are real stored text
+ok 226 - local public-domain translations are real stored text
+  ---
+  duration_ms: 22.078106
+  type: 'test'
+  ...
+# Subtest: verse missing from a translation falls back to KJV and says why
+ok 227 - verse missing from a translation falls back to KJV and says why
+  ---
+  duration_ms: 35.78344
+  type: 'test'
+  ...
+# Subtest: no key: licensed translation falls back to KJV with the reason, never invented text
+ok 228 - no key: licensed translation falls back to KJV with the reason, never invented text
+  ---
+  duration_ms: 35.121859
+  type: 'test'
+  ...
+# Subtest: with a key: NKJV comes from API.Bible with copyright, USFM ids and the api-key header
+ok 229 - with a key: NKJV comes from API.Bible with copyright, USFM ids and the api-key header
+  ---
+  duration_ms: 87.773603
+  type: 'test'
+  ...
+# Subtest: with a key: plan without access explains itself
+ok 230 - with a key: plan without access explains itself
+  ---
+  duration_ms: 47.309516
+  type: 'test'
+  ...
+# Subtest: translation list marks exactly what works
+ok 231 - translation list marks exactly what works
+  ---
+  duration_ms: 23.406337
+  type: 'test'
+  ...
+# Subtest: passage: range joined with verse numbers, clipped at chapter end
+ok 232 - passage: range joined with verse numbers, clipped at chapter end
+  ---
+  duration_ms: 24.641732
+  type: 'test'
+  ...
+# Subtest: book names normalise to the right book
+ok 233 - book names normalise to the right book
+  ---
+  duration_ms: 1.287566
+  type: 'test'
+  ...
+# Subtest: references validate against the seeded Bible
+ok 234 - references validate against the seeded Bible
+  ---
+  duration_ms: 17.999849
+  type: 'test'
+  ...
+# [Finder] Indexed 31102 verses (KJV wording), 9194 word stems
+# Subtest: paraphrased and misheard verses are found
+ok 235 - paraphrased and misheard verses are found
+  ---
+  duration_ms: 482.340191
+  type: 'test'
+  ...
+# Subtest: a long, clear paraphrase goes up on its own; a short one is a suggestion
+ok 236 - a long, clear paraphrase goes up on its own; a short one is a suggestion
+  ---
+  duration_ms: 3.375009
+  type: 'test'
+  ...
+# Subtest: ordinary church talk is never suggested
+ok 237 - ordinary church talk is never suggested
+  ---
+  duration_ms: 30.689586
+  type: 'test'
+  ...
+# Subtest: modern (NIV-style) wording finds the verse too
+ok 238 - modern (NIV-style) wording finds the verse too # SKIP no modern translation installed
+  ---
+  duration_ms: 0.118947
+  type: 'test'
+  ...
+# Subtest: public/projection/index.html uses only features vMix's browser supports
+ok 239 - public/projection/index.html uses only features vMix's browser supports
+  ---
+  duration_ms: 2.177108
+  type: 'test'
+  ...
+# Subtest: public/projection/backgrounds.js uses only features vMix's browser supports
+ok 240 - public/projection/backgrounds.js uses only features vMix's browser supports
+  ---
+  duration_ms: 0.365058
+  type: 'test'
+  ...
+# Subtest: projection page defines every function it calls
+ok 241 - projection page defines every function it calls
+  ---
+  duration_ms: 1.942736
+  type: 'test'
+  ...
+# Subtest: worklet keeps a spoken phrase intact until a natural pause and emits 16 kHz PCM
+ok 242 - worklet keeps a spoken phrase intact until a natural pause and emits 16 kHz PCM
+  ---
+  duration_ms: 59.808993
+  type: 'test'
+  ...
+# Subtest: worklet downmixes a voice on the right channel instead of dropping it
+ok 243 - worklet downmixes a voice on the right channel instead of dropping it
+  ---
+  duration_ms: 50.661226
+  type: 'test'
+  ...
+# Subtest: worklet exposes a real 10 Hz meter and raises its threshold above quiet room noise
+ok 244 - worklet exposes a real 10 Hz meter and raises its threshold above quiet room noise
+  ---
+  duration_ms: 58.173297
+  type: 'test'
+  ...
+# Subtest: a forced cut in continuous speech lands in the nearest quiet moment, not mid-word, and loses nothing
+ok 245 - a forced cut in continuous speech lands in the nearest quiet moment, not mid-word, and loses nothing
+  ---
+  duration_ms: 78.206577
+  type: 'test'
+  ...
+# Subtest: the soft start of speech is kept when accumulated silence is discarded
+ok 246 - the soft start of speech is kept when accumulated silence is discarded
+  ---
+  duration_ms: 79.912429
+  type: 'test'
+  ...
+1..246
+# tests 246
+# suites 0
+# pass 243
+# fail 0
+# cancelled 0
+# skipped 3
+# todo 0
+# duration_ms 121605.126086
+[Spoken QA] Skipped full-catalogue check: 6/57 installed translations found. It will run automatically when the full library is present.
+npm test exit 0
