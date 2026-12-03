@@ -104,12 +104,15 @@ function instrument() {
   window.__openContexts = () => window.__mic.contexts.filter(c => c.state !== 'closed').length;
 
   // Scripted stand-in for Chrome speech recognition
-  window.__cap = { mode: 'healthy', instances: 0, starts: 0, live: null };
+  window.__cap = { mode: 'healthy', instances: 0, starts: 0, live: null, startDelay: 0 };
   function FakeRec() { window.__cap.instances++; this.continuous = false; this.interimResults = false; this.lang = 'en-US'; }
   FakeRec.prototype.start = function() {
     window.__cap.starts++;
-    window.__cap.live = this;
-    if (window.__cap.mode === 'blocked') { setTimeout(() => { this.onerror && this.onerror({ error: 'not-allowed' }); this.onend && this.onend(); }, 20); }
+    if (window.__cap.mode === 'blocked') { window.__cap.live = this; setTimeout(() => { this.onerror && this.onerror({ error: 'not-allowed' }); this.onend && this.onend(); }, 20); return; }
+    // Chrome takes a moment to begin listening again (startDelay); words in
+    // between are not captioned
+    const begin = () => { window.__cap.live = this; this.onstart && this.onstart(); };
+    if (window.__cap.startDelay) setTimeout(begin, window.__cap.startDelay); else begin();
   };
   FakeRec.prototype.stop = FakeRec.prototype.abort = function() { if (window.__cap.live === this) window.__cap.live = null; };
   window.SpeechRecognition = window.webkitSpeechRecognition = FakeRec;
@@ -119,7 +122,9 @@ function instrument() {
     r.onresult({ resultIndex: 0, results: [res] });
     return true;
   };
-  window.__captionEnd = () => { const r = window.__cap.live; if (r && r.onend) r.onend(); };
+  window.__captionEnd = () => { const r = window.__cap.live; window.__cap.live = null; if (r && r.onend) r.onend(); };
+  // a timed caption script: [[delayMs, text, final], ...] relative to now
+  window.__captionScript = steps => new Promise(resolve => { let t = 0; steps.forEach(([d, text, fin]) => { t += d; setTimeout(() => __caption(text, fin), t); }); setTimeout(resolve, t + 10); });
 }
 
 (async () => {
@@ -142,11 +147,14 @@ function instrument() {
     await op.addInitScript(instrument);
 
     // Whisper stand-in: delay and text chosen per phase; counts requests
-    const tx = { delay: 300, text: 'and the people said amen', calls: 0, focus: 0, log: [], hashes: [] };
+    const tx = { delay: 300, text: 'and the people said amen', calls: 0, focus: 0, log: [], hashes: [], hang: 0 };
     await op.route('**/api/transcribe/config', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ provider: 'groq', model: 'test', chunk: { minSeconds: 2.5, maxSeconds: 8 } }) }));
     const crypto = require('crypto');
     await op.route('**/api/transcribe', async r => { tx.calls++; const at = Date.now();
-      try { tx.hashes.push(crypto.createHash('sha1').update(JSON.parse(r.request().postData()).audio).digest('hex')); } catch (e) {} await wait(tx.delay); tx.log.push({ at, done: Date.now() }); r.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: tx.text, provider: 'groq', model: 'test' }) }); });
+      if (tx.hang > 0) { tx.hang--; return; }   // never answered
+      let key = null;
+      try { const audio = JSON.parse(r.request().postData()).audio; tx.hashes.push(crypto.createHash('sha1').update(audio).digest('hex'));
+        const pcm = new Int16Array(Buffer.from(audio, 'base64').buffer.slice(0)); key = pcm.length + ':'; for (let i = 0; i < 32; i++) key += pcm[i] + ','; } catch (e) {} await wait(tx.delay); tx.log.push({ at, done: Date.now(), key }); r.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: tx.text, provider: 'groq', model: 'test' }) }); });
 
     await op.goto(base + '/operator');
     await op.waitForFunction(() => typeof toggleListening === 'function' && typeof DiVerseLatencyReport === 'function');
@@ -271,6 +279,133 @@ function instrument() {
       const one = await until(() => isListening && __liveTracks() === 1 && __openContexts() === 1);
       const s3 = await state();
       check('ui-double-click-one-session', one, { note: `listening ${s3.listening}, live tracks ${s3.live}, AudioContexts ${s3.contexts}` });
+      await reset();
+    }
+
+    async function continuityScenarios() {
+      // every request to /api/detect: finished caption sentences and interim checks
+      const det = { finals: [], interims: 0 };
+      await op.route('**/api/detect', async r => { try { const b = JSON.parse(r.request().postData()); if (b.interim) det.interims++; else if (b.via === 'captions') det.finals.push(b.text); } catch (e) {} r.continue(); });
+      const verse = (book, ch, v) => op.evaluate(async ([book, ch, v]) => { const d = await (await fetch('/api/verse?book=' + book + '&chapter=' + ch + '&verse=' + v + '&translation=KJV')).json(); await pushVerse(Object.assign({}, d, { type: 'manual', confidence: 1 })); lastScreenChange = Date.now() - 60000; window.__pushes = 0; }, [book, ch, v]);
+      await op.evaluate(() => { if (!window.__pushWrapped) { window.__pushWrapped = true; window.__pushes = 0; const real = broadcast; window.broadcast = function(p) { if (p && p.action === 'SHOW_VERSE') window.__pushes++; return real.apply(this, arguments); }; } });
+      const view = () => op.evaluate(() => ({ screen: currentVerse && currentVerse.reference, pushes: __pushes, queue: queue.map(q => q.reference),
+        lines: [...document.querySelectorAll('#transcriptionFeed > span')].filter(e => !/sys|err|interim/.test(e.className)).map(e => e.textContent.trim()) }));
+      await reset();
+      await op.evaluate(() => { __cap.mode = 'healthy'; __cap.startDelay = 0; autoPush = true; whisperAlways = false; });
+      await startTimed();
+
+      // K1: a pause mid-sentence makes Chrome finalise "and the next"; the sentence goes on
+      await verse('John', 3, 16);
+      let f0 = det.finals.length;
+      await op.evaluate(() => __captionScript([[0, 'and the next', true], [350, 'generation will rise up', false], [300, 'generation will rise up', true]]));
+      await op.evaluate(() => new Promise(r => setTimeout(r, 1500)));
+      let v = await view();
+      check('caption-fragment-is-not-a-command', v.screen === 'John 3:16' && v.pushes === 0, { note: `screen ${v.screen}, pushes ${v.pushes} (the sentence was "and the next generation will rise up")` });
+      const sent = det.finals.slice(f0);
+      check('caption-fragment-joins-its-sentence', sent.length === 1 && /and the next generation will rise up/.test(sent[0]) && v.lines.some(l => /and the next generation will rise up/.test(l)),
+        { note: `finished sentences sent: ${JSON.stringify(sent)}` });
+
+      // K2: a bare "Next." on its own (nothing follows) still moves the screen, once
+      await verse('John', 3, 16);
+      await op.evaluate(() => __captionScript([[0, 'next', true]]));
+      await op.evaluate(() => new Promise(r => setTimeout(r, 1500)));
+      v = await view();
+      check('bare-next-on-its-own-still-steps-once', v.screen === 'John 3:17' && v.pushes === 1, { note: `screen ${v.screen}, pushes ${v.pushes}` });
+
+      // K3: an unambiguous short command acts at once even when speech carries on
+      await verse('John', 3, 16);
+      await op.evaluate(() => __captionScript([[0, 'next verse', true], [300, 'now look at this', false], [300, 'now look at this with me', true]]));
+      await op.evaluate(() => new Promise(r => setTimeout(r, 1500)));
+      v = await view();
+      check('short-unambiguous-command-steps-once', v.screen === 'John 3:17' && v.pushes === 1, { note: `screen ${v.screen}, pushes ${v.pushes}` });
+
+      // K4: a reference split over two caption finals is found once
+      await verse('John', 3, 16);
+      await op.evaluate(() => { queue.length = 0; renderQueue(); recentlyQueued = {}; });
+      await op.evaluate(() => __captionScript([[0, 'turn to Romans', true], [400, 'chapter 8 verse 28', true]]));
+      await op.evaluate(() => new Promise(r => setTimeout(r, 1500)));
+      v = await view();
+      check('split-reference-found-once', v.screen === 'Romans 8:28' && v.pushes === 1, { note: `screen ${v.screen}, pushes ${v.pushes}, queue ${JSON.stringify(v.queue.slice(0, 3))}` });
+
+      // K5: Chrome ends recognition mid-speech and takes 1.5 s to listen again;
+      // the audio it missed must still reach Whisper (as a check: no cue repeats)
+      tx.delay = 300; tx.text = 'turn with me to Romans 8:28';
+      await verse('John', 3, 16);
+      // "turn to Romans" above asked for 8 s of listening harder: wait it out so only the gap can send audio
+      await op.evaluate(() => new Promise(r => setTimeout(r, Math.max(0, focusUntil - Date.now()) + 100)));
+      await op.evaluate(() => { focusUntil = 0; queue.length = 0; renderQueue(); recentlyQueued = {}; window.__capTimer = setInterval(() => __caption('the preacher is speaking', false), 250); });
+      // wait for a sentence to end, then end recognition 1 s later: ~0.35 s into the
+      // next burst of speech, after the captions already wrote part of it
+      await op.evaluate(() => new Promise(r => { const first = lastChunk && lastChunk.at; const t = setInterval(() => { if (lastChunk && lastChunk.at !== first) { clearInterval(t); setTimeout(r, 1000); } }, 50); }));
+      const callsBefore = tx.calls;
+      await op.evaluate(() => { __cap.startDelay = 1500; __captionEnd(); });
+      await op.evaluate(() => new Promise(r => setTimeout(r, 6000)));
+      await op.evaluate(() => { clearInterval(window.__capTimer); __cap.startDelay = 0; });
+      v = await view();
+      check('caption-restart-gap-reaches-whisper', tx.calls > callsBefore && v.queue.concat(v.screen ? [v.screen] : []).includes('Romans 8:28'), { note: `Whisper requests during/after the gap: ${tx.calls - callsBefore}; Romans 8:28 found: ${v.queue.includes('Romans 8:28') || v.screen === 'Romans 8:28'}` });
+
+      // W2: double-check on, captions writing, transcription slow (6 s): requests
+      // that only repeat captioned words are not sent once they are stale
+      tx.delay = 6000; tx.log.length = 0;
+      await stop();
+      await op.evaluate(() => { whisperAlways = true; focusUntil = 0; });
+      await startTimed();
+      // each sentence is identified by its audio (length + first samples), in the page and in the request
+      await op.evaluate(() => { window.__capTimer = setInterval(() => __caption('the preacher is speaking', false), 250); window.__chunks = {}; window.__chunkPoll = setInterval(() => {
+        if (!lastChunk || window.__chunks.last === lastChunk) return; window.__chunks.last = lastChunk;
+        let k = lastChunk.pcm.length + ':'; for (let i = 0; i < 32; i++) k += lastChunk.pcm[i] + ','; window.__chunks[k] = lastChunk.at; }, 50); });
+      await op.evaluate(() => new Promise(r => setTimeout(r, 40000)));
+      const chunkAt = await op.evaluate(() => { clearInterval(window.__capTimer); clearInterval(window.__chunkPoll); const c = Object.assign({}, window.__chunks); delete c.last; return c; });
+      await op.evaluate(() => { whisperAlways = false; });
+      await stop();
+      const waits = tx.log.filter(l => chunkAt[l.key]).map(l => l.at - chunkAt[l.key]);
+      const maxWait = waits.length ? Math.max(...waits) : 0;
+      check('double-check-backlog-bounded', waits.length > 0 && maxWait <= 10500, { timing: { sentences: Object.keys(chunkAt).length, sent: tx.log.length, waitBeforeSendMs: stats(waits) }, note: 'requests that only repeat captioned words are not sent once older than 10 s' });
+      tx.delay = 300;
+      // W1: a transcription request that never answers must not stop Whisper for good
+      await stop();
+      // captions running but writing nothing: every sentence goes to Whisper as the transcript
+      await op.evaluate(() => { focusUntil = 0; if (typeof WHISPER_REQUEST_TIMEOUT_MS === 'number') { window.__wt = WHISPER_REQUEST_TIMEOUT_MS; WHISPER_REQUEST_TIMEOUT_MS = 1500; } });
+      tx.hang = 1; tx.text = 'and the people said amen';
+      const hangStart = tx.calls;
+      await op.evaluate(() => { window.__enq = []; window.__chunkN = 0; if (!window.__enqWrapped && typeof whisperEnqueue === 'function') { window.__enqWrapped = true; const real = whisperEnqueue; window.whisperEnqueue = function(j) { window.__enq.push({ p: j.primary, g: j.gap, r: j.redundant, f: j.focus, t: Date.now() }); return real(j); }; } });
+      await startTimed();
+      await op.evaluate(() => { window.__w1poll = setInterval(() => { if (lastChunk && lastChunk !== window.__w1last) { window.__w1last = lastChunk; window.__chunkN++; } }, 50); });
+      await op.evaluate(() => new Promise(r => setTimeout(r, 12000)));
+      const afterHang = tx.calls - hangStart;
+      const answered = await op.evaluate(() => [...document.querySelectorAll('#transcriptionFeed span')].filter(e => /^\[WHISPER · groq/.test(e.textContent)).length);
+      const counters = await op.evaluate(() => ({ c: typeof DiVerseAudioReport === 'function' ? DiVerseAudioReport() : null, enq: window.__enq, chunks: window.__chunkN, rec: !!recognition, lastRes: Date.now() - captionsLastResult, gap: typeof captionGap !== 'undefined' ? captionGap : null }));
+      await op.evaluate(() => clearInterval(window.__w1poll));
+      check('whisper-survives-a-hung-request', afterHang >= 2 && answered >= 1, { note: `${afterHang} request(s) after one hung; ${answered} transcript line(s); counters ${JSON.stringify(counters)}` });
+      tx.hang = 0;
+      await stop();
+      await op.evaluate(() => { if (window.__wt) WHISPER_REQUEST_TIMEOUT_MS = window.__wt; });
+
+      // K7: captions written just before Stop must not count as covering the next session's first sentence
+      await startTimed();
+      await op.evaluate(() => __caption('the last words before stopping', false));
+      await stop();
+      await startTimed();
+      const carried = await op.evaluate(() => Date.now() - captionsLastResult);
+      check('previous-session-captions-not-counted', carried > 60000, { note: `a new session starts with the captions' last result ${carried > 60000 ? 'cleared' : carried + ' ms ago (carried over from the stopped session)'}` });
+      await stop();
+
+      // K6: Chrome refused live captions once (permission); after the operator
+      // allows them and presses Stop / Start, captions are used again
+      await op.evaluate(() => { __cap.mode = 'blocked'; });
+      await startTimed();
+      await op.evaluate(() => new Promise(r => setTimeout(r, 400)));
+      const blockedLabel = await op.evaluate(() => document.getElementById('engineLabel').textContent);
+      await stop();
+      await op.evaluate(() => { __cap.mode = 'healthy'; });
+      const inst0 = await op.evaluate(() => __cap.instances);
+      await startTimed();
+      await op.evaluate(() => new Promise(r => setTimeout(r, 400)));
+      const retried = await op.evaluate(([i0]) => ({ made: __cap.instances - i0, live: !!__cap.live, blocked: captionsBlocked, label: document.getElementById('engineLabel').textContent }), [inst0]);
+      check('captions-retried-after-restart', retried.made >= 1 && retried.live && !retried.blocked, { note: `while blocked: "${blockedLabel}"; after Stop/Start: ${retried.made} recogniser(s) started, blocked flag ${retried.blocked}` });
+      await stop();
+
+      tx.delay = 300;
       await reset();
     }
 
@@ -407,6 +542,9 @@ function instrument() {
     console.log('\nCancelling a pending start through the Operator UI');
     await uiCancelScenarios();
 
+    console.log('\nCaption continuity and Whisper orchestration');
+    await continuityScenarios();
+
     console.log('\nPermission and device errors');
     await clearAlerts();
     await op.evaluate(() => { __mic.fail = { name: 'NotAllowedError' }; });
@@ -462,9 +600,10 @@ function instrument() {
       const u8 = new Uint8Array(lastChunk.pcm.buffer); let bin = ''; for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(bin); });
     const targetHash = target && crypto.createHash('sha1').update(target).digest('hex');
     const sysBefore = (await sys()).filter(t => /listened again/.test(t)).length;
+    const hashesBefore = tx.hashes.length;   // the synthetic audio loops: identical chunks were sent earlier in the run
     await op.evaluate(() => { handleDetection({ type: 'none', listenAgain: true }); handleDetection({ type: 'none', listenAgain: true }); });
     await wait(1500);
-    const sameAudio = tx.hashes.filter(h => h === targetHash).length;
+    const sameAudio = tx.hashes.slice(hashesBefore).filter(h => h === targetHash).length;
     check('second-listen-exactly-once', !!target && sameAudio === 1, { note: `the unclear sentence was sent ${sameAudio} time(s) for two listen-again signals` });
     const listened = (await sys()).filter(t => /listened again/.test(t)).length - sysBefore;
     check('second-listen-reaches-detection', listened >= 1, { note: `${listened} "listened again" line(s) (the unclear sentence, plus any sentence in the next 8 s)` });

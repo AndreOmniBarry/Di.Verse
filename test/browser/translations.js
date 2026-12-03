@@ -182,6 +182,45 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  �
   slowASV = 0;
 
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  // The preacher names a reference with an edition, then asks for another
+  // edition. Queue-first (the default): the named reference is waiting in the
+  // queue while an older verse is still on screen. The new edition belongs to
+  // the reference just asked for (Isaiah 59:19), never to the one that happens
+  // to be on screen (Isaiah 59:9). Editions here stand in for TPT / GNT.
+  console.log('— A translation request follows the reference just asked for —');
+  const sayQ = (t) => op.evaluate(([t, u]) => { isListening = true; autoPush = false; return detectScripture(t, '', activeTranslation, sessionId, true, { utt: u, via: 'captions' }); }, [t, utt++]);
+  const opState = () => op.evaluate(() => ({ active: activeTranslation, top: queue[0] ? queue[0].reference + ' ' + queue[0].translation : null,
+    has: queue.map(q => q.reference + ' ' + q.translation), screen: currentVerse ? currentVerse.reference + ' ' + currentVerse.translation : null, sys: [...document.querySelectorAll('#transcriptionFeed .sys')].map(e => e.textContent).slice(-3).join(' | ') }));
+  await op.evaluate(() => { setTranslation('KJV', false); queue.length = 0; renderQueue(); });
+  const isa9 = await show('Isaiah', 59, 9, null, 'KJV');
+  ok(/Isaiah 59:9/.test(isa9.ref) && isa9.badge === 'KJV', 'Isaiah 59:9 KJV on screen');
+  await sayQ('Isaiah 59:19 in YLT');
+  await op.waitForTimeout(400);
+  let st = await opState();
+  ok(st.top === 'Isaiah 59:19 YLT' && st.screen === 'Isaiah 59:9 KJV', `"Isaiah 59:19 in YLT" waits in the queue (queue-first); screen still Isaiah 59:9 (${st.top} / ${st.screen})`);
+  await sayQ('Can we have that in the American Standard Version?');
+  await op.waitForFunction(() => activeTranslation === 'ASV' || /ASV/.test(document.body.innerText), null, { timeout: 4000 }).catch(() => {});
+  await op.waitForTimeout(600);
+  st = await opState();
+  let shown = await screen();
+  ok(st.top === 'Isaiah 59:19 ASV', `the ASV request applies to Isaiah 59:19, now at the top of the queue (top: ${st.top}; ${st.sys})`);
+  ok(/Isaiah 59:9/.test(shown.ref) && shown.badge === 'KJV' && st.screen === 'Isaiah 59:9 KJV', `the older verse on screen is not switched to ASV behind the preacher's back (screen: ${shown.ref} ${shown.badge})`);
+  ok(!st.has.some(h => /^Isaiah 59:9 ASV/.test(h)), 'Isaiah 59:9 ASV was not produced');
+  ok(st.active === 'ASV', 'ASV is the active edition from now on');
+  // an edition that is not installed: nothing changes, no stand-in
+  await sayQ('Can we have that in the NKJV?');
+  await op.waitForTimeout(800);
+  st = await opState(); shown = await screen();
+  ok(st.top === 'Isaiah 59:19 ASV' && st.active === 'ASV' && /Isaiah 59:9/.test(shown.ref) && shown.badge === 'KJV', `NKJV (not installed): queue, edition and screen unchanged (${st.top}, ${st.active}, ${shown.ref} ${shown.badge})`);
+  ok(/NKJV/.test(await alerts()), 'the operator is told NKJV is unavailable');
+  // once Isaiah 59:19 is on screen, a translation request re-shows it (existing behaviour)
+  await op.evaluate(async () => { selectedIndex = 0; await pushSelected(); });
+  await op.waitForTimeout(400);
+  await sayQ('Can we have that in Basic English?');
+  await op.waitForFunction(() => currentVerse && currentVerse.translation === 'BBE', null, { timeout: 4000 }).catch(() => {});
+  shown = await screen();
+  ok(/Isaiah 59:19/.test(shown.ref) && shown.badge === 'BBE', `with Isaiah 59:19 on screen, "in Basic English" re-shows it in BBE (${shown.ref} ${shown.badge})`);
+
   console.log(`\n${passed} checks passed`);
   await b.close(); srv.kill(); fs.rmSync(data, { recursive: true, force: true });
 })().catch(e => { console.error('FAILED:', e.message); srv.kill(); process.exit(1); });

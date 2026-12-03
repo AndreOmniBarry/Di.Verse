@@ -815,6 +815,7 @@ async function switchTranslation(code) {
   if (!code || code === switchingTo) return; // heard again (captions and Whisper) while loading
   var mine = ++switchSeq;
   switchingTo = code;
+  var switchStarted = Date.now();
   try {
     if (!translations[code]) await loadTranslations(); // imported a moment ago?
     if (mine !== switchSeq) return;
@@ -823,6 +824,10 @@ async function switchTranslation(code) {
       showAlert(code + ' requested, but ' + (t ? 'it is unavailable: ' + t.reason : 'it is not on this computer') + '. Staying on ' + activeTranslation + '; the screen is unchanged.');
       return;
     }
+    // The reference just named (still waiting in the queue, screen unchanged
+    // since) is what the edition request is about, not an older verse on screen.
+    var pending = pendingSpokenTarget();
+    if (pending) return await switchPendingTranslation(code, pending, mine);
     var cur = onScreen && onScreen.type === 'verse' && currentVerse && currentVerse.book && currentVerse.chapter && currentVerse.verse ? currentVerse : null;
     if (!cur || baseTranslation(cur.translation) === code) {
       if (code !== activeTranslation) appendTranscription('[ Translation: ' + code + (cur ? ' ]' : ' — from the next verse ]'), false, true);
@@ -852,7 +857,41 @@ async function switchTranslation(code) {
     await pushVerse(Object.assign({}, data, { type: 'explicit', confidence: 1, source: 'translation' }), true, 'translation');
   } finally {
     if (mine === switchSeq) switchingTo = null;
+    if (typeof dvLatencyRecord === 'function') dvLatencyRecord('translation.switch', Date.now() - switchStarted);
   }
+}
+
+function pendingSpokenTarget() {
+  var p = pendingSpoken;
+  if (!p || p.screenCount !== screenChangeCount) return null;                  // the screen changed since it was named
+  if (currentVerse && currentVerse.reference === p.reference) return null;      // it is on screen: the normal path re-shows it
+  if (!queue.some(function(q) { return q.reference === p.reference; })) return null; // no longer waiting
+  return p;
+}
+
+// The pending reference in the requested edition, real text only: its queue
+// card is replaced and selected; the screen is left as it is (the operator, or
+// the next push, puts it up). If the edition can't give that passage, nothing
+// changes: no stand-in, and no switching of the verse that happens to be on screen.
+async function switchPendingTranslation(code, p, mine) {
+  appendTranscription('[ Translation: ' + code + ' — ' + p.reference + ' (waiting in the queue) ]', false, true);
+  var data = null, err = null;
+  try {
+    var r = await fetch('/api/verse?book=' + encodeURIComponent(p.book) + '&chapter=' + p.chapter + '&verse=' + p.verse +
+      (p.verseEnd && p.verseEnd > p.verse ? '&verseEnd=' + p.verseEnd : '') + '&translation=' + encodeURIComponent(code));
+    data = await r.json().catch(function() { return {}; });
+    if (!r.ok) err = data.error || ('HTTP ' + r.status);
+  } catch (e) { err = e.message; }
+  if (mine !== switchSeq) return;
+  if (!err && (data.fallback || baseTranslation(data.translation) !== code)) err = data.fallbackReason || (code + ' text is not available');
+  if (err) {
+    showAlert(code + ' could not be loaded for ' + p.reference + ' (' + err + '). Staying on ' + activeTranslation + '; nothing was changed.');
+    return;
+  }
+  adoptTranslation(code);
+  queue = queue.filter(function(q) { return q.reference !== p.reference; });
+  addToQueue(Object.assign({}, data, { type: 'explicit', confidence: 1, source: 'translation' }));
+  selectedIndex = 0; renderQueue();
 }
 
 document.getElementById('translationSelect').addEventListener('change', function(e) {
@@ -1284,7 +1323,12 @@ async function openPassage(i) {
 // brought back by a quote, paraphrase or AI match — only by naming it again.
 // Anything held back goes to the queue, so nothing is lost.
 var lastScreenChange = 0, lastScreenRef = null, shownAt = {}, readingUntil = 0;
+// The reference the preacher last named that is waiting in the queue rather
+// than on screen (queue-first, or held back). A spoken edition request ("in the
+// Good News") applies to it while the screen hasn't changed since it was named.
+var screenChangeCount = 0, pendingSpoken = null;
 function screenChanged(reference) {
+  screenChangeCount++;
   lastScreenChange = Date.now();
   lastScreenRef = reference || null;
   if (reference) shownAt[reference] = Date.now();
@@ -1403,6 +1447,10 @@ async function handleDetection(detection, meta) {
     }
     // Queued once even though live captions and Whisper both hear it
     if (addToQueue(item)) {
+      // named outright by the preacher: what a following edition request refers to
+      // (a push below changes the screen, which retires it again)
+      if (/^(parser|attention)$/.test(detection.source || '') && v.book && v.chapter && v.verse)
+        pendingSpoken = { reference: v.reference, book: v.book, chapter: v.chapter, verse: v.verse, verseEnd: v.verseEnd, screenCount: screenChangeCount };
       appendTranscription(v.reference, true);
       if (v.fallback) appendTranscription('[ ' + v.requestedTranslation + ' not shown: ' + v.fallbackReason + ' — KJV instead ]', false, false, true);
       // Unconfirmed AI wording waits for the operator to read it first.
@@ -1551,6 +1599,25 @@ function setApiStatus(state, message) {
   var workletNode = null;
   var sourceNode = null;
   var transcribeChain = Promise.resolve(); // one request at a time keeps text in spoken order
+  // A request must answer within this time (the server tries each provider for
+  // up to 20 s, two providers): a hung request no longer stops all transcription.
+  var WHISPER_REQUEST_TIMEOUT_MS = 45000;
+  // Requests that only repeat words the live captions already wrote (Whisper
+  // double-check, listening harder) are skipped when their turn comes after
+  // this long: they could no longer change anything in time. Never applied to
+  // sentences Whisper alone heard (primary) or to caption-restart gaps.
+  var WHISPER_REDUNDANT_MAX_AGE_MS = 10000;
+  // Counters for the operator's own diagnosis (no wording, no audio)
+  var audioStats = { captionEnds: 0, captionRebuilds: 0, captionGapChunks: 0, fragmentsHeld: 0, fragmentsJoined: 0,
+    whisperSent: 0, whisperStaleSkipped: 0, whisperTimeouts: 0 };
+  window.DiVerseAudioReport = function() { var r = Object.assign({}, audioStats); console.info('[Di.Verse audio counters]', r); return r; };
+  // job: { pcm, rate, session, primary, heardAt, focus, gap, redundant }
+  function whisperEnqueue(job) {
+    transcribeChain = transcribeChain.then(function() {
+      if (job.redundant && Date.now() - job.heardAt > WHISPER_REDUNDANT_MAX_AGE_MS) { audioStats.whisperStaleSkipped++; return; }
+      return sendPCMToWhisper(job.pcm, job.rate, job.session, job.primary, job.heardAt, job.focus, job.gap);
+    });
+  }
 
   // One start at a time. While a start is in progress the button reads Stop:
   // pressing it abandons the start (the attempt releases what it acquired,
@@ -1614,7 +1681,7 @@ function setApiStatus(state, message) {
     var ms = Math.round(Math.max(0, duration) * 10) / 10;
     var list = dvLatencySamples[phase] || (dvLatencySamples[phase] = []);
     list.push(ms); if (list.length > 40) list.shift();
-    console.info('[Di.Verse timing]', phase, ms + 'ms');
+    if (phase.indexOf('mic.') === 0) console.info('[Di.Verse timing]', phase, ms + 'ms'); // per-sentence phases: summary only (DiVerseLatencyReport)
   }
   window.DiVerseLatencyReport = function() {
     var report = {};
@@ -1784,18 +1851,26 @@ function setApiStatus(state, message) {
         var saidFrom = Date.now() - pcm.length / rate * 1000 - 600;
         // a selected line input (mixer / Focusrite) has no live captions: Whisper always hears it
         var captionsCovered = !activeUsesCustomAudioInput && !!recognition && captionsLastResult > saidFrom;
+        // the captions were restarting during part of this sentence: what they
+        // missed goes to Whisper (as a check: references found, cues not repeated)
+        var gapCheck = captionsCovered && captionGapDuring(saidFrom);
         var heardAt = Date.now(); // when this sentence ended — the queue to Whisper can lag behind
         lastChunk = { pcm: pcm, rate: rate, at: heardAt, sent: false };
         // listening harder: right after something unclear, Whisper hears it too
         var focusing = whisperReady && Date.now() < focusUntil;
-        if (!whisperAlways && captionsCovered && !focusing) return;
+        if (!whisperAlways && captionsCovered && !focusing && !gapCheck) return;
         lastChunk.sent = true;
-        transcribeChain = transcribeChain.then(function() { return sendPCMToWhisper(pcm, rate, mySession, !captionsCovered, heardAt, focusing && captionsCovered); });
+        if (gapCheck) audioStats.captionGapChunks++;
+        whisperEnqueue({ pcm: pcm, rate: rate, session: mySession, primary: !captionsCovered, heardAt: heardAt,
+          focus: focusing && captionsCovered && !gapCheck, gap: gapCheck, redundant: captionsCovered && !gapCheck });
       };
 
       sourceNode.connect(workletNode);
       workletNode.connect(audioCtx.destination);
       dvLatencyRecord('mic.audioGraph.connect', performance.now()-graphStarted);
+      captionsBlocked = false;   // a refusal is retried each time listening starts (the operator may have allowed it)
+      captionGap = { open: false, since: 0, until: 0 };
+      captionsLastResult = 0;    // captions from a previous session never count as covering this one's speech
       if (!activeUsesCustomAudioInput) startCaptions(mySession);
 
       isListening = true;
@@ -1900,10 +1975,11 @@ function setApiStatus(state, message) {
 
   // primary: the captions missed this sentence, so Whisper's text is the transcript
   // focus: a second listen to an unclear moment the captions already wrote
-  async function sendPCMToWhisper(pcmInt16, rate, mySession, primary, heardAt, focus) {
+  async function sendPCMToWhisper(pcmInt16, rate, mySession, primary, heardAt, focus, gap) {
     // queued from a session that has since stopped: don't spend quota on it,
     // and don't make the next session's first sentence wait behind it
     if (sessionId !== mySession) return;
+    var sentAt = Date.now(), timeout = null;
     try {
       // Convert Int16Array to base64
       var uint8 = new Uint8Array(pcmInt16.buffer);
@@ -1914,11 +1990,18 @@ for (var i = 0; i < uint8.length; i += chunkSize) {
 }
 var base64 = btoa(binary);
 
+      var abort = typeof AbortController === 'function' ? new AbortController() : null;
+      if (abort) timeout = setTimeout(function() { abort.abort(); }, WHISPER_REQUEST_TIMEOUT_MS);
+      audioStats.whisperSent++;
+      dvLatencyRecord('whisper.queueWait', sentAt - heardAt);
       var transcribeRes = await fetch('/api/transcribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ audio: base64, sampleRate: rate })
+        body: JSON.stringify({ audio: base64, sampleRate: rate }),
+        signal: abort ? abort.signal : undefined
       });
+      clearTimeout(timeout);
+      dvLatencyRecord('whisper.request', Date.now() - sentAt);
 
       if (sessionId !== mySession) return;
       var result = await transcribeRes.json().catch(function() { return {}; });
@@ -1932,6 +2015,15 @@ var base64 = btoa(binary);
       if (result.warning) noteOnce(result.warning);
 
       if (!text || text.trim().length < 3) return;
+      dvLatencyRecord('whisper.heardToText', Date.now() - heardAt);
+
+      // Words the captions missed while restarting: shown, references found,
+      // but no cue is acted on from it (the captions may have acted on it already)
+      if (gap) {
+        appendTranscription('[ captions restarting — Whisper heard: "' + text + '" ]', false, true);
+        detectScripture(text, '', activeTranslation, mySession, true, { heardAt: heardAt });
+        return;
+      }
 
       // While Chrome's live captions are working they lead (they're seconds
       // faster); Whisper then quietly double-checks for references they missed
@@ -1960,6 +2052,12 @@ var base64 = btoa(binary);
       queueForAI(text, mySession);
 
     } catch(err) {
+      clearTimeout(timeout);
+      if (err && err.name === 'AbortError') {
+        audioStats.whisperTimeouts++;
+        setApiStatus('fail', 'Transcription took longer than ' + Math.round(WHISPER_REQUEST_TIMEOUT_MS / 1000) + ' s: that sentence was skipped');
+        return;
+      }
       console.error('[Audio Error]', err);
       if (err.message.includes('fetch') || err.message.includes('network')) {
         setApiStatus('offline');
@@ -2001,6 +2099,7 @@ var base64 = btoa(binary);
         body: JSON.stringify({ text: text, context: context, activeTranslation: translation, fast: !!fast, current: cur, interim: !!opts.interim,
           cues: opts.utt != null, via: opts.via || null })
       });
+      dvLatencyRecord(opts.interim ? 'detect.interim' : 'detect.' + (opts.via || 'other'), Date.now() - sentAt);
       if (sessionId !== mySession) return;
       if (!detectRes.ok) { setApiStatus('fail'); return; }
       var detection = await detectRes.json();
@@ -2062,6 +2161,39 @@ var base64 = btoa(binary);
   var captionLang = 'en-NG';
   var captionsLastResult = 0;
   var captionsBlocked = false;
+  // When the live captions were not listening (Chrome ending and restarting
+  // recognition, or a rebuild): audio from then is not covered by captions.
+  var captionGap = { open: false, since: 0, until: 0 };
+  function captionsDown() { if (!captionGap.open) { captionGap.open = true; captionGap.since = Date.now(); } }
+  function captionsUp() { if (captionGap.open) { captionGap.open = false; captionGap.until = Date.now(); dvLatencyRecord('caption.restartGap', captionGap.until - captionGap.since); } }
+  function captionGapDuring(from) { return captionGap.open || captionGap.until > from; }
+  // Chrome finalises captions at short pauses, even mid-sentence. A final of
+  // CAPTION_FRAGMENT_WORDS words or fewer waits up to CAPTION_JOIN_MS for the
+  // rest of its sentence and is joined to it, so "and the next" + "generation
+  // will rise" is one sentence, not the command "the next". It is checked at
+  // once as words still being spoken: unambiguous cues and references act
+  // immediately; ambiguous short ones ("next", "go to 17", "read that again")
+  // act when the sentence turns out to be complete.
+  var CAPTION_FRAGMENT_WORDS = 3, CAPTION_JOIN_MS = 700, CAPTION_HOLD_MAX_MS = 4000;
+  var heldCaption = null; // { text, session, timer }
+  function captionFinal(text, mySession) {
+    if (heldCaption && heldCaption.session === mySession) { text = heldCaption.text + ' ' + text; audioStats.fragmentsJoined++; }
+    dropHeldCaption();
+    if (text.split(/\s+/).length <= CAPTION_FRAGMENT_WORDS) {
+      heldCaption = { text: text, session: mySession, timer: setTimeout(releaseHeldCaption, CAPTION_JOIN_MS) };
+      audioStats.fragmentsHeld++;
+      showInterim(text);
+      detectScripture(text, '', activeTranslation, mySession, true, { interim: true, utt: captionUtt });
+      return;
+    }
+    onCaptionFinal(text, mySession);
+  }
+  function releaseHeldCaption() {
+    var h = heldCaption;
+    dropHeldCaption();
+    if (h && h.session === sessionId && isListening) onCaptionFinal(h.text, h.session);
+  }
+  function dropHeldCaption() { if (heldCaption) clearTimeout(heldCaption.timer); heldCaption = null; }
   var interimTimer = null;
   var lastFastText = '';
   var captionUtt = 0, whisperUtt = 0, focusN = 0;
@@ -2074,7 +2206,7 @@ var base64 = btoa(binary);
     // the unclear sentence itself, if it ended moments ago and Whisper hasn't heard it
     if (lastChunk && !lastChunk.sent && Date.now() - lastChunk.at < 6000) {
       var c = lastChunk; c.sent = true;
-      transcribeChain = transcribeChain.then(function() { return sendPCMToWhisper(c.pcm, c.rate, mySession, false, c.at, true); });
+      whisperEnqueue({ pcm: c.pcm, rate: c.rate, session: mySession, primary: false, heardAt: c.at, focus: true, gap: false, redundant: true });
     }
   }
 
@@ -2115,6 +2247,7 @@ var base64 = btoa(binary);
       lastCaptionRebuild = Date.now();
       speechSinceCaption = 0;
       health.rebuilds++;
+      audioStats.captionRebuilds++;
       console.log('[Captions] no words for ' + Math.round((Date.now() - captionsLastResult) / 1000) + ' s while speech is heard — restarting them');
       stopCaptions();
       startCaptions(mySession);
@@ -2139,15 +2272,23 @@ var base64 = btoa(binary);
       if (sessionId !== mySession) return;
       captionsLastResult = Date.now();
       speechSinceCaption = 0;
+      captionsUp();
       var interim = '';
       for (var i = e.resultIndex; i < e.results.length; i++) {
         var t = e.results[i][0].transcript.trim();
         if (!t) continue;
-        if (e.results[i].isFinal) onCaptionFinal(t, mySession);
+        if (e.results[i].isFinal) captionFinal(t, mySession);
         else interim += t + ' ';
       }
       interim = interim.trim();
-      showInterim(interim);
+      var heldText = heldCaption && heldCaption.session === mySession ? heldCaption.text : '';
+      // the sentence continues after a held fragment: wait for its end, and read them together
+      if (interim && heldCaption && heldCaption.session === mySession) {
+        clearTimeout(heldCaption.timer);
+        heldCaption.timer = setTimeout(releaseHeldCaption, CAPTION_HOLD_MAX_MS);
+        interim = heldCaption.text + ' ' + interim;
+      }
+      showInterim(interim || heldText);
       if (interim) followLyrics(interim); // lyrics follow the singer word by word
       // Check the words so far once they've been steady briefly (the
       // recogniser revises them as it hears more: "verse 1" → "verse 16")
@@ -2168,9 +2309,14 @@ var base64 = btoa(binary);
       }
       if (e.error === 'network') noteOnce('Chrome live captions lost their connection — Whisper is covering');
     };
+    rec.onstart = function() { if (sessionId === mySession && recognition === rec) captionsUp(); };
     rec.onend = function() {
+      // a held fragment is complete: nothing more of that sentence is coming
+      if (heldCaption && heldCaption.session === mySession) releaseHeldCaption();
       // Chrome ends recognition after a pause or a network blip: keep it going
       if (sessionId === mySession && isListening && recognition === rec) {
+        captionsDown();
+        audioStats.captionEnds++;
         setTimeout(function() {
           if (sessionId !== mySession || recognition !== rec) return;
           rec.lang = captionLang;
@@ -2185,6 +2331,8 @@ var base64 = btoa(binary);
 
   function stopCaptions() {
     clearTimeout(interimTimer);
+    releaseHeldCaption();   // a rebuild finishes the held fragment; after Stop it is dropped (stale session)
+    captionsDown();
     var rec = recognition;
     recognition = null;
     if (rec) { try { rec.abort(); } catch (err) {} }
