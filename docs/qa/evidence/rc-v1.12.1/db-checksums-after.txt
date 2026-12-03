@@ -1,0 +1,2 @@
+fd23a044337b4baf2a368656cc6702c6d35f025e8ad93b3e5eb2a995a12f3ab1  db/bible.db
+547ff0292a61943c513089fbafb0a4199a1ce79d63498f197cdb277ec0d970ab  /home/user/Di.Verse-rewritten/db/bible.db
