@@ -40,13 +40,10 @@ router.post('/detect', async (req, res) => {
   // what was heard, and what came of it
   let dangling = null;
   const answer = result => {
-    // A slower ASR provider can return an older utterance after newer speech.
-    // Do not let that result change the queue, pending translation target, or
-    // screen. Record the stale event for diagnostics without retaining wording.
-    if (!req.body.ai && !contextIsCurrent) {
-      diag.record('stale', { via: req.body.via || 'unknown' });
-      return res.json({ type: 'none', stale: true });
-    }
+    // Keep an older, independently understood reference available to the
+    // operator's queue, but never let it mutate cross-utterance context. The
+    // Operator's heardAt screen guard will prevent it replacing newer content.
+    if (!req.body.ai && !contextIsCurrent) diag.record('stale', { via: req.body.via || 'unknown' });
     try {
       const finished = !interim && !req.body.ai && req.body.via;
       if (finished) diag.record('heard', { text: String(text).slice(0, 300), via: req.body.via, words: String(text).trim().split(/\s+/).length });
