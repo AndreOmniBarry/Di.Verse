@@ -34,7 +34,10 @@ router.post('/detect', async (req, res) => {
   const heardAt = attention.normaliseHeardAt(req.body.heardAt);
   // The rolling AI window combines multiple sentences, so it must not create,
   // replace or consume the time-sensitive cross-utterance book/reference state.
-  const contextIsCurrent = !req.body.ai && attention.observe(heardAt);
+  // Interim captions may be revised while the same utterance is still forming.
+  // They can surface a clear explicit reference, but must not advance the
+  // cross-utterance clock or invalidate the final version of that sentence.
+  const contextIsCurrent = !req.body.ai && !interim && attention.observe(heardAt);
 
   // Every answer also goes to the session report (services/diagnostics.js):
   // what was heard, and what came of it
@@ -162,6 +165,9 @@ router.post('/detect', async (req, res) => {
       // Translation-only change
       // The operator handles this from the response; a WebSocket copy as well alerted twice
       if (parsed.translationOnly) {
+        // Translation changes are acted on only after the speech is complete;
+        // partial captions can still be revised into ordinary sermon wording.
+        if (interim) return answer({ type: 'none' });
         return answer({ type: 'translation_change', new_translation: parsed.translation, confidence: parsed.confidence });
       }
 
