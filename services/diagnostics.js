@@ -150,6 +150,7 @@ function report(d = today()) {
   const falseAlarms = of('cleared').filter(c => c.afterAutoMs != null && c.afterAutoMs < 5000);
   const missed = of('missed');
   const nearest = of('nearest');
+  const stale = of('stale');
   const heard = of('heard');
   const audio = of('audio');
   const sum = k => audio.reduce((a, x) => a + (x[k] || 0), 0);
@@ -170,6 +171,7 @@ function report(d = today()) {
     ? `${missed.length} sentence(s) named a book and a number but no verse came up. Their wording is listed below — send it with the export so the next version understands them.`
     : `${missed.length} sentence(s) named a book and a number but no verse came up. Their wording is hidden while transcript storage is off.`);
   if (rescues.length && success != null && success < 90) advice.push(`${rescues.length} verse(s) had to be typed while listening. Compare them with the "missed" list and the heard sentences around the same time to see whether the words were heard wrong (sound) or heard right but not recognised (Di.Verse).`);
+  if (stale.length) advice.push(`${stale.length} late recognition result(s) arrived after newer speech. Older references were retained for operator review and prevented from replacing the live screen.`);
   if (nearest.length >= 3) advice.push(storeTranscriptText
     ? `${nearest.length} references named verses that don't exist (e.g. "${nearest[0].said}") — numbers misheard. A clearer feed helps; the closest real verses were offered each time.`
     : `${nearest.length} references named verses that don't exist — numbers may have been misheard. Their spoken wording is hidden while transcript storage is off.`);
@@ -181,7 +183,7 @@ function report(d = today()) {
     numbers: {
       successRate: success,                      // % of verses on screen that came from speech, not typing
       fromSpeech: fromSpeech.length, typedWhileListening: rescues.length,
-      found: of('found').length, cues: of('cue').length, missed: missed.length, nearest: nearest.length, falseAlarms: falseAlarms.length,
+      found: of('found').length, cues: of('cue').length, missed: missed.length, nearest: nearest.length, staleResults: stale.length, falseAlarms: falseAlarms.length,
       sentencesHeard: heard.length, listeningMinutes: minutes,
       captionsWorking: pct(okSec, okSec + whisperSec), whisperCovering: pct(whisperSec, okSec + whisperSec),
       captionRebuilds: rebuilds, micLevel: level == null ? null : Math.round(level * 1000) / 10, speechMinutes: Math.round(speechSec / 60),
@@ -218,7 +220,7 @@ function exportText(d = today()) {
     if (e.kind === 'audio') continue;
     const what = e.kind === 'heard' ? (e.text ? `heard (${e.via || '?'}): "${e.text}"` : `heard (${e.via || '?'}): [wording not stored${e.words ? ', ' + e.words + ' words' : ''}]`) : e.kind === 'found' ? `found ${e.ref} [${e.source}]`
       : e.kind === 'missed' ? (e.text ? `MISSED: "${e.text}"` : 'MISSED reference phrase [wording not stored]') : e.kind === 'cue' ? (e.cue ? `cue "${e.cue}" → ${e.ref}` : `voice cue → ${e.ref}`) : e.kind === 'nearest' ? (e.said ? `doesn't exist: ${e.said}` : 'doesn\'t exist: [spoken wording not stored]')
-      : e.kind === 'pushed' ? `on screen: ${e.ref} (${e.why})` : e.kind === 'cleared' ? 'cleared' : e.kind;
+      : e.kind === 'pushed' ? `on screen: ${e.ref} (${e.why})` : e.kind === 'stale' ? `late recognition result (${e.via || 'unknown'}) — queue only` : e.kind === 'cleared' ? 'cleared' : e.kind;
     out.push(`${time(e.t)}  ${what}`);
   }
   return out.join('\n');
