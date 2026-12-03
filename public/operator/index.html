@@ -664,7 +664,10 @@ function connectWS() {
     if (msg.action === 'SERMON_NOTES' && window.sermonNotesMessage) sermonNotesMessage(msg.notes);
     // the note on the screens, as the server has it (reloads, second Operator pages, Clear)
     if (msg.action === 'RENDER_ACK') traceAck(msg);
-    if (msg.action === 'NOTE_STATE') { window.__noteState = msg.state; if (window.sermonNoteState) sermonNoteState(msg.state); }
+    if (msg.action === 'NOTE_STATE' || (msg.action === 'STATE' && 'noteState' in msg)) {
+      var noteNow = msg.action === 'NOTE_STATE' ? msg.state : msg.noteState;
+      window.__noteState = noteNow; if (window.sermonNoteState) sermonNoteState(noteNow);
+    }
     if (msg.action === 'TRANSLATION_CHANGE') setTranslation(msg.translation, true);
     if (msg.action === 'AUDIO_BRIDGE_STATUS') {
       remoteAudioBridgeConnected = !!msg.connected;

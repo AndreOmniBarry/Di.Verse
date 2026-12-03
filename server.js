@@ -377,8 +377,8 @@ wss.on('connection', (ws, req) => {
   clients.add(ws);
   console.log(`[WS] Client connected: ${type} (total: ${clients.size})`);
   if (type === 'operator') {
-    ws.send(JSON.stringify({ action: 'STATE', state: screenState }));
-    ws.send(JSON.stringify({ action: 'NOTE_STATE', state: noteState() }));
+    // noteState: the note on the screens as the Operator page should show it (remaining time included)
+    ws.send(JSON.stringify({ action: 'STATE', state: screenState, noteState: noteState() }));
     for (const c of clients) if (c.stale) ws.send(JSON.stringify({ action: 'NOTICE', message: staleMessage(c) }));
     const bridge = [...clients].find(c => c.clientType === 'audio-bridge' && c.readyState === 1 && c.audioInputLabel);
     if (bridge) ws.send(JSON.stringify({ action: 'AUDIO_BRIDGE_STATUS', connected: true, inputLabel: bridge.audioInputLabel, sampleRate: bridge.audioSampleRate }));
