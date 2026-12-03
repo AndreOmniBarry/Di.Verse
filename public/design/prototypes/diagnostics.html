@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en" class="lumen-root">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<title>Di.Verse · Health &amp; Reports (Lumen prototype)</title>
+<link rel="stylesheet" href="/design/lumen.css">
+<style>
+  /* Health & Reports: system check, service readiness, session report.
+     A dashboard that answers "can we start the service?" first. */
+  .dg { container-type: inline-size; }
+  .dg-wrap { padding: var(--s-6); max-width: 150rem; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s-5); }
+  .hero { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--s-4); }
+  @container (max-width: 90rem) { .hero { grid-template-columns: minmax(0, 1fr); } }
+  .ready { padding: var(--s-6); display: flex; gap: var(--s-5); align-items: center; position: relative; overflow: hidden; }
+  .ready .ring { width: 5.5rem; height: 5.5rem; flex: none; }
+  .ready h1 { font-size: var(--t-3xl); font-weight: 650; letter-spacing: -0.025em; }
+  .ready p { color: var(--tx-3); margin-top: var(--s-1); }
+  .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: var(--s-3); }
+  .ck { padding: var(--s-4); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); align-items: center; }
+  .ck .t { color: var(--tx-1); font-weight: 600; font-size: var(--t-sm); }
+  .ck .d { grid-column: 2 / -1; color: var(--tx-3); font-size: var(--t-xs); }
+  .sec-head { display: flex; align-items: center; gap: var(--s-3); }
+  .sec-head h2 { font-size: var(--t-xl); font-weight: 650; }
+  .rep { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  @container (max-width: 90rem) { .rep { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .rep .stat + .stat { border-left: 1px solid var(--ln-1); }
+  .timeline { display: flex; flex-direction: column; }
+  .tl { display: grid; grid-template-columns: 5rem auto minmax(0, 1fr) auto; gap: var(--s-3); align-items: center; padding: var(--s-2) var(--s-4); border-bottom: 1px solid var(--ln-1); font-size: var(--t-sm); }
+  .tl .time { color: var(--tx-4); font-variant-numeric: tabular-nums; }
+  .tl .what { color: var(--tx-1); }
+  .tl .what span { color: var(--tx-3); }
+  .privacy { display: flex; gap: var(--s-4); align-items: center; padding: var(--s-4) var(--s-5); }
+</style>
+</head>
+<body class="lumen" data-page="health" data-title="Health &amp; Reports" data-actions='<button class="btn"><svg class="ic"><use href="/design/icons-lumen.svg#l-report"/></svg>Export report</button>'>
+<div class="app" id="app">
+  <main class="app-main dg">
+    <div class="dg-wrap">
+      <div class="hero">
+        <div class="vellum ready">
+          <svg class="ring" viewBox="0 0 88 88" aria-hidden="true"><circle cx="44" cy="44" r="38" fill="none" stroke="var(--ln-2)" stroke-width="6"/><circle cx="44" cy="44" r="38" fill="none" stroke="var(--at)" stroke-width="6" stroke-linecap="round" stroke-dasharray="215 239" transform="rotate(-90 44 44)"/><text x="44" y="51" text-anchor="middle" font-size="20" font-weight="700" fill="var(--tx-1)" font-family="var(--f-display)">9/10</text></svg>
+          <div style="flex:1;min-width:0;"><span class="chip at"><span class="pt at"></span>Ready, one thing to look at</span><h1 style="margin-top:var(--s-2)">You can start the service</h1><p>Listening works on live captions. Whisper backup needs a key before it can cover a caption drop-out.</p></div>
+        </div>
+        <div class="banner at" style="align-self:stretch;">
+          <svg class="ic"><use href="/assets/icons.svg#i-warn"/></svg>
+          <div class="grow"><b>Whisper backup has no key</b><p>If Chrome’s captions stop, nothing covers the gap. Add a Groq key (free) in Settings → Listening.</p></div>
+          <button class="btn">Add key</button>
+        </div>
+      </div>
+
+      <div class="checks">
+        <div class="vellum ck"><span class="pt ok"></span><span class="t">Di.Verse</span><span class="chip">v1.12.1</span><span class="d">Running for 42 min · supervisor ready to restart it</span></div>
+        <div class="vellum ck"><span class="pt ok"></span><span class="t">Microphone</span><span class="chip ok">Good level</span><span class="d">Focusrite USB · average 38 %</span></div>
+        <div class="vellum ck"><span class="pt ok"></span><span class="t">Live captions</span><span class="chip ok">Writing</span><span class="d">Chrome speech recognition · 2 restarts this hour</span></div>
+        <div class="vellum ck"><span class="pt at"></span><span class="t">Whisper backup</span><span class="chip at">No key</span><span class="d">Add a Groq or OpenAI key to cover caption drop-outs</span></div>
+        <div class="vellum ck"><span class="pt ok"></span><span class="t">Screens</span><span class="chip ok">2 connected</span><span class="d">Projector (this Mac) · vMix (PC 2, 192.168.1.40)</span></div>
+        <div class="vellum ck"><span class="pt ok"></span><span class="t">Bibles</span><span class="chip">6 editions</span><span class="d">KJV, ASV, BSB, WEB, YLT, BBE · all checked</span></div>
+        <div class="vellum ck"><span class="pt off"></span><span class="t">Paraphrase detection</span><span class="chip">Optional</span><span class="d">Off without an AI key; references and quotes work offline</span></div>
+        <div class="vellum ck"><span class="pt ok"></span><span class="t">Data &amp; backup</span><span class="chip">08:30</span><span class="d">Daily backup kept on this computer</span></div>
+      </div>
+
+      <div class="sec-head"><h2>Session report</h2><div class="seg"><button aria-pressed="true">Today</button><button aria-pressed="false">Sun 29 Nov</button><button aria-pressed="false">Wed 2 Dec</button></div><span style="flex:1"></span><span class="muted" style="font-size:var(--t-xs)">references and timings only · no audio · no sermon wording</span></div>
+      <div class="vellum rep">
+        <div class="stat"><div class="v">94<span style="font-size:0.5em;color:var(--tx-3)"> %</span></div><div class="k">from speech and stood</div></div>
+        <div class="stat"><div class="v">17 / 1</div><div class="k">verses from speech / typed</div></div>
+        <div class="stat"><div class="v">0</div><div class="k">false alarms</div></div>
+        <div class="stat"><div class="v" style="color:var(--at)">1</div><div class="k">disputed (two readings)</div></div>
+        <div class="stat"><div class="v">96<span style="font-size:0.5em;color:var(--tx-3)"> %</span></div><div class="k">captions working</div></div>
+        <div class="stat"><div class="v">0.4<span style="font-size:0.5em;color:var(--tx-3)"> s</span></div><div class="k">median, said → on screen</div></div>
+      </div>
+      <div class="vellum panel">
+        <div class="panel-head"><h3>What happened on screen</h3><span class="spacer"></span><div class="seg"><button aria-pressed="true">Everything</button><button aria-pressed="false">Needs a look</button></div></div>
+        <div class="timeline">
+          <div class="tl"><span class="time">10:41:07</span><span class="pt ok"></span><span class="what">Romans 8:28 <span>· on its own · captions · parser</span></span><span class="chip ok">Stood</span></div>
+          <div class="tl"><span class="time">10:43:52</span><span class="pt ok"></span><span class="what">Isaiah 59:19 <span>· on its own · captions · parser</span></span><span class="chip ok">Stood</span></div>
+          <div class="tl"><span class="time">10:43:55</span><span class="pt at"></span><span class="what">Isaiah 59:9 <span>· Whisper check disagreed with the captions · kept in the queue</span></span><span class="chip at">Held back</span></div>
+          <div class="tl"><span class="time">10:47:20</span><span class="pt ok"></span><span class="what">Romans 8:29 <span>· voice cue “next verse”</span></span><span class="chip ok">Stood</span></div>
+          <div class="tl"><span class="time">10:52:03</span><span class="pt"></span><span class="what">Luke 9:56 <span>· suggested from the preacher’s wording (4×) · never shown on its own</span></span><span class="chip">Suggestion</span></div>
+        </div>
+      </div>
+      <div class="vellum privacy"><svg class="ic" style="width:1.6rem;height:1.6rem;color:var(--ok)"><use href="/design/icons-lumen.svg#l-shield"/></svg>
+        <div style="flex:1"><div style="color:var(--tx-1);font-weight:600;font-size:var(--t-sm)">Sermon wording is not stored</div><div class="muted" style="font-size:var(--t-xs)">Reports keep references, timings and counts on this computer. Audio is never stored.</div></div>
+        <label class="switch"><input type="checkbox"> Keep wording for diagnosis</label><button class="btn quiet">Remove stored wording</button></div>
+    </div>
+  </main>
+</div>
+<script src="frame.js"></script>
+</body>
+</html>

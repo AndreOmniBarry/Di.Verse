@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en" class="lumen-root">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<title>Di.Verse · Operator (Lumen prototype)</title>
+<link rel="stylesheet" href="/design/lumen.css">
+<style>
+  /* Operator layout. The work area gains columns as the display grows
+     (container queries in rem, so 4K and ultrawide adapt instead of
+     stretching). Sample data only: this page is a static prototype. */
+  .op { container-type: inline-size; height: 100%; }
+  .op-grid { display: grid; height: 100%; gap: var(--s-4); padding: var(--s-4);
+    grid-template-columns: minmax(0, 1fr) 26rem; grid-template-areas: "listen program"; }
+  .lumen .op-queue { display: none; grid-area: queue; }
+  .lumen .op-preview { display: none; grid-area: preview; flex-direction: column; gap: var(--s-3); min-height: 0; }
+  @container (min-width: 128rem) {
+    .op-grid { grid-template-columns: minmax(0, 1fr) 24rem 27rem; grid-template-areas: "listen queue program"; }
+    .lumen .op-queue { display: flex; } .lumen .program .queue-in-program { display: none; }
+  }
+  @container (min-width: 180rem) {
+    .op-grid { grid-template-columns: minmax(0, 1fr) 24rem 27rem 34rem; grid-template-areas: "listen queue program preview"; }
+    .lumen .op-preview { display: flex; }
+  }
+  @container (max-width: 100rem) { .op-grid { grid-template-columns: minmax(0, 1fr) 23rem; } }
+
+  /* listen column */
+  .listen { grid-area: listen; display: flex; flex-direction: column; gap: var(--s-4); min-height: 0; }
+  .find { display: flex; gap: var(--s-2); }
+  .find .field { flex: 1; }
+  .find .hint { font-size: var(--t-xs); color: var(--tx-4); white-space: nowrap; }
+  .lumen .transcript { flex: 1; min-height: 0; }
+  .engine-strip { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-4); border-bottom: 1px solid var(--ln-1); font-size: var(--t-xs); color: var(--tx-3); flex-wrap: wrap; }
+  .engine-strip .eng { display: inline-flex; align-items: center; gap: 0.45em; }
+  .engine-strip .eng b { color: var(--tx-1); font-weight: 600; }
+  .level { display: inline-flex; gap: 2px; align-items: center; height: 14px; }
+  .level i { width: 3px; border-radius: 2px; background: var(--ok); opacity: 0.85; }
+  .feed { font-family: var(--f-scripture); font-size: 1.12rem; line-height: 1.75; color: var(--tx-2); max-width: 68ch; }
+  .feed p { margin: 0 0 var(--s-3); }
+  .feed .old { color: var(--tx-3); }
+  .feed .live-words { color: var(--tx-1); }
+  .feed .interim { color: var(--tx-4); font-style: italic; }
+  .found { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.05em 0.5em; margin: 0 0.15em; border-radius: var(--r-xs); background: var(--lu-soft);
+    color: var(--lu-text); font: 600 0.82em/1.6 var(--f-ui); vertical-align: 0.08em; }
+  .sysline { display: flex; align-items: center; gap: 0.5em; margin: 0 0 var(--s-3); font: 500 var(--t-xs)/1.4 var(--f-ui); color: var(--tx-3); }
+  .sysline .ic { width: 0.95rem; height: 0.95rem; }
+  .suggest { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--s-3); }
+  .sugg { padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); }
+  .sugg .t { color: var(--tx-1); font-weight: 600; font-size: var(--t-sm); }
+  .sugg .row { display: flex; gap: var(--s-2); align-items: center; }
+  .sugg .chip { align-self: flex-start; }
+
+  /* program column */
+  .program { grid-area: program; display: flex; flex-direction: column; gap: var(--s-3); min-height: 0; }
+  .onair { position: relative; overflow: hidden; padding: var(--s-4) var(--s-5) var(--s-5); border-color: var(--lu-line); }
+  .onair::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--lu) 18%, var(--lu-strong) 50%, var(--lu) 82%, transparent); }
+  .onair-head { display: flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); }
+  .onair-head .eyebrow { color: var(--lu-text); }
+  .onair-ref { display: flex; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-2); }
+  .onair-ref h2 { font-size: var(--t-2xl); font-weight: 650; letter-spacing: -0.02em; }
+  .onair .scripture { font-size: 1.14rem; }
+  .onair-foot { display: flex; align-items: center; gap: var(--s-3); margin-top: var(--s-4); padding-top: var(--s-3); border-top: 1px solid var(--ln-1); font-size: var(--t-xs); color: var(--tx-3); }
+  .screens { display: inline-flex; gap: var(--s-3); }
+  .screens span { display: inline-flex; align-items: center; gap: 0.4em; }
+  .transport { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 4px; padding: 4px; border-radius: var(--r-lg); }
+  .transport .btn { height: calc(2.6rem * var(--d)); border-radius: calc(var(--r-lg) - 4px); --bg: transparent; --bd: transparent; }
+  .transport .btn:hover { --bg: var(--ln-2); }
+  .transport .btn.primary { --bg: var(--ln-1); }
+  .note-air { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
+  .note-air .t { flex: 1; min-width: 0; }
+  .note-air .t div { color: var(--tx-1); font-weight: 600; font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lumen .queue { flex: 1; min-height: 0; }
+  .qitem { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); padding: var(--s-3) var(--s-4); border-radius: var(--r-md);
+    border: 1px solid transparent; cursor: pointer; transition: background var(--m-quick) var(--ease), border-color var(--m-quick) var(--ease); }
+  .qitem + .qitem { margin-top: 2px; }
+  .qitem:hover { background: var(--ln-1); }
+  .qitem[aria-selected="true"] { background: var(--vellum-raised); border-color: var(--lu-line); box-shadow: var(--e1); }
+  .qitem .ref { color: var(--tx-1); font-weight: 650; font-size: var(--t-md); }
+  .qitem .ref small { color: var(--tx-3); font-weight: 600; font-size: var(--t-2xs); letter-spacing: 0.06em; margin-left: 0.4em; }
+  .qitem .txt { grid-column: 1 / -1; font-family: var(--f-scripture); color: var(--tx-2); font-size: var(--t-sm); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .qitem .meta { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .qitem .age { margin-left: auto; font-size: var(--t-2xs); color: var(--tx-4); font-variant-numeric: tabular-nums; }
+  .qitem .why { grid-column: 1 / -1; font-size: var(--t-xs); color: var(--at); display: flex; align-items: center; gap: 0.4em; }
+  .act { display: flex; flex-direction: column; gap: var(--s-3); padding-top: var(--s-1); }
+  .act-row { display: grid; grid-template-columns: 1fr auto; gap: var(--s-2); }
+  .listen-btn { min-width: 8.5rem; }
+  .listen-btn.on { --bg: var(--ok-soft); --fg: var(--ok); --bd: color-mix(in srgb, var(--ok) 35%, transparent); }
+
+  /* preview column (ultrawide) */
+  .pgm { position: relative; aspect-ratio: 16 / 9; border-radius: var(--r-md); overflow: hidden; background: radial-gradient(120% 90% at 30% 20%, #2b3a55, #0a0f18 70%); border: 1px solid var(--ln-2); }
+  .pgm .lt { position: absolute; left: 6%; right: 6%; bottom: 8%; padding: 3% 4%; border-radius: 6px; background: rgba(8,8,25,0.86); border-left: 3px solid #E94560; }
+  .pgm .lt b { display: block; font: 700 0.72rem/1.2 var(--f-ui); color: #F5C518; letter-spacing: 0.06em; }
+  .pgm .lt p { font: 400 0.86rem/1.35 var(--f-ui); color: #fff; margin-top: 4px; }
+  .pgm .tag { position: absolute; top: 8px; left: 8px; }
+
+  /* command bar specifics */
+  .page-title { display: flex; align-items: center; gap: var(--s-2); color: var(--tx-1); font-weight: 600; font-size: var(--t-md); white-space: nowrap; }
+  .tsel { display: inline-flex; align-items: center; gap: 0.4em; }
+  /* the command bar sits outside the .op container: narrow windows use a viewport query */
+  @media (max-width: 1700px) { .lumen .cmd-hide-narrow { display: none !important; } .lumen .search-trigger.compact-search { width: 2.1rem; padding: 0; justify-content: center; } .lumen .search-trigger.compact-search .grow, .lumen .search-trigger.compact-search .kbd { display: none; } }
+  .appearance { position: fixed; top: 3.9rem; right: 1rem; z-index: 30; display: none; padding: var(--s-4); border-radius: var(--r-lg); width: 19rem; }
+  .appearance.open { display: block; }
+  .appearance .row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-top: var(--s-3); font-size: var(--t-sm); color: var(--tx-2); }
+</style>
+</head>
+<body class="lumen">
+<div class="app" id="app">
+  <!-- Adaptive sidebar: glass, collapses to an icon rail (⌘\) -->
+  <nav class="sidebar glass" aria-label="Sections">
+    <div class="brand"><svg class="brand-mark"><use href="/design/icons-lumen.svg#l-mark"/></svg><span class="brand-name">Di<i>.</i>Verse</span></div>
+    <button class="nav-item" aria-current="page" title="Live (Alt+1)"><svg class="ic"><use href="/assets/icons.svg#i-live"/></svg><span class="lbl">Live</span></button>
+    <button class="nav-item" title="Scripture (Alt+2)"><svg class="ic"><use href="/assets/icons.svg#i-book"/></svg><span class="lbl">Scripture</span></button>
+    <button class="nav-item" title="Sermon Notes (Alt+3)"><svg class="ic"><use href="/assets/icons.svg#i-notes"/></svg><span class="lbl">Sermon Notes</span><span class="count">3</span></button>
+    <button class="nav-item" title="Songs (Alt+4)"><svg class="ic"><use href="/assets/icons.svg#i-music"/></svg><span class="lbl">Songs</span></button>
+    <button class="nav-item" title="Virtual Set (Alt+5)"><svg class="ic"><use href="/assets/icons.svg#i-layers"/></svg><span class="lbl">Virtual Set</span></button>
+    <button class="nav-item" title="History (Alt+6)"><svg class="ic"><use href="/assets/icons.svg#i-history"/></svg><span class="lbl">History</span></button>
+    <div class="side-group eyebrow">Library</div>
+    <a class="nav-item" href="library.html"><svg class="ic"><use href="/design/icons-lumen.svg#l-library"/></svg><span class="lbl">Bibles</span><span class="count">6</span></a>
+    <button class="nav-item"><svg class="ic"><use href="/design/icons-lumen.svg#l-cast"/></svg><span class="lbl">Screens</span><span class="count">2</span></button>
+    <div class="side-foot">
+      <a class="nav-item" href="diagnostics.html"><svg class="ic"><use href="/design/icons-lumen.svg#l-gauge"/></svg><span class="lbl">Health &amp; Reports</span></a>
+      <button class="nav-item" title="Settings (Alt+7)"><svg class="ic"><use href="/assets/icons.svg#i-settings"/></svg><span class="lbl">Settings</span></button>
+      <button class="nav-item" id="sideToggle" title="Collapse sidebar (⌘\)"><svg class="ic"><use href="/design/icons-lumen.svg#l-sidebar"/></svg><span class="lbl">Collapse</span></button>
+    </div>
+  </nav>
+
+  <!-- Command bar: glass; the state of the service in one line -->
+  <header class="cmdbar glass">
+    <div class="page-title">Live</div>
+    <div class="aperture" role="group" aria-label="Service state">
+      <button title="Listening on Focusrite USB · level good"><span class="pt ok breathe"></span><b>Listening</b><span class="muted cmd-hide-narrow">Focusrite USB</span></button>
+      <button title="Chrome live captions are writing the transcript"><svg class="ic"><use href="/design/icons-lumen.svg#l-captions"/></svg>Captions</button>
+      <button title="Whisper is ready to cover if captions stop"><span class="pt standby"></span>Whisper standby</button>
+      <button title="2 screens connected: Projector, vMix"><svg class="ic"><use href="/design/icons-lumen.svg#l-cast"/></svg><b class="num">2</b> screens</button>
+    </div>
+    <div class="spacer"></div>
+    <button class="search-trigger compact-search" id="openPalette" title="Search scripture, songs, commands (⌘K)"><svg class="ic"><use href="/assets/icons.svg#i-search"/></svg><span class="grow">Search scripture, songs, commands</span><span class="kbd">⌘</span><span class="kbd">K</span></button>
+    <div class="field tsel" style="width:auto;height:2.1rem;" title="Bible translation"><svg class="ic"><use href="/design/icons-lumen.svg#l-globe"/></svg><select aria-label="Translation" style="font-weight:600;"><option>KJV</option><option>ASV</option><option>BSB</option><option>WEB</option><option>YLT</option><option>BBE</option></select></div>
+    <div class="seg" role="group" aria-label="Display mode" title="Display mode (M)">
+      <button aria-pressed="true">Lower third</button><button aria-pressed="false" class="cmd-hide-narrow">Squeeze</button><button aria-pressed="false" class="cmd-hide-narrow">Full</button><button aria-pressed="false" class="cmd-hide-narrow">Split</button>
+    </div>
+    <button class="btn" title="Clear the screens (Esc)"><svg class="ic"><use href="/assets/icons.svg#i-x"/></svg>Clear<span class="kbd">esc</span></button>
+    <button class="btn quiet icon-only" id="appearanceBtn" title="Appearance"><svg class="ic"><use href="/design/icons-lumen.svg#l-sun"/></svg></button>
+  </header>
+
+  <main class="app-main op">
+    <div class="op-grid">
+      <section class="listen" aria-label="Listening">
+        <div class="find">
+          <label class="field lg"><svg class="ic"><use href="/assets/icons.svg#i-search"/></svg><input placeholder="A reference or the words of a verse: rom 8 28 · jn 3:16-18 · all things work together" aria-label="Find scripture"><span class="hint">/ to jump · ⏎ to show</span></label>
+          <button class="btn lg lumen-btn"><svg class="ic"><use href="/assets/icons.svg#i-play"/></svg>Show</button>
+        </div>
+
+        <div class="panel vellum transcript">
+          <div class="panel-head"><h3>Live transcript</h3><span class="spacer"></span>
+            <button class="btn quiet" title="Audio input"><svg class="ic"><use href="/assets/icons.svg#i-mic"/></svg>Focusrite USB<svg class="ic"><use href="/design/icons-lumen.svg#l-chevron"/></svg></button>
+            <button class="btn quiet icon-only" title="More"><svg class="ic"><use href="/design/icons-lumen.svg#l-more"/></svg></button>
+          </div>
+          <div class="engine-strip">
+            <span class="eng"><span class="level"><i style="height:5px"></i><i style="height:9px"></i><i style="height:13px"></i><i style="height:10px"></i><i style="height:6px"></i><i style="height:11px"></i><i style="height:7px"></i></span>Level <b>good</b></span>
+            <span class="eng"><span class="pt ok"></span>Captions <b>writing</b></span>
+            <span class="eng"><span class="pt standby"></span>Whisper <b>standby</b></span>
+            <span class="eng"><span class="pt ok"></span>Detection <b>local</b> · 22 ms</span>
+          </div>
+          <div class="panel-body">
+            <div class="feed">
+              <p class="old">So church, when you go through the fire, you need to remember who holds the fire. Paul did not write from comfort.</p>
+              <p class="old">Let us turn with me to the book of Romans <span class="found"><svg class="ic"><use href="/assets/icons.svg#i-book"/></svg>Romans</span> chapter eight, verse twenty-eight. <span class="found">Romans 8:28 · on screen</span></p>
+              <div class="sysline"><svg class="ic"><use href="/assets/icons.svg#i-check"/></svg>Romans 8:28 went up on its own · captions · parser · 0.4 s after it was said</div>
+              <p class="old">And we know that all things work together for good to them that love God.</p>
+              <div class="sysline" style="color:var(--at)"><svg class="ic"><use href="/assets/icons.svg#i-warn"/></svg>Whisper heard “Isaiah 59:9” for the same words as the captions’ Isaiah 59:19: kept in the queue</div>
+              <p class="live-words">Now hold that verse, and go with me to Isaiah fifty-nine, verse nineteen: when the enemy shall come in like a flood <span class="interim">the Spirit of the Lord shall lift up…</span></p>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;align-items:center;gap:var(--s-2);margin:0 0 var(--s-2);"><span class="eyebrow">Sermon suggestions</span><span class="muted" style="font-size:var(--t-xs)">approve, or show straight away</span><span style="flex:1"></span><button class="btn quiet">All notes</button></div>
+          <div class="suggest">
+            <div class="vellum sugg"><span class="chip lu">Title</span><div class="t">When the Enemy Comes In Like a Flood</div><div class="row"><button class="btn">Approve</button><button class="btn quiet">Show now</button></div></div>
+            <div class="vellum sugg"><span class="chip">Point 1</span><div class="t">God works all things for good, not some things</div><div class="row"><button class="btn">Approve</button><button class="btn quiet">Show now</button></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Queue as its own column from 128rem (1440p, 4K) -->
+      <section class="op-queue panel vellum" aria-label="Queue">
+        <div class="panel-head"><h3>Queue</h3><span class="chip num">4</span><span class="spacer"></span><button class="btn quiet">Clear all</button></div>
+        <div class="panel-body queue-list"></div>
+      </section>
+
+      <aside class="program" aria-label="Program">
+        <div class="vellum onair">
+          <div class="onair-head"><span class="pt lu"></span><span class="eyebrow">On screen now</span><span style="flex:1"></span><span class="chip">Lower third</span></div>
+          <div class="onair-ref"><h2 class="ref">Romans 8:28</h2><span class="chip lu">KJV</span></div>
+          <p class="scripture">And we know that all things work together for good to them that love God, to them who are the called according to his purpose.</p>
+          <div class="onair-foot"><span class="screens"><span><span class="pt ok"></span>Projector</span><span><span class="pt ok"></span>vMix</span></span><span style="flex:1"></span><span class="num">painted 26 ms</span></div>
+        </div>
+        <div class="transport glass" role="group" aria-label="Move through the passage">
+          <button class="btn" title="Previous chapter (Shift+←)"><svg class="ic"><use href="/assets/icons.svg#i-first"/></svg></button>
+          <button class="btn primary" title="Previous verse (←)"><svg class="ic"><use href="/assets/icons.svg#i-prev"/></svg>Verse 27</button>
+          <button class="btn primary" title="Next verse (→)">Verse 29<svg class="ic"><use href="/assets/icons.svg#i-next"/></svg></button>
+          <button class="btn" title="Next chapter (Shift+→)"><svg class="ic"><use href="/assets/icons.svg#i-last"/></svg></button>
+        </div>
+        <div class="vellum note-air"><span class="chip lu">Note on air</span><div class="t"><div>When the Enemy Comes In Like a Flood</div></div><button class="btn quiet" title="Hide the note (H)"><svg class="ic"><use href="/assets/icons.svg#i-hide"/></svg>Hide<span class="kbd">H</span></button></div>
+        <div class="panel vellum queue queue-in-program">
+          <div class="panel-head"><h3>Queue</h3><span class="chip num">4</span><span class="spacer"></span><button class="btn quiet">Clear all</button></div>
+          <div class="panel-body queue-list" style="padding:var(--s-2);"></div>
+        </div>
+        <div class="act">
+          <label class="switch"><input type="checkbox" checked> Auto-push confident references <span class="muted">(93 % and up)</span></label>
+          <div class="act-row">
+            <button class="btn lg lumen-btn">Show selected<span class="kbd">space</span></button>
+            <button class="btn lg listen-btn on"><span class="pt ok breathe"></span>Listening</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Program output preview: ultrawide only -->
+      <section class="op-preview" aria-label="Program output">
+        <div class="panel vellum"><div class="panel-head"><h3>Program output</h3><span class="spacer"></span><span class="chip ok">Projector · vMix</span></div>
+          <div class="panel-body"><div class="pgm"><span class="chip lu tag">Live</span><div class="lt"><b>ROMANS 8:28 · KJV</b><p>And we know that all things work together for good to them that love God…</p></div></div></div></div>
+        <div class="panel vellum" style="flex:1;"><div class="panel-head"><h3>Up next in the sermon</h3></div>
+          <div class="panel-body" style="display:flex;flex-direction:column;gap:var(--s-3);">
+            <div class="sugg vellum-sunk"><span class="chip">Point 2</span><div class="t">The Spirit lifts a standard</div></div>
+            <div class="sugg vellum-sunk"><span class="chip">Reference</span><div class="t ref">Isaiah 59:19</div></div>
+          </div></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- Appearance popover: theme, contrast, density, motion -->
+<div class="appearance glass" id="appearance" role="dialog" aria-label="Appearance">
+  <div class="eyebrow">Appearance</div>
+  <div class="row">Theme<div class="seg" data-attr="theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></div></div>
+  <div class="row">Contrast<div class="seg" data-attr="contrast"><button data-v="">Standard</button><button data-v="high">High</button></div></div>
+  <div class="row">Density<div class="seg" data-attr="density"><button data-v="compact">Compact</button><button data-v="">Regular</button><button data-v="spacious">Spacious</button></div></div>
+  <div class="row">Motion<div class="seg" data-attr="motion"><button data-v="">Full</button><button data-v="reduced">Reduced</button></div></div>
+</div>
+
+<!-- Command palette (⌘K) -->
+<div id="paletteLayer" hidden>
+  <div class="scrim" data-close></div>
+  <div class="palette glass" role="dialog" aria-label="Command palette">
+    <div class="palette-input"><svg class="ic"><use href="/assets/icons.svg#i-search"/></svg><input id="paletteInput" value="rom 8" aria-label="Search"><span class="kbd">esc</span></div>
+    <div class="palette-list">
+      <div class="palette-sec eyebrow">Scripture</div>
+      <div class="palette-item" aria-selected="true"><svg class="ic"><use href="/assets/icons.svg#i-book"/></svg><span class="grow"><b class="ref">Romans 8</b> <span class="muted">· whole chapter, KJV</span></span><span class="hint">⏎ show · ⇧⏎ queue</span></div>
+      <div class="palette-item"><svg class="ic"><use href="/assets/icons.svg#i-book"/></svg><span class="grow"><b class="ref">Romans 8:28</b> <span class="muted">· And we know that all things work together…</span></span><span class="chip lu">On screen</span></div>
+      <div class="palette-item"><svg class="ic"><use href="/assets/icons.svg#i-book"/></svg><span class="grow"><b class="ref">Romans 8:1</b> <span class="muted">· There is therefore now no condemnation…</span></span></div>
+      <div class="palette-sec eyebrow">Commands</div>
+      <div class="palette-item"><svg class="ic"><use href="/design/icons-lumen.svg#l-layout"/></svg><span class="grow">Display mode: Squeeze</span><span class="kbd">M</span></div>
+      <div class="palette-item"><svg class="ic"><use href="/design/icons-lumen.svg#l-globe"/></svg><span class="grow">Show this passage in ASV</span></div>
+      <div class="palette-item"><svg class="ic"><use href="/assets/icons.svg#i-x"/></svg><span class="grow">Clear the screens</span><span class="kbd">esc</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Prototype behaviour only: sample queue, sidebar, palette, appearance.
+  var Q = [
+    { ref: 'Isaiah 59:19', tr: 'KJV', txt: 'So shall they fear the name of the LORD from the west, and his glory from the rising of the sun. When the enemy shall come in like a flood…', src: ['Said', 'ok'], conf: 5, age: 'now', sel: true },
+    { ref: 'Isaiah 59:9', tr: 'KJV', txt: 'Therefore is judgment far from us, neither doth justice overtake us: we wait for light, but behold obscurity…', src: ['Whisper check', 'in'], conf: 4, age: '8 s', why: 'Captions showed Isaiah 59:19 for the same words' },
+    { ref: 'Luke 9:56', tr: 'KJV', txt: 'For the Son of man is not come to destroy men’s lives, but to save them. And they went to another village.', src: ['Quote', ''], conf: 3, age: '2 min' },
+    { ref: 'John 3:16', tr: 'KJV', txt: 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish…', src: ['Typed', ''], conf: 5, age: '6 min' },
+  ];
+  function meter(n) { var s = '<span class="meter' + (n >= 5 ? ' high' : '') + '" title="Confidence">'; for (var i = 1; i <= 5; i++) s += '<i class="' + (i <= n ? 'on' : '') + '" style="height:' + (4 + i * 2) + 'px"></i>'; return s + '</span>'; }
+  var html = Q.map(function (q) {
+    return '<div class="qitem" role="option" aria-selected="' + !!q.sel + '"><div class="ref">' + q.ref + '<small>' + q.tr + '</small></div>' + meter(q.conf) +
+      '<div class="txt">' + q.txt + '</div>' + (q.why ? '<div class="why"><svg class="ic"><use href="/assets/icons.svg#i-warn"/></svg>' + q.why + '</div>' : '') +
+      '<div class="meta"><span class="chip ' + q.src[1] + '">' + q.src[0] + '</span><span class="age">' + q.age + '</span></div></div>';
+  }).join('');
+  document.querySelectorAll('.queue-list').forEach(function (el) { el.innerHTML = html; });
+
+  var root = document.body, app = document.getElementById('app');
+  var params = new URLSearchParams(location.search);
+  ['theme', 'contrast', 'density', 'motion'].forEach(function (k) { if (params.get(k)) root.dataset[k] = params.get(k); });
+  if (params.get('sidebar')) app.dataset.sidebar = params.get('sidebar');
+  else if (innerWidth < 1700) app.dataset.sidebar = 'collapsed';
+  document.getElementById('sideToggle').onclick = function () { app.dataset.sidebar = app.dataset.sidebar === 'collapsed' ? '' : 'collapsed'; };
+  var layer = document.getElementById('paletteLayer');
+  function palette(open) { layer.hidden = !open; if (open) document.getElementById('paletteInput').focus(); }
+  document.getElementById('openPalette').onclick = function () { palette(true); };
+  layer.addEventListener('click', function (e) { if (e.target.hasAttribute('data-close')) palette(false); });
+  document.addEventListener('keydown', function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(layer.hidden); }
+    if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); document.getElementById('sideToggle').click(); }
+    if (e.key === 'Escape') palette(false);
+  });
+  if (params.get('palette')) palette(true);
+  var ap = document.getElementById('appearance');
+  document.getElementById('appearanceBtn').onclick = function () { ap.classList.toggle('open'); sync(); };
+  if (params.get('appearance')) ap.classList.add('open');
+  function sync() { ap.querySelectorAll('.seg').forEach(function (seg) { var k = seg.dataset.attr; seg.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', (root.dataset[k] || (k === 'theme' ? 'dark' : '')) === b.dataset.v); }); }); }
+  ap.addEventListener('click', function (e) { var b = e.target.closest('button[data-v]'); if (!b) return; var k = b.parentNode.dataset.attr; if (b.dataset.v) root.dataset[k] = b.dataset.v; else delete root.dataset[k]; sync(); });
+  sync();
+</script>
+</body>
+</html>
