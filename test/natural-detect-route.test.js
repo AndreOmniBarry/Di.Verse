@@ -11,6 +11,8 @@ const net = require('net');
 const { spawn } = require('child_process');
 
 let server, base;
+// Monotonic synthetic speech times keep these ordering tests independent of wall-clock jitter.
+let syntheticSpeechTime = Date.now() + 1000;
 const freePort = () => new Promise((resolve, reject) => { const p = net.createServer(); p.once('error', reject); p.listen(0, '127.0.0.1', () => { const port = p.address().port; p.close(() => resolve(port)); }); });
 
 test.before(async () => {
@@ -115,7 +117,7 @@ test('short cues wait for the end of the sentence; ordinary preaching never navi
 
 test('late recognition cannot replace a newer pending book reference', async () => {
   const here = { book: 'Romans', chapter: 8, verse: 28, translation: 'KJV' };
-  const heard = Date.now() + 100;
+  const heard = (syntheticSpeechTime += 100);
   const book = await detectLive('Turn with me to Hebrews.', here, { heardAt: heard });
   assert.strictEqual(book.type, 'none');
 
