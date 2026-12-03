@@ -101,6 +101,6 @@ function reset() {
 }
 
 module.exports = {
-  normaliseHeardAt, observe, noteBook, pendingBook, clearBook,
+  normaliseHeardAt, observe, isCurrent, noteBook, pendingBook, clearBook,
   noteCandidates, completes, pending, _reset: reset
 };
