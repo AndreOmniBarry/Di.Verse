@@ -11,8 +11,10 @@ const root = path.join(__dirname, '..');
 const css = fs.readFileSync(path.join(root, 'public/design/lushly.css'), 'utf8');
 
 function block(selector) {
-  const at = css.indexOf(selector + ' {');
-  assert.ok(at >= 0, 'lushly.css is missing ' + selector);
+  // the rule may list other selectors after it (.lushly, .lushly-tokens { … })
+  const m = new RegExp('^' + selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=\\s*[,{])', 'm').exec(css);
+  assert.ok(m, 'lushly.css is missing ' + selector);
+  const at = m.index;
   const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at));
   const out = {};
   for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim();
@@ -99,7 +101,7 @@ test('high contrast never lowers secondary text contrast', () => {
 test('reduced motion zeroes every motion duration', () => {
   const reduced = block('.lushly[data-motion="reduced"]');
   for (const k of ['--m-press', '--m-quick', '--m-panel', '--m-sheet']) assert.strictEqual(reduced[k], '0ms', k);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.lushly\s*\{[^}]*--m-panel:\s*0ms/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.lushly(?:,\s*\.lushly-tokens)?\s*\{[^}]*--m-panel:\s*0ms/);
 });
 
 test('glass always has an opaque fallback when backdrop-filter is unsupported', () => {

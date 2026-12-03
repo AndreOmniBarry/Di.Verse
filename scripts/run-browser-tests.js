@@ -20,6 +20,7 @@ const OUT = path.join(ROOT, 'qa-output', 'browser');
 const SUITES = [
   { name: 'listening' },
   { name: 'lushly-pages' },
+  { name: 'operator-lushly' },
   { name: 'mic-lifecycle', evidence: dir => [path.join(dir, 'results.json')] },
   { name: 'regression', evidence: dir => [dir] },
   { name: 'screen-guard' },

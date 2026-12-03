@@ -240,6 +240,30 @@
 
     @media (max-width: 1180px) { body { grid-template-columns: 64px minmax(0, 1fr) 320px; } .rail-btn span { font-size: 0.55rem; } .add-note { grid-template-columns: 1fr 1fr; } .vset { grid-template-columns: 1fr; } }
   </style>
+  <script>
+    // Interface switch: Classic (the default) or the Lushly preview. Saved on
+    // this laptop from Settings; ?ui=lushly or ?ui=classic picks one for a
+    // single visit without saving. Lushly's stylesheets are written here, in
+    // the head, so the page never flashes Classic first.
+    (function () {
+      var ui = 'classic', q = /[?&]ui=(lushly|classic)(?:&|$)/.exec(location.search);
+      try { ui = localStorage.getItem('diverse.operatorUi') || 'classic'; } catch (e) { /* private window */ }
+      if (q) ui = q[1];
+      if (ui !== 'lushly') return;
+      var html = document.documentElement;
+      html.className += ' lushly-root lushly-tokens';
+      html.setAttribute('data-ui', 'lushly');
+      try {
+        var p = JSON.parse(localStorage.getItem('diverse.appearance') || '{}') || {};
+        var light = p.theme === 'light' || (p.theme === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
+        if (light) html.setAttribute('data-theme', 'light');
+        if (p.contrast === 'high') html.setAttribute('data-contrast', 'high');
+        if (p.motion === 'reduced') html.setAttribute('data-motion', 'reduced');
+        if (localStorage.getItem('diverse.operatorRail') === 'compact') html.setAttribute('data-rail', 'compact');
+      } catch (e) { /* defaults */ }
+      document.write('<link rel="stylesheet" href="/design/lushly.css"><link rel="stylesheet" href="/design/operator-lushly.css">');
+    })();
+  </script>
 </head>
 <body>
 
@@ -481,6 +505,14 @@
           <a href="/projection" target="_blank"><svg class="icon"><use href="/assets/icons.svg#i-live"/></svg>Projection</a>
           <a href="/about"><svg class="icon"><use href="/assets/icons.svg#i-circle"/></svg>About</a>
         </div>
+      </div>
+      <div class="card">
+        <label class="label" for="uiSelect" style="display:block;">Interface</label>
+        <select id="uiSelect" title="Classic is the tested Operator. Lushly is a preview of the new design over the same controls.">
+          <option value="classic">Classic (default)</option>
+          <option value="lushly">Lushly (preview)</option>
+        </select>
+        <div class="hint">Lushly is a preview until it has been rehearsed on the church workstation. Changing it reloads this page; while listening, it waits for the next time the Operator opens.</div>
       </div>
       <div class="card">
         <div class="label">Keyboard</div>
@@ -2880,5 +2912,22 @@ var base64 = btoa(binary);
   showView(loadPref('view') || 'live');
 })();
 </script>
+<script>
+// Interface switch in Settings. Never reloads while listening: the choice
+// then applies the next time the Operator opens.
+(function() {
+  var sel = document.getElementById('uiSelect');
+  // shows the interface this page is running, which ?ui= may have chosen for one visit
+  sel.value = document.documentElement.getAttribute('data-ui') === 'lushly' ? 'lushly' : 'classic';
+  sel.onchange = function() {
+    try { localStorage.setItem('diverse.operatorUi', sel.value); } catch (e) { showAlert('This browser would not save the interface choice.'); return; }
+    if (isListening) { showAlert('Interface saved. It changes the next time the Operator opens, so listening is not interrupted.'); return; }
+    var u = new URL(location.href);
+    u.searchParams.delete('ui');
+    location.replace(u.toString());
+  };
+})();
+</script>
+<script src="/design/operator-lushly.js"></script>
 </body>
 </html>

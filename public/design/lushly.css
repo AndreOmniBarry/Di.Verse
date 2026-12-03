@@ -15,8 +15,11 @@
    projection page (vMix CEF Chrome 86) never loads this file.
    ───────────────────────────────────────────────────────────────────────── */
 
-/* ── 1. Tokens: dark (default for the booth) ── */
-.lushly {
+/* ── 1. Tokens: dark (default for the booth) ──
+   .lushly-tokens carries the tokens alone, without the component rules: the
+   Operator skin uses it, because its own class names (.field, .palette) mean
+   something else there. */
+.lushly, .lushly-tokens {
   /* ink: the Nave and its raised layers */
   --ink-0: #05080E; --ink-1: #090E17; --ink-2: #0E1420; --ink-3: #141B29; --ink-4: #1B2333; --ink-5: #242D40;
   /* text */
@@ -43,7 +46,7 @@
 }
 
 /* light: daytime preparation, admin and library work */
-.lushly[data-theme="light"] {
+.lushly[data-theme="light"], .lushly-tokens[data-theme="light"] {
   --ink-0: #E9E6E0; --ink-1: #F3F1ED; --ink-2: #FFFFFF; --ink-3: #FAF9F7; --ink-4: #EFECE7; --ink-5: #E4E0D9;
   --tx-1: #171A21; --tx-2: #474E5C; --tx-3: #646B79; --tx-4: #7C8290; --tx-on-accent: #1A1406;
   --ln-1: rgba(20,24,33,0.07); --ln-2: rgba(20,24,33,0.11); --ln-3: rgba(20,24,33,0.18);
@@ -63,16 +66,16 @@
 }
 
 /* high contrast: stronger text, solid lines, no translucency */
-.lushly[data-contrast="high"] {
+.lushly[data-contrast="high"], .lushly-tokens[data-contrast="high"] {
   --tx-2: var(--tx-1); --tx-3: #C9CED8; --ln-1: rgba(255,255,255,0.22); --ln-2: rgba(255,255,255,0.34); --ln-3: rgba(255,255,255,0.55);
   --glass-tint: var(--glass-solid); --glass-blur: 0px; --accent-text: #F1D394;
 }
-.lushly[data-theme="light"][data-contrast="high"] {
+.lushly[data-theme="light"][data-contrast="high"], .lushly-tokens[data-theme="light"][data-contrast="high"] {
   --tx-3: #2E3440; --tx-4: #565D6B; --ln-1: rgba(0,0,0,0.30); --ln-2: rgba(0,0,0,0.45); --ln-3: rgba(0,0,0,0.65); --accent-text: #5C4410;
 }
 
 /* ── 2. Type, space, shape, motion ── */
-.lushly {
+.lushly, .lushly-tokens {
   --f-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
   --f-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Inter, Roboto, sans-serif;
   --f-scripture: "Iowan Old Style", "Charter", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
@@ -91,10 +94,10 @@
   --m-press: 90ms; --m-quick: 160ms; --m-panel: 240ms; --m-sheet: 320ms;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1); --ease-spring: cubic-bezier(0.3, 1.25, 0.4, 1); --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
-.lushly[data-density="compact"] { --d: 0.8; }
-.lushly[data-density="spacious"] { --d: 1.2; }
-@media (prefers-reduced-motion: reduce) { .lushly { --m-press: 0ms; --m-quick: 0ms; --m-panel: 0ms; --m-sheet: 0ms; } }
-.lushly[data-motion="reduced"] { --m-press: 0ms; --m-quick: 0ms; --m-panel: 0ms; --m-sheet: 0ms; }
+.lushly[data-density="compact"], .lushly-tokens[data-density="compact"] { --d: 0.8; }
+.lushly[data-density="spacious"], .lushly-tokens[data-density="spacious"] { --d: 1.2; }
+@media (prefers-reduced-motion: reduce) { .lushly, .lushly-tokens { --m-press: 0ms; --m-quick: 0ms; --m-panel: 0ms; --m-sheet: 0ms; } }
+.lushly[data-motion="reduced"], .lushly-tokens[data-motion="reduced"] { --m-press: 0ms; --m-quick: 0ms; --m-panel: 0ms; --m-sheet: 0ms; }
 
 /* ── 3. Display scaling: grow with the screen instead of stretching ──
    The root size follows the smaller of width and height bands, so a 3440 x
