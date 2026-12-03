@@ -146,8 +146,18 @@ const CARDINALS = Object.fromEntries(
 // Rewrites spelled-out numbers as digits: "one hundred and five" -> "105",
 // "twenty three" -> "23". Speech-to-text often spells numbers out, and the
 // reference patterns below only read the first word of a phrase otherwise.
+//
+// Whisper punctuates and hyphenates: "verse sixteen." and "twenty-eight" must
+// read the same as "verse sixteen" and "twenty eight". Sentence punctuation
+// at the end of a word becomes a token of its own (so it still ends a number:
+// "twelve, seven" stays 12 and 7), but only before a space or the end, which
+// leaves "8:28", "3.16" and "16-18" intact. A hyphen joins two number words
+// only when both are cardinals ("twenty-eight", not "one-off" or "ninety-five
+// theses" unless both halves are numbers).
 function normaliseNumbers(text) {
-  const tokens = text.split(/(\s+)/);
+  const hyphenated = String(text).replace(/\b([a-z]+)-([a-z]+)\b/gi, (m, a, b) =>
+    CARDINALS[a.toLowerCase()] !== undefined && CARDINALS[b.toLowerCase()] !== undefined ? a + ' ' + b : m);
+  const tokens = hyphenated.split(/(\s+|[.,;:!?]+(?=\s|$))/).filter(t => t !== '');
   const out = [];
   let i = 0;
   while (i < tokens.length) {

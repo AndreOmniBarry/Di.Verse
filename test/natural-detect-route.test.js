@@ -117,7 +117,11 @@ test('short cues wait for the end of the sentence; ordinary preaching never navi
 
 test('late recognition cannot replace a newer pending book reference', async () => {
   const here = { book: 'Romans', chapter: 8, verse: 28, translation: 'KJV' };
-  const heard = (syntheticSpeechTime += 100);
+  // Speech times must be newer than everything the server has already
+  // ordered: earlier tests send requests without heardAt, which the server
+  // stamps with its own clock, so a time fixed at file load can fall behind.
+  syntheticSpeechTime = Math.max(syntheticSpeechTime, Date.now() + 1000) + 100;
+  const heard = syntheticSpeechTime;
   const book = await detectLive('Turn with me to Hebrews.', here, { heardAt: heard });
   assert.strictEqual(book.type, 'none');
 
@@ -128,6 +132,16 @@ test('late recognition cannot replace a newer pending book reference', async () 
   assert.strictEqual(numbers.type, 'explicit');
   assert.strictEqual(numbers.verseData.reference, 'Hebrews 12:7',
     'the later chapter and verse must join to Hebrews, not the older Romans result');
+});
+
+test('Chapter twelve verse seven, said while Hebrews is the passage in context, is Hebrews 12:7', async () => {
+  const hebrews = { book: 'Hebrews', chapter: 11, verse: 1, translation: 'KJV' };
+  for (const t of ['Chapter twelve verse seven.', 'Chapter twelve, verse seven.', 'chapter twelve verse seven']) {
+    syntheticSpeechTime = Math.max(syntheticSpeechTime, Date.now() + 1000) + 100;
+    const d = await detectLive(t, hebrews, { heardAt: syntheticSpeechTime });
+    assert.ok(d.verseData, `${t}: ${JSON.stringify(d).slice(0, 200)}`);
+    assert.strictEqual(d.verseData.reference, 'Hebrews 12:7', t);
+  }
 });
 
 test('late navigation is marked stale, and rolling AI cannot issue translation commands', async () => {

@@ -171,3 +171,63 @@ test('book names that are everyday words need a cue when they come with one numb
     'James 4 kids are here', 'Ruth 2 years ago', 'luke 1 more time', 'song 1 is next', 'daniel 3 of you come', 'James 4 and 5 kids'])
     assert.strictEqual(parse(t), null, t);
 });
+
+// P0 (v1.12.1): Whisper punctuates and hyphenates. A full stop after the last
+// number word used to drop it ("verse sixteen." -> verse 1), and a hyphenated
+// compound was not read ("twenty-eight" -> 1), at confidence high enough to
+// auto-push the wrong verse.
+function refFull(text) {
+  const r = parse(text);
+  if (!r || r.translationOnly) return null;
+  return `${r.book} ${r.chapter}:${r.verse}` + (r.verseEnd ? '-' + r.verseEnd : '');
+}
+
+test('sentence punctuation does not change the verse', () => {
+  assert.strictEqual(refFull('Turn to John chapter three verse sixteen.'), 'John 3:16');
+  assert.strictEqual(refFull('Romans chapter eight verse twenty eight.'), 'Romans 8:28');
+  assert.strictEqual(refFull('Romans chapter eight, verse twenty-eight.'), 'Romans 8:28');
+  assert.strictEqual(refFull('Romans chapter eight; verse twenty-eight;'), 'Romans 8:28');
+  assert.strictEqual(refFull('Isaiah chapter fifty-nine verse nineteen?'), 'Isaiah 59:19');
+  assert.strictEqual(refFull('Isaiah fifty-nine, verse nineteen.'), 'Isaiah 59:19');
+  assert.strictEqual(refFull('Hebrews twelve seven!'), 'Hebrews 12:7');
+  assert.strictEqual(refFull('Psalm one hundred and nineteen, verse one hundred and five.'), 'Psalms 119:105');
+  assert.strictEqual(refFull('John three sixteen to eighteen.'), 'John 3:16-18');
+  assert.strictEqual(refFull('First Corinthians thirteen, four.'), '1 Corinthians 13:4');
+});
+
+test('punctuation still separates two numbers', () => {
+  assert.strictEqual(refFull('Hebrews twelve, seven.'), 'Hebrews 12:7');
+  assert.strictEqual(refFull('Genesis one, one.'), 'Genesis 1:1');
+  assert.strictEqual(normaliseNumbers('twelve. seven'), '12. 7');
+  assert.strictEqual(normaliseNumbers('verse sixteen.'), 'verse 16.');
+  assert.strictEqual(normaliseNumbers('twenty-eight'), '28');
+  assert.strictEqual(normaliseNumbers('fifty-nine, verse nineteen;'), '59, verse 19;');
+});
+
+test('numeric references keep their punctuation-sensitive forms', () => {
+  assert.strictEqual(refFull('Romans 8:28.'), 'Romans 8:28');
+  assert.strictEqual(refFull('John 3.16.'), 'John 3:16');
+  assert.strictEqual(refFull('Romans 8, 28.'), 'Romans 8:28');
+  assert.strictEqual(refFull('Isaiah 59, verse 19.'), 'Isaiah 59:19');
+  assert.strictEqual(refFull('1 Corinthians 13:4-7.'), '1 Corinthians 13:4-7');
+});
+
+test('punctuated and hyphenated speech is not turned into a reference', () => {
+  assert.strictEqual(refFull('He was twenty-eight years old.'), null);
+  assert.strictEqual(refFull('It was a one-off. Ninety-five theses.'), null);
+  assert.strictEqual(refFull('We sang twenty-three songs, then prayed.'), null);
+  assert.strictEqual(normaliseNumbers('a one-off'), 'a one-off');
+  // A bare "Chapter twelve verse seven." names no book: the parser alone
+  // must not invent one (the book comes from attention, see the route tests).
+  assert.strictEqual(parse('Chapter twelve verse seven.'), null);
+});
+
+test('a number pair without "verse" stays below the auto-push level', () => {
+  // The Operator page auto-pushes from 0.93 (AUTO_PUSH_MIN_CONFIDENCE); these
+  // are plausible but ambiguous, so they must go to the queue.
+  for (const t of ['Hebrews twelve, seven.', 'Romans eight twenty-eight.', 'We read in Romans 8 that all things.']) {
+    const r = parse(t);
+    assert.ok(r && r.confidence < 0.93, `${t}: ${r && r.confidence}`);
+  }
+  assert.ok(parse('Romans chapter eight, verse twenty-eight.').confidence >= 0.93);
+});
