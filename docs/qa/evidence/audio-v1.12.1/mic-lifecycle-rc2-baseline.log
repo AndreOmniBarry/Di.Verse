@@ -1,0 +1,75 @@
+
+Start / Stop
+  ✓ PASS cold-start — label "Listening..." {"startMs":40.1}
+  ✓ PASS worklet-heartbeat {"msSinceHeartbeat":26}
+  ✓ PASS stop-releases-everything — live tracks 0, open AudioContexts 0
+  ✓ PASS repeated-stop-start-x12 — 13 getUserMedia calls; no leaks {"startMs":{"n":12,"min":13.7,"median":17.9,"p95":21.7,"max":21.7}}
+  · INFO track-a-phase-report {"mic.config.fetch":{"count":13,"medianMs":5.1,"p95Ms":13.1},"mic.getUserMedia":{"count":13,"medianMs":3.9,"p95Ms":26.1},"mic.audioContext.create":{"count":13,"medianMs":1.1,"p95Ms":2.1},"mic.deviceRefresh":{"count":13,"medianMs":2.7,"p95Ms":6.1},"mic.worklet.load":{"count":13,"medianMs":8.5,"p95Ms":13.8},"mic.audioGraph.connect":{"count":13,"medianMs":0.1,"p95Ms":0.4},"mic.start.ready":{"count":13,"medianMs":16.6,"p95Ms":38.9},"mic.firstAudioHeartbeat":{"count":13,"medianMs":98.2,"p95Ms":120.5}}
+  ✓ PASS double-start-one-stream — live tracks 1, open AudioContexts 1
+  ✓ PASS double-start-cleans-up — after Stop: live tracks 0, open AudioContexts 0
+  ✓ PASS stop-wins-over-pending-restart — listening false, live tracks 0
+
+Startup races (deferred promises)
+  ✓ PASS race-stop-during-getUserMedia — listening false, live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0, label "Not listening"
+  ✓ PASS race-stop-during-worklet-and-config — at Stop (2 held): tracks 0, AudioContexts 0; after release: listening false, live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0, label "Not listening"
+  ✓ PASS race-old-start-after-new-session (microphone) — listening true, live tracks 1, AudioContexts 1, newer session kept: stream true, AudioContext true, worklet true, watchdog true
+  ✓ PASS race-old-start-after-new-session (worklet) — listening true, live tracks 1, AudioContexts 1, newer session kept: stream true, AudioContext true, worklet true, watchdog true
+  ✓ PASS race-late-error-ignored (microphone) — listening true, alerts [], newer session kept true
+  ✓ PASS race-late-error-ignored (worklet) — listening true, alerts [], live tracks 1, AudioContexts 1
+
+Cancelling a pending start through the Operator UI
+  ✓ PASS ui-pending-start-shows-usable-stop — button "Stop", disabled false, label "Starting…"
+  ✓ PASS ui-stop-cancels-pending-start — button "Start", label "Not listening"
+  ✓ PASS ui-cancelled-start-released-and-inert — live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0, restart pending false, label "Not listening"
+  ✓ PASS ui-start-stop-normal-after-cancel — started true, stopped cleanly true
+  ✓ PASS ui-permission-wait-explained — label "Waiting for microphone permission…", button "Stop"
+  ✓ PASS ui-unanswered-permission-gives-up-and-releases — gave up true, live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0
+  ✓ PASS ui-stop-during-worklet-config-releases-immediately — owned before Stop: tracks 1, AudioContexts 1; at Stop (2 promises still held): tracks 0, AudioContexts 0, label "Not listening"; after release: worklet nodes +0, caption starts +0
+  ✓ PASS ui-stop-during-worklet-config-newer-session-intact — owned before Stop: tracks 1, AudioContexts 1; at Stop (2 promises still held): tracks 0, AudioContexts 0, label "Not listening"; after release: worklet nodes +0, caption starts +0; newer session: listening true, kept stream true, AudioContext true, worklet true, watchdog true, alerts 0
+  ✓ PASS ui-double-click-one-session — listening true, live tracks 1, AudioContexts 1
+
+Caption continuity and Whisper orchestration
+  ✗ FAIL caption-fragment-is-not-a-command — screen John 3:17, pushes 1 (the sentence was "and the next generation will rise up")
+  ✗ FAIL caption-fragment-joins-its-sentence — finished sentences sent: ["and the next","generation will rise up"]
+  ✓ PASS bare-next-on-its-own-still-steps-once — screen John 3:17, pushes 1
+  ✓ PASS short-unambiguous-command-steps-once — screen John 3:17, pushes 1
+  ✓ PASS split-reference-found-once — screen Romans 8:28, pushes 1, queue ["Romans 8:28"]
+  ✗ FAIL caption-restart-gap-reaches-whisper — Whisper requests during/after the gap: 0; Romans 8:28 found: false
+  ✗ FAIL double-check-backlog-bounded — requests that only repeat captioned words are not sent once older than 10 s {"sentences":12,"sent":6,"waitBeforeSendMs":{"n":6,"min":8,"median":7043.5,"p95":14081,"max":14081}}
+  ✗ FAIL whisper-survives-a-hung-request — 1 request(s) after one hung; 1 transcript line(s); counters {"c":null,"enq":[],"chunks":3,"rec":true,"lastRes":12537,"gap":null}
+  ✗ FAIL previous-session-captions-not-counted — a new session starts with the captions' last result 278 ms ago (carried over from the stopped session)
+  ✗ FAIL captions-retried-after-restart — while blocked: "Whisper"; after Stop/Start: 1 recogniser(s) started, blocked flag true
+
+Permission and device errors
+  ✓ PASS permission-denied — Microphone access denied. Allow it in Chrome (the icon in the address bar) and in macOS (System Settings → Privacy & Security → Microphone → Google Chrome), then press Start.
+  ✓ PASS input-busy-message — The audio input could not be opened: it may be in use by another app, or it just disconnected. Close apps using it or reconnect it, then press Start. (Could not start audio source)
+  ✓ PASS no-input-message — No microphone or audio input found. Connect one (or choose System default), then press Start.
+  ✓ PASS usb-input-selected — custom input: Whisper hears it, captions off
+  ✓ PASS unplug-no-silent-switch — waiting for the interface
+  ✓ PASS unplug-keeps-choice — saved input "usb-test"
+  ✓ PASS unplug-tells-operator — The chosen audio input is not connected. Plug it back in and listening resumes by itself, or choose another input and press Start.
+  ✓ PASS replug-resumes-automatically {"resumeAfterReplugMs":114}
+
+Captions, Whisper and the second listen
+  ✓ PASS captions-healthy-whisper-standby — worklet chunks produced: true; Whisper requests: 0
+  ✗ FAIL second-listen-exactly-once — the unclear sentence was sent 0 time(s) for two listen-again signals
+  ✗ FAIL second-listen-reaches-detection — 0 "listened again" line(s) (the unclear sentence, plus any sentence in the next 8 s)
+  ✓ PASS second-listen-not-across-sessions — 0 request(s) after Stop/Start
+  ✗ FAIL deaf-captions-rebuilt — 0 rebuild(s) in 9 s of uncaptioned audio; Whisper requests meanwhile: 0
+  ✓ PASS caption-onend-restart {"restartMs":259}
+  ✗ FAIL captions-blocked-whisper-primary — 0 Whisper request(s), 1 transcript line(s), Romans 8:28 queued: true
+  ✓ PASS engine-label-honest — Whisper
+  ✓ PASS caption-path-not-blocked-by-whisper — 9 sentence(s) still waiting for Whisper {"captionFinalToQueueMs":56}
+  · INFO slow-transcription-backlog — 6 s per request, a sentence every ~3.2 s: the serial chain falls behind; the holdback guard decides whether late words may still change the screen {"sentences":9,"transcribed":0,"waitBeforeSendMs":null}
+  ✓ PASS no-whisper-requests-after-stop — 0 request(s) sent after Stop (at most the one already in flight)
+
+Projection responsiveness while listening
+  ✓ PASS projection-under-push — 20/20 rendered {"pushToScreenMs":{"n":20,"min":5,"median":6,"p95":10,"max":16}}
+
+Prolonged listening (10 s)
+  ✓ PASS prolonged-listening — 0 watchdog restart(s), 40 caption starts {"maxHeartbeatGapMs":101,"heapGrowthKB":-105}
+  ✓ PASS watchdog-recovers-stalled-audio {"recoverMs":32721}
+  ✓ PASS final-cleanup — live tracks 0, open AudioContexts 0
+  ✓ PASS no-page-errors
+
+44 passed, 11 failed, 2 measurements

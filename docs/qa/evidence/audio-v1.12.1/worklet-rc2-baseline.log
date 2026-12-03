@@ -1,0 +1,72 @@
+TAP version 13
+# Subtest: worklet keeps a spoken phrase intact until a natural pause and emits 16 kHz PCM
+ok 1 - worklet keeps a spoken phrase intact until a natural pause and emits 16 kHz PCM
+  ---
+  duration_ms: 30.549685
+  type: 'test'
+  ...
+# Subtest: worklet downmixes a voice on the right channel instead of dropping it
+ok 2 - worklet downmixes a voice on the right channel instead of dropping it
+  ---
+  duration_ms: 37.973341
+  type: 'test'
+  ...
+# Subtest: worklet exposes a real 10 Hz meter and raises its threshold above quiet room noise
+ok 3 - worklet exposes a real 10 Hz meter and raises its threshold above quiet room noise
+  ---
+  duration_ms: 48.351183
+  type: 'test'
+  ...
+# Subtest: a forced cut in continuous speech lands in the nearest quiet moment, not mid-word, and loses nothing
+not ok 4 - a forced cut in continuous speech lands in the nearest quiet moment, not mid-word, and loses nothing
+  ---
+  duration_ms: 65.603892
+  type: 'test'
+  location: '/home/user/diverse-audio-v1.12.1/test/worklet.test.js:101:1'
+  failureType: 'testCodeFailure'
+  error: 'first chunk ends in the breath at ~7.3-7.45 s, not at the 8 s limit (got 8.000 s)'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/user/diverse-audio-v1.12.1/test/worklet.test.js:109:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: the soft start of speech is kept when accumulated silence is discarded
+not ok 5 - the soft start of speech is kept when accumulated silence is discarded
+  ---
+  duration_ms: 41.91351
+  type: 'test'
+  location: '/home/user/diverse-audio-v1.12.1/test/worklet.test.js:115:1'
+  failureType: 'testCodeFailure'
+  error: 'the whole 0.2 s soft onset reaches Whisper (kept 0.148 s)'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/user/diverse-audio-v1.12.1/test/worklet.test.js:123:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 3
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 268.644256

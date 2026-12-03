@@ -1,0 +1,50 @@
+— Open Operator page picks up imported and removed translations —
+  ✓ TST not offered before the import
+  ✓ imported TST through the existing import route
+  ✓ TST appears after the page regains focus
+  ✓ one list request per focus (no duplicate listeners)
+  ✓ selection (ASV) kept
+  ✓ screen untouched by the refresh
+  ✓ TST gone after removal (visibility change)
+  ✓ removed selection falls back to KJV
+  ✓ operator told why
+  ✓ screen still untouched
+  ✓ refresh registered once
+— Spoken translation switching —
+  ✓ John 3:16 KJV on screen
+  ✓ translation-only: same verse, now ASV
+  ✓ ASV text actually fetched
+  ✓ dropdown follows
+  ✓ Now Playing updated
+  ✓ range kept (John 3:16-18) in YLT
+  ✓ Amplified unavailable: screen unchanged
+  ✓ selection unchanged
+  ✓ reported honestly
+  ✓ Passion (TPT) unavailable: never shown as KJV under its name
+  ✓ back to KJV, range kept
+— Reference with a translation —
+  ✓ Genesis 4:3 ASV shown directly
+  ✓ and ASV carries on
+  ✓ Genesis 4:4 TPT unavailable: nothing labelled TPT (got KJV)
+  ✓ operator told TPT was not shown
+— Overlapping requests —
+  ✓ newer YLT request wins over the slower ASV one (got YLT)
+  ✓ selection is the newer one
+  ✓ a late answer never replaces a screen that moved on
+— Natural requests (examples of how a preacher asks, not fixed commands) —
+  ✓ John 3:16-18 KJV on screen
+  ✓ "Can we have YLT on screen?": same range, YLT text projected
+  ✓ "Keep this reference, but show it in the ASV": range kept, ASV text
+  ✓ dropdown follows the natural request
+  ✓ "Can we read this same passage on BBE?": range kept, BBE
+  ✓ "Read the next verse in the YLT": moves on to John 3:19 and changes edition
+  ✓ and YLT carries on
+  ✓ NLT and MSG (not installed): screen unchanged, never shown under their names
+  ✓ badge and selection unchanged
+  ✓ "Read the next verse in the NKJV" (not installed): nothing moves on under a stand-in label
+  ✓ overlapping natural requests: the newer one (YLT) wins, range kept
+  ✓ no page errors
+— A translation request follows the reference just asked for —
+  ✓ Isaiah 59:9 KJV on screen
+  ✓ "Isaiah 59:19 in YLT" waits in the queue (queue-first); screen still Isaiah 59:9 (Isaiah 59:19 YLT / Isaiah 59:9 KJV)
+FAILED: the ASV request applies to Isaiah 59:19, now at the top of the queue (top: Isaiah 59:19 YLT; [ Translation: YLT — John 3:16-18 ]  | [ Translation: YLT ]  | [ Translation: ASV — Isaiah 59:9 ] )
