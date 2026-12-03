@@ -109,6 +109,122 @@ html[data-ui="lushly"] .top-status:has(.offline, .status-dot.warn, #lyScreens.at
 html[data-ui="lushly"][data-motion="reduced"] .status-dot::before, html[data-ui="lushly"][data-motion="reduced"] .status-dot { animation: none !important; }
 html[data-ui="lushly"][data-motion="reduced"] *, html[data-ui="lushly"][data-motion="reduced"] *::after { transition-duration: 0ms !important; }
 
+/* ══ b. Section rail, work cards, program column ══ */
+html[data-ui="lushly"] nav.rail { gap: 2px; padding: 0.75rem 0.5rem; background: var(--glass-solid); border-right: 1px solid var(--glass-edge); }
+html[data-ui="lushly"] .rail-btn { gap: 0.35rem; padding: 0.65rem 0.15rem 0.55rem; border-radius: var(--r-sm); color: var(--tx-3); font-size: 0.625rem; font-weight: 500; }
+html[data-ui="lushly"] .rail-btn .icon { width: 1.3rem; height: 1.3rem; }
+html[data-ui="lushly"] .rail-btn:hover { background: var(--ln-1); color: var(--tx-1); }
+html[data-ui="lushly"] .rail-btn.active { background: var(--ln-2); color: var(--tx-1); }
+html[data-ui="lushly"] .rail-btn.active .icon { color: var(--accent-text); }
+html[data-ui="lushly"] .rail-btn.active::before { left: -0.5rem; top: 25%; bottom: 25%; background: var(--accent); }
+html[data-ui="lushly"] .rail-btn .rail-count { background: var(--accent); color: var(--tx-on-accent); }
+
+html[data-ui="lushly"] main.work { background: var(--ink-1); }
+html[data-ui="lushly"] .view { padding: 1.25rem 1.5rem 1.5rem; }
+html[data-ui="lushly"] .view.active { gap: 1rem; }
+html[data-ui="lushly"] .view-head h2 { font: 600 1.5rem/1.2 var(--f-display); letter-spacing: -0.012em; color: var(--tx-1); }
+html[data-ui="lushly"] .view-head p { color: var(--tx-3); font-size: 0.8125rem; }
+html[data-ui="lushly"] .card { background: var(--vellum); border: 1px solid var(--ln-1); border-radius: var(--r-lg); padding: 1rem 1.15rem; box-shadow: var(--e1); }
+html[data-ui="lushly"] .label { color: var(--tx-3); font-size: 0.6875rem; letter-spacing: 0.14em; }
+html[data-ui="lushly"] .label .soft { color: var(--tx-3); }
+html[data-ui="lushly"] .hint { color: var(--tx-3); font-size: 0.75rem; }
+html[data-ui="lushly"] a { color: var(--accent-text); }
+
+/* Live Control */
+html[data-ui="lushly"] .quick-row input { height: 2.75rem; font-size: 1rem; border-radius: var(--r-md); }
+html[data-ui="lushly"] .quick-row .btn { min-height: 2.75rem; padding: 0 1.1rem; border-radius: var(--r-md); }
+html[data-ui="lushly"] #transcriptionFeed { color: var(--tx-2); font-size: 1.0625rem; }
+html[data-ui="lushly"] #transcriptionFeed .hit { color: var(--accent-text); background: var(--accent-soft); }
+html[data-ui="lushly"] #transcriptionFeed .sys { color: var(--tx-3); }
+html[data-ui="lushly"] #transcriptionFeed .interim { color: var(--tx-1); opacity: 0.6; }
+html[data-ui="lushly"] .feed-tools a { border-color: var(--ln-2); color: var(--accent-text); border-radius: var(--r-sm); min-height: 2rem; }
+html[data-ui="lushly"] .feed-tools select { min-height: 2rem; }
+html[data-ui="lushly"] .engine { color: var(--tx-3); }
+html[data-ui="lushly"] .vad-bar { background: var(--ink-4); height: 4px; }
+html[data-ui="lushly"] .vad-fill { background: var(--ok); }
+html[data-ui="lushly"] .mini-note { border-color: var(--accent-line); background: var(--vellum-raised); border-radius: var(--r-md); }
+
+/* Scripture, notes, songs, virtual set, history */
+html[data-ui="lushly"] .mode-tile { background: var(--vellum-sunk); border-color: var(--ln-2); border-radius: var(--r-md); color: var(--tx-2); }
+html[data-ui="lushly"] .mode-tile:hover { border-color: var(--ln-3); }
+html[data-ui="lushly"] .mode-tile.active { border-color: var(--accent-line); background: var(--accent-soft); color: var(--tx-1); box-shadow: inset 0 0 0 1px var(--accent-line); }
+html[data-ui="lushly"] .mode-tile .thumb { background: var(--ink-5); }
+html[data-ui="lushly"] .mode-tile .thumb i { background: var(--accent); }
+html[data-ui="lushly"] .mode-tile .thumb b { background: var(--tx-4); }
+html[data-ui="lushly"] .note { background: var(--vellum); border-color: var(--ln-1); border-radius: var(--r-md); }
+html[data-ui="lushly"] .note.suggested { border-color: var(--accent-line); }
+html[data-ui="lushly"] .note.onair { box-shadow: inset 3px 0 0 var(--accent); }
+html[data-ui="lushly"] .note-kind { color: var(--accent-text); }
+html[data-ui="lushly"] .note-kind .st { background: var(--accent); color: var(--tx-on-accent); }
+html[data-ui="lushly"] .note-kind .st.approved { background: var(--ok); color: var(--ink-2); }
+html[data-ui="lushly"] .chip { border-color: var(--ln-3); color: var(--tx-2); }
+html[data-ui="lushly"] .song-list, html[data-ui="lushly"] .slide-list { background: var(--vellum); border-color: var(--ln-1); border-radius: var(--r-lg); }
+html[data-ui="lushly"] .song-list div:hover, html[data-ui="lushly"] .slide-list div:hover { background: var(--ln-1); }
+html[data-ui="lushly"] .song-list div.active, html[data-ui="lushly"] .slide-list div.active { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+html[data-ui="lushly"] .profile { background: var(--vellum); border-color: var(--ln-2); border-radius: var(--r-md); }
+html[data-ui="lushly"] .profile.selected { border-color: var(--accent-line); box-shadow: inset 0 0 0 1px var(--accent-line); }
+html[data-ui="lushly"] .profile .live-tag { background: var(--ok); color: var(--ink-2); }
+html[data-ui="lushly"] .preview-frame { border-color: var(--ln-2); border-radius: var(--r-lg); }
+html[data-ui="lushly"] .preview-frame .tag { background: var(--glass-solid); color: var(--accent-text); }
+html[data-ui="lushly"] .history th { background: var(--vellum); color: var(--tx-3); border-color: var(--ln-2); }
+html[data-ui="lushly"] .history td { border-color: var(--ln-1); }
+html[data-ui="lushly"] .history .kind { color: var(--accent-text); }
+html[data-ui="lushly"] .links a { border-color: var(--ln-2); border-radius: var(--r-sm); color: var(--tx-2); }
+html[data-ui="lushly"] .links a:hover { border-color: var(--ln-3); color: var(--tx-1); }
+
+/* ── program column: On Screen, transport, note, queue, push ── */
+html[data-ui="lushly"] aside.program { background: var(--vellum-sunk); border-left: 1px solid var(--ln-2); }
+html[data-ui="lushly"] .now-playing { padding: 1rem 1.1rem; border-bottom: 1px solid var(--ln-1); }
+html[data-ui="lushly"] .onair-tag { color: var(--tx-3); font-size: 0.6875rem; letter-spacing: 0.16em; }
+html[data-ui="lushly"] .onair-tag::before { width: 0.5rem; height: 0.5rem; background: transparent; box-shadow: inset 0 0 0 1.5px var(--tx-4); }
+/* on screen: the one warm light, with the word, not only the colour */
+html[data-ui="lushly"] .onair-tag.on, html[data-ui="lushly"] .now-playing:has(.verse-card) .onair-tag { color: var(--accent-text); }
+html[data-ui="lushly"] .onair-tag.on::before, html[data-ui="lushly"] .now-playing:has(.verse-card) .onair-tag::before { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+html[data-ui="lushly"] .verse-card { background: var(--vellum-raised); border: 1px solid var(--accent-line); border-radius: var(--r-md); padding: 0.85rem 1rem; box-shadow: var(--accent-glow); position: relative; }
+html[data-ui="lushly"] .verse-card::before { content: ""; position: absolute; left: 0.9rem; right: 0.9rem; top: -1px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent); }
+html[data-ui="lushly"] .verse-card .ref { color: var(--accent-text); font-size: 0.75rem; letter-spacing: 0.06em; }
+html[data-ui="lushly"] .verse-card .ref .trans { color: var(--tx-3); }
+html[data-ui="lushly"] .verse-card .txt { color: var(--tx-1); font-size: 1rem; line-height: 1.55; }
+html[data-ui="lushly"] .empty-state { color: var(--tx-3); }
+html[data-ui="lushly"] .nav-row { gap: 0.35rem; }
+html[data-ui="lushly"] .nav-row .btn { min-height: 2.25rem; padding: 0 0.55rem; font-size: 0.75rem; }
+html[data-ui="lushly"] .note-onair { background: var(--accent-soft); border-bottom: 1px solid var(--accent-line); }
+html[data-ui="lushly"] .note-onair .k { color: var(--accent-text); }
+html[data-ui="lushly"] .queue-panel { padding: 0.85rem 1.1rem; }
+html[data-ui="lushly"] .queue-item { background: var(--vellum); border-color: var(--ln-2); border-radius: var(--r-md); padding: 0.7rem 0.85rem; transition: border-color var(--m-quick) var(--ease); }
+html[data-ui="lushly"] .queue-item:hover { border-color: var(--ln-3); }
+html[data-ui="lushly"] .queue-item.selected { border-color: var(--accent-line); background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+/* match kind: the inset bar plus its Classic words in q-meta */
+html[data-ui="lushly"] .queue-item.implicit { box-shadow: inset 3px 0 0 var(--at); }
+html[data-ui="lushly"] .queue-item.unverified { box-shadow: inset 3px 0 0 var(--ft); }
+html[data-ui="lushly"] .queue-item.story { box-shadow: inset 3px 0 0 var(--in); }
+html[data-ui="lushly"] .queue-item .q-ref { color: var(--accent-text); }
+html[data-ui="lushly"] .queue-item .q-trans, html[data-ui="lushly"] .queue-item .q-meta { color: var(--tx-3); }
+html[data-ui="lushly"] .queue-item .q-text { color: var(--tx-2); }
+html[data-ui="lushly"] .q-ref-btn { border-color: var(--ln-3); color: var(--tx-2); border-radius: var(--r-xs); min-height: 1.5rem; }
+html[data-ui="lushly"] .q-ref-btn:hover { border-color: var(--accent-line); color: var(--accent-text); }
+html[data-ui="lushly"] .alert-box { background: var(--ft-soft); border: 1px solid color-mix(in srgb, var(--ft) 35%, transparent); border-radius: var(--r-md); }
+html[data-ui="lushly"] .alert-box .a-title { color: var(--ft); }
+html[data-ui="lushly"] .alert-box .a-msg { color: var(--tx-1); }
+html[data-ui="lushly"] .alert-box .a-btn { color: var(--ft); border-color: color-mix(in srgb, var(--ft) 50%, transparent); border-radius: var(--r-xs); min-height: 1.5rem; }
+html[data-ui="lushly"] .bottom { padding: 0.85rem 1.1rem 1rem; border-top: 1px solid var(--ln-2); background: var(--glass-solid); }
+html[data-ui="lushly"] .push-row .push { min-height: 3rem; border-radius: var(--r-md); font-size: 0.875rem; letter-spacing: 0.12em; box-shadow: 0 1px 0 rgba(255,255,255,0.25) inset, 0 8px 22px -10px var(--accent); }
+html[data-ui="lushly"] .push-row #listenBtn { min-height: 3rem; border-radius: var(--r-md); }
+
+/* the aperture never shrinks (it would clip its words); narrow windows drop the
+   decorative labels and the version badge instead (both stay in the page) */
+html[data-ui="lushly"] .top-status { flex: none; }
+@media (max-width: 1180px) {
+  html[data-ui="lushly"] body { grid-template-columns: 4.5rem minmax(0, 1fr) 22rem; }
+  html[data-ui="lushly"] header { gap: 0.6rem; padding: 0.5rem 0.75rem; }
+  html[data-ui="lushly"] header h1 small, html[data-ui="lushly"] .top-controls .group-label, html[data-ui="lushly"] #versionBadge, html[data-ui="lushly"] .ly-tool .ly-kbd { display: none; }
+  html[data-ui="lushly"] .top-controls { flex-wrap: nowrap; gap: 0.4rem; }
+  html[data-ui="lushly"] #translationSelect { max-width: 7.5rem; }
+  html[data-ui="lushly"] .top-status > * { padding: 0 0.55rem; }
+  html[data-ui="lushly"] .nav-row { gap: 0.25rem; }
+  html[data-ui="lushly"] .nav-row .btn { padding: 0 0.4rem; gap: 0.25rem; }
+}
+
 /* overlays live in a .lushly host, so they use the system's own palette and popover */
 html[data-ui="lushly"] #lyOverlay .popover { position: fixed; top: 3.75rem; right: 1rem; z-index: 42; width: 20rem; }
 html[data-ui="lushly"] #lyOverlay .palette-item .grow { white-space: nowrap; }

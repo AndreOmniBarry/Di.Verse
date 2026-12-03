@@ -5,7 +5,8 @@
 //   Lushly keeps every Classic element ID and runs the same live shortcuts:
 //   / Space Esc M ← → Alt+1..7.
 //   Esc with Appearance open closes it and does not clear the screens.
-//   Status Aperture shows the screens the server knows about.
+//   Status Aperture shows the screens the server knows about; the On Screen
+//   header lights while something is displayed.
 //   Appearance (theme, contrast) is shared with the other Lushly pages.
 //   Text contrast (WCAG 2.2 AA, 4.5:1) in dark, light and both high-contrast
 //   modes; no sideways scrolling from 1024 px to 2560 px at 100–150 %.
@@ -145,6 +146,7 @@ function contrastScan() {
     await p.keyboard.type('jn 3 16'); await p.keyboard.press('Enter');
     await p.waitForSelector('#nowPlaying .verse-card', { timeout: 8000 });
     ok(/John 3:16/.test(await p.textContent('#nowPlaying .ref')), 'Enter shows John 3:16 on screen');
+    ok(await p.$eval('#onAirTag', e => getComputedStyle(e).color) !== await p.$eval('.label', e => getComputedStyle(e).color), 'On Screen header lights while something is displayed');
     await p.evaluate(() => document.activeElement.blur());
     await p.keyboard.press('ArrowRight'); await p.waitForTimeout(900);
     ok(/John 3:17/.test(await p.textContent('#nowPlaying .ref')), '→ steps to the next verse');
