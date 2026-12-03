@@ -120,6 +120,86 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     await op.keyboard.press('Alt+Digit6'); await wait(800);
     const hist = await op.textContent('#historyBody');
     ok(/John 3:16/.test(hist) && /Point 1/.test(hist), 'Presentation History lists the verse and the note');
+    // ── Notes and scripture stay distinct on screen ──
+    // A note is its own layer; it must not cover the scripture reference or
+    // text, nor the camera window, in any layout, at 1080p and 4K.
+    console.log('— Notes and scripture stay distinct —');
+    const noteFails = [];
+    const chk = (cond, label) => { if (cond) ok(true, label); else { noteFails.push(label); console.log('  ✗ ' + label); } };
+    const api = (u, body) => fetch(base + u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(r => r.json());
+    const pushV = async (bk, c, vv, mode) => { const d = await (await fetch(`${base}/api/verse?book=${bk}&chapter=${c}&verse=${vv}&translation=KJV`)).json(); await api('/api/push', { action: 'SHOW_VERSE', verse: Object.assign({}, d, { displayMode: mode }) }); };
+    const longTitle = await api('/api/sermon/notes', { kind: 'title', original: 'Walking in the fullness of divine purpose when every door seems closed and every voice says no' });
+    const longPoint = await api('/api/sermon/notes', { kind: 'point', number: 2, original: 'The God who called you is faithful, and he will surely complete the good work he began in you, even when you cannot see it yet' });
+    const { profiles: vsProfiles } = await (await fetch(base + '/api/vset')).json();
+    // measured once transitions have settled: one scripture box fully shown, the note fully faded in
+    // (the box the display mode uses, so an earlier box still on screen is never measured by mistake)
+    const BOX_OF = { 'lower-third': 'lowerThird', squeeze: 'squeeze', 'split-right': 'squeeze', 'split-left': 'squeeze', 'full-screen': 'fullScreen', cinematic: 'fullScreen' };
+    const settled = (page, expect) => page.waitForFunction(expect => { const op = id => +getComputedStyle(document.getElementById(id)).opacity;
+      const shownBoxes = ['lowerThird', 'fullScreen', 'squeeze'].filter(id => op(id) > 0.01); const note = op('noteLayer');
+      return shownBoxes.length === 1 && (!expect || shownBoxes[0] === expect) && op(shownBoxes[0]) > 0.99 && (note < 0.01 || note > 0.99); }, expect, { timeout: 5000 }).catch(() => {});
+    const geometry = async (page, mode) => { await settled(page, mode && BOX_OF[mode]); return page.evaluate(() => {
+      const shown = id => { const e = document.getElementById(id); return getComputedStyle(e).opacity > 0.5 ? e : null; };
+      const box = ['lowerThird', 'fullScreen', 'squeeze'].map(shown).filter(Boolean)[0];
+      const rect = id => { const e = document.getElementById(id); return e && box && box.contains(e) ? e.getBoundingClientRect() : null; };
+      const card = document.querySelector('#noteLayer .nl-card').getBoundingClientRect();
+      const inter = (a, b) => !a || !b ? 0 : Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+      const cam = box && box.id === 'squeeze' ? document.getElementById('sqWindow').getBoundingClientRect() : null;
+      return { box: box && box.id, ref: Math.round(inter(card, rect('ltRef') || rect('fsRef') || rect('sqRef'))), text: Math.round(inter(card, rect('ltText') || rect('fsText') || rect('sqText'))),
+        camera: Math.round(inter(card, cam)), cardBottom: Math.round(card.bottom), cardTop: Math.round(card.top), H: innerHeight };
+    }); };
+    const bad = [];
+    for (const [w, h] of [[1920, 1080], [3840, 2160]]) {
+      const pp = await b.newPage({ viewport: { width: w, height: h } });
+      pp.on('pageerror', e => errs.push('projection ' + w + ': ' + e.message));
+      await pp.goto(base + '/projection'); await wait(500);
+      for (const [mode, prof] of [['lower-third', 'Di.Verse Classic'], ['squeeze', 'Di.Verse Classic'], ['full-screen', 'Di.Verse Classic'], ['cinematic', 'Teaching: Navy and Gold'], ['split-right', 'Split: Preacher Left']]) {
+        await api('/api/vset/live', { id: vsProfiles.find(x => x.name === prof).id });
+        for (const [vb, vc, vv] of [['John', 3, 16], ['Esther', 8, 9]]) {
+          await pushV(vb, vc, vv, mode);
+          for (const n of [longTitle, longPoint]) {
+            await api(`/api/sermon/notes/${n.id}/show`, { durationMs: 0 }); await wait(650);
+            const g = await geometry(pp, mode);
+            if (g.ref || g.text || g.camera) bad.push(`${w}x${h} ${mode} ${vb} ${vc}:${vv} ${n.kind}: covers ref ${g.ref}px², text ${g.text}px², camera ${g.camera}px²`);
+          }
+        }
+        // a scripture push while the note is up: the note stays, still clear of the new verse
+        await pushV('Romans', 8, 28, mode); await wait(650);
+        const g2 = await geometry(pp, mode);
+        if (g2.ref || g2.text || g2.camera) bad.push(`${w}x${h} ${mode} after a new verse under the note: covers ref ${g2.ref}, text ${g2.text}, camera ${g2.camera}`);
+      }
+      await pp.close();
+    }
+    await api('/api/sermon/hide');
+    chk(bad.length === 0, 'a note never covers the scripture reference, text or camera window (5 layouts, 1080p and 4K)' + (bad.length ? ':\n      ' + bad.slice(0, 8).join('\n      ') + (bad.length > 8 ? `\n      … ${bad.length - 8} more` : '') : ''));
+
+    // A very long note (the heard wording, up to 1000 characters) stays a bounded card
+    await api('/api/vset/live', { id: vsProfiles.find(x => x.name === 'Di.Verse Classic').id });
+    await pushV('John', 3, 16, 'full-screen');
+    const huge = await api('/api/sermon/notes', { kind: 'highlight', original: ('And the Lord answered me and said write the vision and make it plain upon tables that he may run that readeth it ').repeat(9).trim() });
+    await api(`/api/sermon/notes/${huge.id}/show`, { durationMs: 0 }); await wait(650);
+    const gh = await geometry(scr, 'full-screen');
+    chk(gh.cardBottom - gh.cardTop <= gh.H * 0.35 && gh.cardBottom <= gh.H && !gh.text && !gh.ref, `a 1000-character note stays within a third of the screen and clear of the scripture (card ${gh.cardBottom - gh.cardTop}px of ${gh.H}px, covers text ${gh.text}px²)`);
+    await api('/api/sermon/hide'); await wait(400);
+
+    // Operator and projection agree on the note, even after the Operator page reloads
+    await op.keyboard.press('Alt+Digit3'); await wait(300);
+    await api(`/api/sermon/notes/${longPoint.id}/show`, { durationMs: 0 }); await wait(500);
+    await op.reload(); await wait(1500);
+    const afterReload = await op.evaluate(() => ({ shown: document.getElementById('noteOnAir').classList.contains('show'), text: document.getElementById('noteOnAirText').textContent }));
+    chk(afterReload.shown && /faithful/.test(afterReload.text), `after an Operator reload the note on air is still shown there (${JSON.stringify(afterReload)})`);
+    const hid = await op.click('#noteOnAir button', { timeout: 2000 }).then(() => true, () => false); await wait(700);
+    chk(hid && !/\bshow\b/.test(await scr.evaluate(() => document.getElementById('noteLayer').className)), 'and Hide there removes it from the projection' + (hid ? '' : ' (no Hide button available)'));
+    if (!hid) { await api('/api/sermon/hide'); await wait(400); }
+    await api(`/api/sermon/notes/${longPoint.id}/show`, { durationMs: 0 }); await wait(500);
+    const op2 = await ctx.newPage(); await op2.goto(base + '/operator'); await wait(1200);
+    chk(await op2.evaluate(() => document.getElementById('noteOnAir').classList.contains('show')), 'a second Operator page shows the same note on air');
+    const beforeClear = await Promise.all([op, op2].map(p => p.evaluate(() => document.getElementById('noteOnAir').classList.contains('show'))));
+    await op.evaluate(() => clearScreen()); await wait(700);
+    const cleared = await Promise.all([op, op2].map(p => p.evaluate(() => document.getElementById('noteOnAir').classList.contains('show'))));
+    chk(beforeClear.every(x => x) && cleared.every(x => !x), `after Clear no Operator page still shows a note on air (before ${JSON.stringify(beforeClear)}, after ${JSON.stringify(cleared)})`);
+    await op2.close();
+    assert.ok(noteFails.length === 0, noteFails.length + ' note/projection check(s) failed: ' + noteFails.map(l => l.split(':')[0]).join(' | '));
+
     ok(errs.length === 0, 'no JavaScript errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
     console.log(`\n✓ sermon notes and virtual set: ${passed} checks`);
   } finally { await b.close(); srv.kill(); fs.rmSync(data, { recursive: true, force: true }); }

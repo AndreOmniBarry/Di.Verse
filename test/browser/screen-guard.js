@@ -139,6 +139,22 @@ const expect = [];
   r = await cue('next verse', LIMIT + 1000, cueUtt++); st = await now();
   cueCheck('queue-first: expired cue is not queued', st.pushes === 0 && !st.queue.includes(r.target), `target ${r.target}, queue ${JSON.stringify(st.queue)}`);
   await op.evaluate(() => { autoPush = true; });
+
+  // The rolling AI window rechecks the last few sentences together. When it
+  // holds an older named reference (John 3:16, already shown) and a newer one
+  // (Ephesians 2:8, now on screen), its answer must never put the older verse
+  // back: rolling-window finds wait in the queue.
+  console.log('— Rolling AI window cannot bring back an older verse —');
+  await onAir('john 3 16');
+  await onAir('ephesians 2 8');
+  const aiRes = await op.evaluate(async () => {
+    window.__pushes = 0;
+    aiBuffer = ['turn with me to John 3:16', 'turn with me to Ephesians 2:8']; aiFresh = aiBuffer.slice(); aiBusy = false; aiLastSent = 0;
+    await sendAI(sessionId);
+    return { screen: currentVerse && currentVerse.reference, pushes: __pushes, queue: queue.map(q => q.reference) };
+  });
+  cueCheck('the rolling AI window does not replace the newer verse with an older one', aiRes.screen === 'Ephesians 2:8' && aiRes.pushes === 0,
+    `screen ${aiRes.screen}, pushes ${aiRes.pushes}, queue ${JSON.stringify(aiRes.queue)}`);
   await b.close();
   const want = {
     'final of that whole sentence arrives': '(none)',          // the quote waits in the queue (checked below)

@@ -690,6 +690,34 @@ function instrument() {
     const seen = await scr.evaluate(() => __seen);
     const lat = pushed.map(p => { const hit = seen.find(x => x.ref === p.ref); return hit ? hit.at - p.at : null; });
     check('projection-under-push', lat.every(x => x !== null) && stats(lat.filter(x => x !== null)).p95 < 500, { timing: { pushToScreenMs: stats(lat.filter(x => x !== null)) }, note: `${lat.filter(x => x !== null).length}/20 rendered` });
+    // End-to-end trace: one id per push, carried to the screen and acknowledged once painted
+    const hasTrace = await op.evaluate(() => typeof DiVerseTraceLog === 'function');
+    if (!hasTrace) check('trace-push-to-painted', false, { note: 'no end-to-end trace on this build (DiVerseTraceLog missing)' });
+    else {
+      await wait(500);
+      const tlog = await op.evaluate(() => DiVerseTraceLog());
+      const painted = await scr.evaluate(() => (window.DiVerseRenderLog ? DiVerseRenderLog() : []).map(r => r.id));
+      const manual = tlog.filter(t => t.origin === 'manual').slice(-20);
+      check('trace-push-to-painted', manual.length === 20 && manual.every(t => t.screens.length >= 1 && painted.includes(t.id) && t.stagesMs.pushAck >= 0),
+        { timing: { pushToPaintedMs: stats(manual.map(t => t.screens[0] && t.screens[0].afterPushMs).filter(x => x != null)), screenPaintMs: stats(manual.map(t => t.screens[0] && t.screens[0].paintMs).filter(x => x != null)) },
+          note: `${manual.filter(t => t.screens.length).length}/20 pushes acknowledged by the screen, same ids on both sides: ${manual.every(t => painted.includes(t.id))}` });
+      // a spoken reference: speech heard → transcribed → detected → pushed → acknowledged → painted, one id
+      await op.evaluate(() => { autoPush = true; queue.length = 0; renderQueue(); recentlyQueued = {}; lastScreenChange = Date.now() - 60000; });
+      await op.evaluate(() => { window.__pushLog = []; if (!window.__pushLogWrapped) { window.__pushLogWrapped = true; const real = broadcast; window.broadcast = function(p) { if (p && p.action === 'SHOW_VERSE') window.__pushLog.push({ ref: p.verse.reference, tr: p.verse.translation, why: p.why, trace: p.trace && p.trace.id, at: Date.now() }); return real.apply(this, arguments); }; } });
+      await op.evaluate(() => __caption('turn with me to Ephesians 2:8', true));
+      await wait(2500);
+      const pushLog = await op.evaluate(() => window.__pushLog);
+      check('spoken-reference-pushed-once-not-replaced', pushLog.length === 1 && pushLog[0].ref === 'Ephesians 2:8',
+        { note: `pushes after "turn with me to Ephesians 2:8": ${JSON.stringify(pushLog.map(p => p.ref + ' (' + p.why + ')'))}` });
+      const tlog2 = await op.evaluate(() => DiVerseTraceLog());
+      const sp = tlog2.filter(t => t.origin === 'speech' && typeof t.stagesMs.heard === 'number').pop();
+      const st = sp && sp.stagesMs, order = st && ['heard', 'transcribed', 'detectSent', 'detected', 'pushStart', 'pushAck'];
+      const ordered = !!st && order.every(k => typeof st[k] === 'number') && order.every((k, i) => i === 0 || st[k] >= st[order[i - 1]]);
+      check('trace-speech-to-painted', ordered && sp.screens.length >= 1, { timing: st ? Object.assign({}, st, { painted: sp.screens[0] && sp.screens[0].afterSpeechMs }) : undefined, note: sp ? `stages ${JSON.stringify(st)}, ${sp.screens.length} screen ack(s)` : 'no speech trace' });
+      const blob = JSON.stringify(tlog2) + JSON.stringify(await scr.evaluate(() => DiVerseRenderLog()));
+      check('trace-holds-no-wording', !/Ephesians|Psalms|turn with me|grace/i.test(blob), { note: `${blob.length} bytes of trace data, ids and milliseconds only` });
+      record('trace-e2e-report', 'INFO', { timing: await op.evaluate(() => { const r = DiVerseLatencyReport(), o = {}; Object.keys(r).filter(k => k.indexOf('e2e.') === 0).forEach(k => o[k] = r[k]); return o; }) });
+    }
     await op.evaluate(() => clearInterval(window.__capTimer));
 
     console.log(`\nProlonged listening (${LONG_SECONDS} s)`);
