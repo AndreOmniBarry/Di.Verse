@@ -26,10 +26,27 @@ router.post('/detect', async (req, res) => {
   const { text, context = '', activeTranslation = 'KJV', fast = false, interim = false } = req.body;
   if (!text || text.trim().length < 3) return res.json({ type: 'none' });
 
+  // Recognition providers can finish out of order. Use when the audio was
+  // heard (not when the HTTP request arrived) to order cross-utterance memory.
+  // Older clients are supported: a missing or implausible timestamp becomes
+  // server receipt time. Stale requests may still be parsed independently, but
+  // cannot overwrite or consume context belonging to newer speech.
+  const heardAt = attention.normaliseHeardAt(req.body.heardAt);
+  // The rolling AI window combines multiple sentences, so it must not create,
+  // replace or consume the time-sensitive cross-utterance book/reference state.
+  const contextIsCurrent = !req.body.ai && attention.observe(heardAt);
+
   // Every answer also goes to the session report (services/diagnostics.js):
   // what was heard, and what came of it
   let dangling = null;
   const answer = result => {
+    // Keep an older, independently understood reference available to the
+    // operator's queue, but never let it mutate cross-utterance context. The
+    // Operator's heardAt screen guard will prevent it replacing newer content.
+    if (!req.body.ai && !contextIsCurrent) {
+      result.stale = true; // queue for the operator; never auto-push an older utterance
+      diag.record('stale', { via: req.body.via || 'unknown' });
+    }
     try {
       const finished = !interim && !req.body.ai && req.body.via;
       if (finished) diag.record('heard', { text: String(text).slice(0, 300), via: req.body.via, words: String(text).trim().split(/\s+/).length });
@@ -72,7 +89,7 @@ router.post('/detect', async (req, res) => {
     // ── LAYER 1·: a book said just before, its numbers now ──
     // "turn to Romans" … "chapter eight verse twenty eight" → Romans 8:28,
     // whatever book is on screen
-    const waiting = !parsed && attention.pendingBook();
+    const waiting = !parsed && contextIsCurrent && attention.pendingBook(heardAt);
     if (waiting) {
       const cmd = navigation.cue(text);
       const flat = normaliseNumbers(String(text)).toLowerCase();
@@ -82,7 +99,7 @@ router.post('/detect', async (req, res) => {
       else if (colon) { ch = +colon[1]; vs = +colon[2]; }
       else { const c = flat.match(/\bchapters?\s+(\d{1,3})\b/); if (c) { ch = +c[1]; vs = 1; } }
       if (ch && vs) {
-        attention.clearBook();
+        attention.clearBook(heardAt);
         const v = validateReference(waiting, ch, vs);
         if (v.valid) {
           const verseData = await getPassage(v.normalised || waiting, ch, vs, ve, activeTranslation, { live: true });
@@ -95,7 +112,7 @@ router.post('/detect', async (req, res) => {
       }
     }
     // a book named without its numbers yet: remember it for the next words
-    if (!parsed) { dangling = danglingBook(text); if (dangling) attention.noteBook(dangling); }
+    if (!parsed && contextIsCurrent) { dangling = danglingBook(text); if (dangling) attention.noteBook(dangling, heardAt); }
 
     // ── LAYER 1a: the preacher moving through the passage on screen ──
     // also with an edition named in the same breath: "read the next verse in
@@ -172,7 +189,7 @@ router.post('/detect', async (req, res) => {
           }
         }
         const near = navigation.nearest(validation.normalised || book, chapter, verse);
-        attention.noteCandidates(near);
+        attention.noteCandidates(near, heardAt);
         console.log(`[Parser] ${book} ${chapter}:${verse} doesn't exist — suggesting ${near.map(n => n.chapter + ':' + n.verse).join(', ')}`);
         return answer({ type: 'implicit', source: 'nearest', notice: `${validation.message.replace(/ Verse \d+ does not exist\.| Chapter \d+ does not exist\./, '')} — the closest verses are in the queue`,
           candidates: near.map(n => ({ book: n.book, chapter: n.chapter, verse: n.verse, confidence: 0.6, snippet: n.why })) });
@@ -245,7 +262,7 @@ router.post('/detect', async (req, res) => {
     }
     // A half-heard reference completed by what came next: shown
     const complete = async (refs, why) => {
-      const r = attention.completes(refs);
+      const r = contextIsCurrent ? attention.completes(refs, heardAt) : null;
       if (!r) return null;
       const verseData = await getPassage(r.book, r.chapter, r.verse, undefined, quoteTranslation, { live: true });
       if (!verseData) return null;
@@ -255,7 +272,7 @@ router.post('/detect', async (req, res) => {
 
     // Focusing harder on a half-heard reference: its few likely readings are
     // compared directly with what's said now, so a short match is enough
-    const waitingFor = attention.pending();
+    const waitingFor = contextIsCurrent ? attention.pending(heardAt) : [];
     if (waitingFor.length) {
       const hit = waitingFor.find(c => reading.matches(text, c.book, c.chapter, c.verse, activeTranslation));
       if (hit) { const done = await complete([hit], 'the words that followed'); if (done) return done; }
