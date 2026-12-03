@@ -32,12 +32,21 @@ router.post('/detect', async (req, res) => {
   // server receipt time. Stale requests may still be parsed independently, but
   // cannot overwrite or consume context belonging to newer speech.
   const heardAt = attention.normaliseHeardAt(req.body.heardAt);
-  const contextIsCurrent = attention.observe(heardAt);
+  // The rolling AI window combines multiple sentences, so it must not create,
+  // replace or consume the time-sensitive cross-utterance book/reference state.
+  const contextIsCurrent = !req.body.ai && attention.observe(heardAt);
 
   // Every answer also goes to the session report (services/diagnostics.js):
   // what was heard, and what came of it
   let dangling = null;
   const answer = result => {
+    // A slower ASR provider can return an older utterance after newer speech.
+    // Do not let that result change the queue, pending translation target, or
+    // screen. Record the stale event for diagnostics without retaining wording.
+    if (!req.body.ai && !contextIsCurrent) {
+      diag.record('stale', { via: req.body.via || 'unknown' });
+      return res.json({ type: 'none', stale: true });
+    }
     try {
       const finished = !interim && !req.body.ai && req.body.via;
       if (finished) diag.record('heard', { text: String(text).slice(0, 300), via: req.body.via, words: String(text).trim().split(/\s+/).length });
