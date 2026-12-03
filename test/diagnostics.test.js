@@ -23,6 +23,7 @@ test('session diagnostics default to metadata-only and can redact prior wording'
   diag.record('nearest', { said: marker });
   diag.record('cue', { cue: cueMarker, ref: 'John 3:17' });
   diag.record('found', { ref: 'John 3:16', source: 'parser' });
+  diag.record('stale', { via: 'whisper' });
   diag.record('audio', { okSec: 60, whisperSec: 0, speechSec: 20, rebuilds: 0, level: 0.3 });
 
   const day = diag.report().day;
@@ -38,6 +39,7 @@ test('session diagnostics default to metadata-only and can redact prior wording'
   let report = diag.report(day);
   assert.equal(report.privacy.storeTranscriptText, false);
   assert.equal(report.examples.missed[0].text, null);
+  assert.equal(report.numbers.staleResults, 1);
   assert.equal(report.examples.nearest[0].said, null);
   let exported = diag.exportText(day);
   assert.equal(exported.includes(marker), false);
