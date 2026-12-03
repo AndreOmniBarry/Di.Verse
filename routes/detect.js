@@ -43,7 +43,10 @@ router.post('/detect', async (req, res) => {
     // Keep an older, independently understood reference available to the
     // operator's queue, but never let it mutate cross-utterance context. The
     // Operator's heardAt screen guard will prevent it replacing newer content.
-    if (!req.body.ai && !contextIsCurrent) diag.record('stale', { via: req.body.via || 'unknown' });
+    if (!req.body.ai && !contextIsCurrent) {
+      result.stale = true; // queue for the operator; never auto-push an older utterance
+      diag.record('stale', { via: req.body.via || 'unknown' });
+    }
     try {
       const finished = !interim && !req.body.ai && req.body.via;
       if (finished) diag.record('heard', { text: String(text).slice(0, 300), via: req.body.via, words: String(text).trim().split(/\s+/).length });
