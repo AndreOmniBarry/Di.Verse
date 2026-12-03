@@ -225,6 +225,27 @@ html[data-ui="lushly"] .top-status { flex: none; }
   html[data-ui="lushly"] .nav-row .btn { padding: 0 0.4rem; gap: 0.25rem; }
 }
 
+/* ══ c. Wide layouts and the command palette ══
+   From 1800 CSS px (a 1920 display at 100%, or 2400+ at 125–150%) the queue
+   gets its own column beside On Screen, so a long sermon's suggestions stay
+   visible without scrolling past the transport. */
+/* the rail fold: ⌘\ / Ctrl+\ folds the rail to icons; the names stay as tooltips and labels */
+html[data-ui="lushly"][data-rail="compact"] body { grid-template-columns: 3.75rem minmax(0, 1fr) 25rem; }
+html[data-ui="lushly"][data-rail="compact"] .rail-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 1180px) { html[data-ui="lushly"][data-rail="compact"] body { grid-template-columns: 3.75rem minmax(0, 1fr) 22rem; } }
+
+@media (min-width: 1800px) {
+  html[data-ui="lushly"] body { grid-template-columns: 5.25rem minmax(0, 1fr) minmax(46rem, 52rem); }
+  html[data-ui="lushly"][data-rail="compact"] body { grid-template-columns: 3.75rem minmax(0, 1fr) minmax(46rem, 52rem); }
+  html[data-ui="lushly"] aside.program { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  html[data-ui="lushly"] aside.program .queue-panel { grid-column: 1; grid-row: 1 / -1; border-right: 1px solid var(--ln-1); }
+  html[data-ui="lushly"] aside.program .now-playing { grid-column: 2; grid-row: 1; }
+  html[data-ui="lushly"] aside.program .note-onair { grid-column: 2; grid-row: 2; }
+  html[data-ui="lushly"] aside.program #alertContainer { grid-column: 2; grid-row: 3; max-height: none; align-self: end; }
+  html[data-ui="lushly"] aside.program .bottom { grid-column: 2; grid-row: 4; }
+  html[data-ui="lushly"] .verse-card .txt { font-size: 1.125rem; }
+}
+
 /* overlays live in a .lushly host, so they use the system's own palette and popover */
 html[data-ui="lushly"] #lyOverlay .popover { position: fixed; top: 3.75rem; right: 1rem; z-index: 42; width: 20rem; }
 html[data-ui="lushly"] #lyOverlay .palette-item .grow { white-space: nowrap; }

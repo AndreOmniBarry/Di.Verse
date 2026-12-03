@@ -3,10 +3,9 @@
 //   ?ui=lushly applies for one visit; the Settings switch saves the choice,
 //   and never reloads the page while listening.
 //   Lushly keeps every Classic element ID and runs the same live shortcuts:
-//   / Space Esc M ← → Alt+1..7.
-//   Esc with Appearance open closes it and does not clear the screens.
-//   Status Aperture shows the screens the server knows about; the On Screen
-//   header lights while something is displayed.
+//   / Space R Esc M ← → Alt+1..7 H, plus Ctrl+K (palette) and Ctrl+\ (rail).
+//   Esc with the palette open closes it and does not clear the screens.
+//   Status Aperture shows the screens the server knows about.
 //   Appearance (theme, contrast) is shared with the other Lushly pages.
 //   Text contrast (WCAG 2.2 AA, 4.5:1) in dark, light and both high-contrast
 //   modes; no sideways scrolling from 1024 px to 2560 px at 100–150 %.
@@ -164,7 +163,24 @@ function contrastScan() {
     await p.keyboard.press('Space'); await p.waitForTimeout(900);
     ok(await p.$('#nowPlaying .verse-card'), 'Space pushes the selected queue item');
 
-    console.log('— Aperture, appearance —');
+    console.log('— Command palette —');
+    await p.keyboard.press('Control+k');
+    ok(await p.isVisible('#lyPalette') && await p.evaluate(() => document.activeElement.id) === 'lyPaletteInput', 'Ctrl+K opens the palette with focus in it');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+    ok(!(await p.isVisible('#lyPalette')) && await p.$('#nowPlaying .verse-card'), 'Esc closes the palette and the verse stays on screen');
+    await p.keyboard.press('Control+k'); await p.keyboard.type('sermon'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+    ok(await p.$eval('#view-sermon', e => e.classList.contains('active')), 'palette runs a section command');
+    await p.keyboard.press('Control+k'); await p.keyboard.type('clear the'); await p.keyboard.press('Enter'); await p.waitForTimeout(800);
+    ok(!(await p.$('#nowPlaying .verse-card')), 'palette "Clear the screens" clears');
+    await p.click('#lyPaletteOpen');
+    await p.click('#lyPalette .palette-item:has-text("Live Control")'); await p.waitForTimeout(200);
+    ok(await p.$eval('#view-live', e => e.classList.contains('active')) && !(await p.isVisible('#lyPalette')), 'palette works with the mouse');
+
+    console.log('— Rail, aperture, appearance —');
+    await p.keyboard.press('Control+Backslash'); await p.waitForTimeout(200);
+    ok(await p.evaluate(() => document.documentElement.getAttribute('data-rail')) === 'compact', 'Ctrl+\\ folds the rail');
+    ok(await p.$eval('.rail-btn[data-view="songs"]', e => e.getBoundingClientRect().width) < 60 && await p.$eval('.rail-btn[data-view="songs"] span', e => e.textContent) === 'Songs', 'folded rail keeps the section names for assistive tech');
+    await p.keyboard.press('Control+Backslash');
     ok(/Screens 0/.test(await p.textContent('#lyScreens')), 'aperture: no screens connected');
     const proj = await open('/projection');
     await p.reload(); await p.waitForTimeout(1500);
@@ -197,7 +213,7 @@ function contrastScan() {
     await p.evaluate(() => { localStorage.setItem('diverse.appearance', '{}'); showView('live'); });
     await p.close();
 
-    console.log('— Sizes and scaling —');
+    console.log('— Sizes, scaling and the wide layout —');
     for (const [w, h, dpr, zoomText] of [[1024, 640, 1], [1280, 720, 1.25], [1366, 768, 1], [1440, 900, 2], [1920, 1080, 1], [2560, 1440, 1.5], [1280, 800, 1, 1.25]]) {
       const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
       await c.addInitScript(() => localStorage.setItem('diverse.operatorUi', 'lushly'));
@@ -212,6 +228,7 @@ function contrastScan() {
       });
       const label = w + '×' + h + (dpr !== 1 ? ' @' + dpr + 'x' : '') + (zoomText ? ' text ' + zoomText * 100 + '%' : '');
       ok(!m.x && !m.y && m.pushVisible, label + ': no page scrolling, Push in view and at least 24 px tall');
+      if (w >= 1800) ok(m.queueBeside, label + ': queue gets its own column beside On Screen');
       if (shots) { fs.mkdirSync(shots, { recursive: true }); await q.screenshot({ path: path.join(shots, 'operator-lushly-' + w + 'x' + h + '.png') }); }
       await c.close();
     }

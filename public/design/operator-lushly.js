@@ -4,7 +4,8 @@
 // never replaces a Classic element, handler or shortcut.
 //
 // Adds: the brand mark, a Screens segment in the Status Aperture (from
-// /api/status, the server's in-memory view) and the Appearance popover.
+// /api/status, the server's in-memory view), the Appearance popover, the
+// command palette (Ctrl/⌘+K) and the rail fold (Ctrl/⌘+\).
 (function () {
   'use strict';
   var root = document.documentElement;
@@ -66,6 +67,7 @@
   var tools = document.createElement('span');
   tools.style.display = 'contents';
   tools.innerHTML =
+    '<button type="button" class="ly-tool" id="lyPaletteOpen" title="Commands and sections (' + mod + '+K)" aria-haspopup="dialog">' + icon('l-command') + '<span class="ly-kbd">' + mod + ' K</span><span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Open the command palette</span></button>' +
     '<button type="button" class="ly-tool" id="lyAppearanceOpen" title="Appearance" aria-haspopup="dialog" aria-expanded="false" aria-label="Appearance">' + icon('l-sun') + '</button>';
   if (controls) controls.appendChild(tools);
 
@@ -126,9 +128,108 @@
     if (sel) { sel.value = v; sel.dispatchEvent(new Event('change')); }
   }
 
-  // Capture phase, ahead of the Classic handlers: Esc closes Appearance and
-  // must not also clear the screens.
+  // ── rail fold (Ctrl/⌘+\) ──
+  var RAIL_KEY = 'diverse.operatorRail';
+  function readRail() { try { return localStorage.getItem(RAIL_KEY) === 'compact'; } catch (e) { return false; } }
+  function applyRail(compact) { setAttr(root, 'data-rail', compact, 'compact'); }
+  applyRail(readRail());
+  function toggleRail() {
+    var compact = root.getAttribute('data-rail') !== 'compact';
+    applyRail(compact);
+    try { localStorage.setItem(RAIL_KEY, compact ? 'compact' : 'full'); } catch (e) { /* still applies */ }
+  }
+
+  // ── command palette (Ctrl/⌘+K) ──
+  // Each command calls the Classic function its button or key calls.
+  function call(name) { var args = [].slice.call(arguments, 1); return function () { if (typeof window[name] === 'function') window[name].apply(null, args); }; }
+  function openTab(path) { return function () { window.open(href(path), '_blank', 'noopener'); }; }
+  var SECTIONS = [['live', 'Live Control'], ['scripture', 'Scripture'], ['sermon', 'Sermon Notes'], ['songs', 'Songs'], ['vset', 'Virtual Set'], ['history', 'History'], ['settings', 'Settings']];
+  var SECTION_ICON = { live: 'i-live', scripture: 'i-book', sermon: 'i-notes', songs: 'i-music', vset: 'i-layers', history: 'i-history', settings: 'i-settings' };
+  var COMMANDS = [
+    { label: 'Push the selected verse', hint: 'Space', icon: 'i-play', run: call('pushSelected') },
+    { label: 'Show the reference only', hint: 'R', icon: 'i-book', run: function () { if (typeof window.pushReference === 'function') window.pushReference(window.selectedIndex); } },
+    { label: 'Clear the screens', hint: 'Esc', icon: 'i-x', run: call('clearScreen') },
+    { label: 'Next verse', hint: '→', icon: 'i-next', run: call('stepVerse', 'next', 'verse') },
+    { label: 'Previous verse', hint: '←', icon: 'i-prev', run: call('stepVerse', 'prev', 'verse') },
+    { label: 'Change the display mode', hint: 'M', icon: 'l-layout', run: call('toggleMode') },
+    { label: 'Hide the sermon note', hint: 'H', icon: 'i-hide', run: call('hideNote') },
+    { label: 'Start or stop listening', hint: 'Listening', icon: 'i-mic', run: call('toggleListening') },
+    { label: 'Quick search', hint: '/', icon: 'i-search', run: function () { var q = $('quickRef'); if (window.showView) window.showView('live'); if (q) q.focus(); } },
+  ].concat(SECTIONS.map(function (s, i) {
+    return { label: s[1], hint: 'Alt+' + (i + 1), icon: SECTION_ICON[s[0]], run: function () { window.showView(s[0]); } };
+  })).concat([
+    // other pages open in a new tab: leaving the Operator would stop listening
+    { label: 'Bibles', hint: 'New tab', icon: 'l-library', run: openTab('/admin/bibles.html') },
+    { label: 'Songs library', hint: 'New tab', icon: 'i-music', run: openTab('/admin') },
+    { label: 'Health & Reports', hint: 'New tab', icon: 'l-gauge', run: openTab('/setup/#health') },
+    { label: 'Keys, links and settings', hint: 'New tab', icon: 'i-settings', run: openTab('/setup/#settings') },
+    { label: 'Preacher monitor', hint: 'New tab', icon: 'l-screen', run: openTab('/preacher') },
+    { label: 'Projection', hint: 'New tab', icon: 'l-cast', run: openTab('/projection') },
+    { label: 'About', hint: 'New tab', icon: 'l-spark', run: openTab('/about') },
+    { label: 'Theme: dark', hint: 'Appearance', icon: 'l-moon', run: function () { prefs.theme = 'dark'; savePrefs(); } },
+    { label: 'Theme: light', hint: 'Appearance', icon: 'l-sun', run: function () { prefs.theme = 'light'; savePrefs(); } },
+    { label: 'High contrast on / off', hint: 'Appearance', icon: 'l-sun', run: function () { prefs.contrast = prefs.contrast === 'high' ? 'normal' : 'high'; savePrefs(); } },
+    { label: 'Fold or unfold the section rail', hint: mod + ' \\', icon: 'l-sidebar', run: toggleRail },
+    { label: 'Back to the Classic interface', hint: 'Interface', icon: 'l-return', run: function () { setInterface('classic'); } },
+  ]);
+  var scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.hidden = true;
+  var pal = document.createElement('div');
+  pal.className = 'palette glass'; pal.id = 'lyPalette'; pal.hidden = true; pal.setAttribute('role', 'dialog'); pal.setAttribute('aria-label', 'Commands');
+  pal.innerHTML = '<label class="palette-input">' + icon('i-search') + '<input id="lyPaletteInput" role="combobox" aria-expanded="true" aria-controls="lyPaletteList" aria-autocomplete="list" aria-label="Command or section" placeholder="A command or a section" autocomplete="off" spellcheck="false"><span class="kbd">esc</span></label>' +
+    '<div class="palette-list" id="lyPaletteList" role="listbox" aria-label="Commands"></div>';
+  host.appendChild(scrim); host.appendChild(pal);
+  var palInput = $('lyPaletteInput'), palList = $('lyPaletteList'), palIndex = 0, palItems = [], palReturn = null;
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function renderPalette() {
+    var q = palInput.value.trim().toLowerCase();
+    // best first: the name starts with it, then a word in the name does, then anywhere, then the key hint
+    function rank(c) {
+      var l = c.label.toLowerCase(), i = l.indexOf(q);
+      if (i === 0) return 0;
+      if (i > 0 && l.charAt(i - 1) === ' ') return 1;
+      if (i > 0) return 2;
+      return c.hint.toLowerCase().indexOf(q) >= 0 ? 3 : -1;
+    }
+    palItems = !q ? COMMANDS.slice() : COMMANDS.map(function (c, n) { return { c: c, r: rank(c), n: n }; })
+      .filter(function (x) { return x.r >= 0; })
+      .sort(function (a, b) { return a.r - b.r || a.n - b.n; })
+      .map(function (x) { return x.c; });
+    palIndex = Math.min(palIndex, Math.max(0, palItems.length - 1));
+    palList.innerHTML = palItems.length ? palItems.map(function (c, i) {
+      return '<div class="palette-item" role="option" id="lyPal' + i + '" data-i="' + i + '" aria-selected="' + (i === palIndex) + '">' + icon(c.icon) + '<span class="grow">' + esc(c.label) + '</span><span class="hint">' + esc(c.hint) + '</span></div>';
+    }).join('') : '<div class="empty">Nothing matches</div>';
+    palInput.setAttribute('aria-activedescendant', palItems.length ? 'lyPal' + palIndex : '');
+    var sel = $('lyPal' + palIndex); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
+  }
+  function paletteOpen() { return !pal.hidden; }
+  function setPalette(open) {
+    pal.hidden = scrim.hidden = !open;
+    if (open) { setAppearance(false); palReturn = document.activeElement; palInput.value = ''; palIndex = 0; renderPalette(); palInput.focus(); }
+    else if (palReturn && palReturn.focus && palReturn !== body) palReturn.focus(); else palInput.blur();
+  }
+  function runPalette(i) { var c = palItems[i]; setPalette(false); if (c) c.run(); }
+  $('lyPaletteOpen').addEventListener('click', function () { setPalette(true); });
+  scrim.addEventListener('click', function () { setPalette(false); });
+  palInput.addEventListener('input', function () { palIndex = 0; renderPalette(); });
+  // mousedown, not click: keeps focus in the input, so no Classic key handler sees the next key
+  palList.addEventListener('mousedown', function (e) { e.preventDefault(); var it = e.target.closest('.palette-item'); if (it) runPalette(+it.dataset.i); });
+  palInput.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); palIndex = (palIndex + (e.key === 'ArrowDown' ? 1 : -1) + palItems.length) % Math.max(1, palItems.length); renderPalette(); }
+    else if (e.key === 'Enter') { e.preventDefault(); runPalette(palIndex); }
+  });
+
+  // Capture phase, ahead of the Classic handlers: while an overlay is open,
+  // Esc closes it (it must not also clear the screens), and no other key
+  // reaches the live shortcuts by accident.
   window.addEventListener('keydown', function (e) {
+    var accel = mac ? e.metaKey : e.ctrlKey;
+    if (accel && !e.shiftKey && !e.altKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); e.stopImmediatePropagation(); setPalette(!paletteOpen()); return; }
+    if (accel && !e.altKey && e.key === '\\') { e.preventDefault(); e.stopImmediatePropagation(); toggleRail(); return; }
+    if (paletteOpen()) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setPalette(false); return; }
+      if (e.target !== palInput) { e.stopImmediatePropagation(); palInput.focus(); }
+      return;
+    }
     if (!pop.hidden && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setAppearance(false); appearBtn.focus(); }
   }, true);
 })();
