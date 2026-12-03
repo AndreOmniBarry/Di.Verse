@@ -153,7 +153,8 @@ body.lushly { margin: 0; min-height: 100vh; background: var(--ink-1); color: var
 .lushly .btn.lg { height: var(--row-lg); padding: 0 calc(1.2rem * var(--d)); font-size: var(--t-md); border-radius: var(--r-md); }
 .lushly .btn.icon-only { width: var(--row); padding: 0; }
 .lushly .kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; height: 1.5em; padding: 0 0.35em;
-  border-radius: 0.35em; border: 1px solid var(--ln-2); background: var(--ln-1); color: var(--tx-3); font: 600 0.72em/1 var(--f-ui); }
+  border-radius: 0.35em; border: 1px solid var(--ln-2); background: var(--ln-1); color: var(--tx-2); font: 600 0.72em/1 var(--f-ui); }
+.lushly[data-contrast="high"] .kbd { background: transparent; border-color: var(--ln-3); color: var(--tx-1); }
 .lushly .btn .kbd { margin-left: 0.35em; background: rgba(0,0,0,0.12); border-color: rgba(0,0,0,0.12); color: inherit; opacity: 0.75; }
 
 .lushly .field { display: flex; align-items: center; gap: var(--s-2); height: var(--row); padding: 0 var(--s-3); border-radius: var(--r-sm);
@@ -235,7 +236,7 @@ body.lushly { margin: 0; min-height: 100vh; background: var(--ink-1); color: var
 .lushly .brand { display: flex; align-items: center; gap: 0.6rem; height: 2.5rem; padding: 0 0.45rem; margin-bottom: var(--s-3); color: var(--tx-1); }
 .lushly .brand-mark { width: 1.9rem; height: 1.9rem; flex: none; }
 .lushly .brand-name { font: 600 1.1rem/1 var(--f-scripture); letter-spacing: 0.02em; white-space: nowrap; transition: opacity var(--m-quick) var(--ease); }
-.lushly .brand-name i { font-style: normal; color: var(--accent); }
+.lushly .brand-name i { font-style: normal; color: var(--accent-text); }
 .lushly .side-group { padding: var(--s-4) 0.6rem var(--s-1); white-space: nowrap; transition: opacity var(--m-quick) var(--ease); }
 .lushly .nav-item { all: unset; position: relative; display: flex; align-items: center; gap: 0.75rem; height: calc(2.35rem * var(--d)); padding: 0 0.65rem; border-radius: var(--r-sm);
   color: var(--tx-2); font: 500 var(--t-sm)/1 var(--f-ui); cursor: pointer; white-space: nowrap; transition: background var(--m-quick) var(--ease), color var(--m-quick) var(--ease); }
@@ -250,7 +251,7 @@ body.lushly { margin: 0; min-height: 100vh; background: var(--ink-1); color: var
 .lushly .cmdbar { grid-area: bar; display: flex; align-items: center; gap: var(--s-3); height: 3.5rem; padding: 0 var(--s-4); border-width: 0 0 1px 0; border-radius: 0; z-index: 2; min-width: 0; }
 .lushly .cmdbar .spacer { flex: 1; }
 .lushly .search-trigger { all: unset; display: flex; align-items: center; gap: 0.6rem; height: 2.1rem; width: min(30rem, 34vw); padding: 0 0.75rem; border-radius: var(--r-sm);
-  background: var(--ln-1); border: 1px solid var(--ln-1); color: var(--tx-3); font-size: var(--t-sm); cursor: text; }
+  background: var(--ln-1); border: 1px solid var(--ln-1); color: var(--tx-2); font-size: var(--t-sm); cursor: text; }
 .lushly .search-trigger:hover { border-color: var(--ln-2); }
 .lushly .search-trigger .grow { flex: 1; }
 .lushly .app-main { grid-area: main; position: relative; min-width: 0; min-height: 0; overflow: auto; }
