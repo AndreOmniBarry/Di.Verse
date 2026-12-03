@@ -305,6 +305,14 @@ function instrument() {
       check('caption-fragment-joins-its-sentence', sent.length === 1 && /and the next generation will rise up/.test(sent[0]) && v.lines.some(l => /and the next generation will rise up/.test(l)),
         { note: `finished sentences sent: ${JSON.stringify(sent)}` });
 
+      // K1b: a longer mid-sentence fragment ("and then the next one" + "of you will stand")
+      await verse('John', 3, 16);
+      f0 = det.finals.length;
+      await op.evaluate(() => __captionScript([[0, 'and then the next one', true], [350, 'of you will stand', false], [300, 'of you will stand up', true]]));
+      await op.evaluate(() => new Promise(r => setTimeout(r, 1500)));
+      v = await view();
+      check('five-word-fragment-is-not-a-command', v.screen === 'John 3:16' && v.pushes === 0 && det.finals.slice(f0).length === 1, { note: `screen ${v.screen}, pushes ${v.pushes}, sentences sent ${JSON.stringify(det.finals.slice(f0))}` });
+
       // K2: a bare "Next." on its own (nothing follows) still moves the screen, once
       await verse('John', 3, 16);
       await op.evaluate(() => __captionScript([[0, 'next', true]]));
@@ -695,6 +703,9 @@ function instrument() {
     s = await state();
     const restarts = (await sys()).filter(t => /Watchdog/.test(t)).length - restarts0;
     check('prolonged-listening', s.listening && s.live === 1 && restarts === 0 && maxGap < 1000, { timing: { maxHeartbeatGapMs: maxGap, heapGrowthKB: Math.round((heap1 - heap0) / 1024) }, note: `${restarts} watchdog restart(s), ${await op.evaluate(() => __cap.starts)} caption starts` });
+
+    // the pipeline's own stage timings and counters (durations and counts only)
+    record('pipeline-timing-report', 'INFO', { timing: await op.evaluate(() => DiVerseLatencyReport()), note: 'counters ' + JSON.stringify(await op.evaluate(() => typeof DiVerseAudioReport === 'function' ? DiVerseAudioReport() : null)) });
 
     // Audio stops arriving (AudioContext stalls): the watchdog restarts after 30 s
     const stallAt = Date.now();

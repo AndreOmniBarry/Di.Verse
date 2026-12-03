@@ -22,7 +22,7 @@ Every defect below was reproduced by a test that fails on rc2 and passes on this
 - The same mechanism produces the many 1–3-word "sentences" in session reports, such as the 87 sentences recorded on 2 December.
 
 **Fix** (`captionFinal`, `releaseHeldCaption`):
-- A final of 3 words or fewer is held for up to 700 ms. If more speech follows, it is joined to the rest of its sentence and sent as one sentence, under the same sentence number. If nothing follows, it is processed as it was.
+- A final of 5 words or fewer is held for up to 700 ms. If more speech follows, it is joined to the rest of its sentence and sent as one sentence, under the same sentence number. If nothing follows, it is processed as it was.
 - While held, it is checked at once as words still being spoken (`interim: true`). The server already defers ambiguous short cues ("next", "go to 17", "read that again") for interim text. So:
   - unambiguous cues and references act immediately;
   - ambiguous ones act only when the sentence turns out to be complete.
@@ -159,6 +159,6 @@ Measured in Chromium with a fake device, synthetic speech and controlled Whisper
 
 ## Remaining limitations
 
-- **Fragment window:** a mid-sentence fragment longer than 3 words that happens to match a spoken-cue pattern is still processed on its own. The anchored patterns make this unlikely.
+- **Fragment window:** a mid-sentence fragment longer than 5 words that happens to match a spoken-cue pattern is still processed on its own. The anchored patterns make this unlikely.
 - **Skipped double-checks:** skipped redundant requests mean Whisper's second opinion is lost for those sentences. The captions' own result stands.
 - **Real hardware:** not exercised here. The church procedure is in `docs/qa/HARDWARE_VALIDATION_MAC_USB_AUDIO.md`. Run H4, H7, H14 and H16 on this branch before release.

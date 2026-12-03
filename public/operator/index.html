@@ -2174,7 +2174,7 @@ var base64 = btoa(binary);
   // once as words still being spoken: unambiguous cues and references act
   // immediately; ambiguous short ones ("next", "go to 17", "read that again")
   // act when the sentence turns out to be complete.
-  var CAPTION_FRAGMENT_WORDS = 3, CAPTION_JOIN_MS = 700, CAPTION_HOLD_MAX_MS = 4000;
+  var CAPTION_FRAGMENT_WORDS = 5, CAPTION_JOIN_MS = 700, CAPTION_HOLD_MAX_MS = 4000;
   var heldCaption = null; // { text, session, timer }
   function captionFinal(text, mySession) {
     if (heldCaption && heldCaption.session === mySession) { text = heldCaption.text + ' ' + text; audioStats.fragmentsJoined++; }

@@ -221,6 +221,8 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  â
   shown = await screen();
   ok(/Isaiah 59:19/.test(shown.ref) && shown.badge === 'BBE', `with Isaiah 59:19 on screen, "in Basic English" re-shows it in BBE (${shown.ref} ${shown.badge})`);
 
+  const switchTiming = await op.evaluate(() => (typeof DiVerseLatencyReport === 'function' ? DiVerseLatencyReport() : {})['translation.switch'] || null);
+  console.log('  Â· translation switch timing (request to done): ' + JSON.stringify(switchTiming));
   console.log(`\n${passed} checks passed`);
   await b.close(); srv.kill(); fs.rmSync(data, { recursive: true, force: true });
 })().catch(e => { console.error('FAILED:', e.message); srv.kill(); process.exit(1); });
