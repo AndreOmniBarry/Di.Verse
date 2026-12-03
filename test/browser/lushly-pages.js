@@ -33,6 +33,19 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-lushly-'));
   fs.mkdirSync(path.join(data, 'db'));
   fs.copyFileSync(src, path.join(data, 'db', 'bible.db'));
+  // a synthetic service today (references and timings only, no wording)
+  const now = new Date(), dayName = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+  const t0 = new Date(now); t0.setHours(0, 30, 0, 0);
+  const at = s => +t0 + s * 1000, ev = [];
+  for (let i = 0; i < 12; i++) ev.push({ t: at(i * 60), kind: 'audio', okSec: 58, whisperSec: 2, speechSec: 40, rebuilds: 0, level: 0.3 });
+  ev.push({ t: at(100), kind: 'pushed', ref: 'Romans 8:28', why: 'auto', via: 'captions' });
+  ev.push({ t: at(200), kind: 'pushed', ref: 'Isaiah 59:19', why: 'auto', via: 'captions' });
+  ev.push({ t: at(206), kind: 'pushed', ref: 'Isaiah 59:9', why: 'auto', via: 'whisper' });
+  ev.push({ t: at(300), kind: 'pushed', ref: 'John 3:17', why: 'auto', via: 'captions' }, { t: at(303), kind: 'cleared' });
+  ev.push({ t: at(400), kind: 'pushed', ref: 'John 3:16', why: 'manual', listening: true });
+  ev.push({ t: at(500), kind: 'missed' });
+  fs.mkdirSync(path.join(data, 'logs', 'sessions'), { recursive: true });
+  fs.writeFileSync(path.join(data, 'logs', 'sessions', dayName + '.jsonl'), ev.map(e => JSON.stringify(e)).join('\n') + '\n');
   const PORT = await freePort(), base = 'http://localhost:' + PORT;
   const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, PORT: String(PORT), DIVERSE_DATA: data, DIVERSE_NO_BROWSER: '1', NODE_NO_WARNINGS: '1',
     OPENAI_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '', ANTHROPIC_API_KEY: '', APIBIBLE_KEY: '' }, stdio: 'ignore' });
@@ -112,6 +125,25 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok((await (await fetch(base + '/api/diag/report')).json()).privacy.storeTranscriptText === false, 'and off again');
     const box = await p.$eval('#storeTranscriptText', e => { const r = e.getBoundingClientRect(), l = e.closest('label').getBoundingClientRect(); return { w: r.width, gap: r.left - l.left }; });
     ok(box.w < 30 && box.gap < 5, 'privacy checkbox sits beside its label (defect fixed)');
+    await p.close();
+
+    console.log('— Health & Reports —');
+    p = await open('/setup/'); await p.waitForTimeout(3500);
+    ok(await p.$('#health .ready .ring') && /checks ready/.test(await p.textContent('#health .ready')), 'readiness summary with the count of checks ready');
+    ok(await p.$$eval('#health .ck', n => n.length) >= 8, 'every check shown as a card');
+    ok(/Listening backup/.test(await p.textContent('#health .attn')), 'checks that need attention raised as banners');
+    const rep = await p.textContent('#report');
+    ok(/false alarms/.test(rep) && /disputed \(two readings\)/.test(rep), 'report shows false alarms and disputed readings');
+    ok(await p.$$eval('#report .tl', n => n.length) === 4, 'four items need a look (false alarm, disputed, typed, missed)');
+    ok(/Disputed/.test(rep) && /Isaiah 59:19 → Isaiah 59:9/.test(rep), 'the disputed pair is named');
+    ok(!/"null"/.test(rep) && /wording not stored/.test(rep), 'missed wording says not stored (was shown as "null")');
+    ok(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), 'the window itself never scrolls (the page scrolls inside the frame)');
+    if (shots) await p.screenshot({ path: path.join(shots, 'health.png') });
+    await p.close();
+    p = await open('/setup/#settings'); await p.waitForTimeout(3500);
+    const top = await p.$eval('#hKeys', e => e.getBoundingClientRect().top);
+    ok(top > 0 && top < 300, 'a link to Settings lands on Keys and links after the page fills in');
+    ok(await p.getAttribute('.sidebar a[title="Settings"]', 'aria-current') === 'page', 'and the sidebar marks Settings');
     await p.close();
 
     console.log('— Frame —');
