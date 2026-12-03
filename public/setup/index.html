@@ -125,13 +125,15 @@
       var ex = function(title, list, show) { return list.length ? '<div style="margin-top:10px;font-size:0.72rem;color:var(--mid);letter-spacing:1px;text-transform:uppercase;">' + title + '</div>' +
         list.map(function(x) { return '<div class="ex"><b>' + time(x.t) + '</b>' + esc(show(x)) + '</div>'; }).join('') : ''; };
       el.innerHTML = '<div class="stats">' +
-        stat(v(n.successRate, ' %'), 'from speech (vs typed)') + stat(n.fromSpeech + ' / ' + n.typedWhileListening, 'verses from speech / typed') +
+        stat(v(n.successRate, ' %'), 'from speech and stood (vs typed)') + stat(n.fromSpeech + ' / ' + n.typedWhileListening, 'verses from speech / typed') +
         stat(n.missed, 'references heard but missed') + stat(n.cues, 'voice cues acted on') +
+        stat(n.falseAlarms + ' / ' + (n.replacedQuickly || 0), 'false alarms / disputed') +
         stat(v(n.captionsWorking, ' %'), 'live captions working') + stat(v(n.micLevel, ' %'), 'average mic level') + '</div>' +
         '<ul class="advice">' + d.advice.map(function(a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' +
         ex('Heard but missed (word for word)', d.examples.missed, function(x) { return '"' + x.text + '"'; }) +
         ex('Typed while listening', d.examples.typed, function(x) { return x.ref; }) +
-        ex('Cleared within seconds (possible false alarms)', d.examples.falseAlarms, function(x) { return x.ref || '?'; }) +
+        ex('False alarms (cleared within seconds, or corrected by the operator)', d.examples.falseAlarms, function(x) { return (x.ref || '?') + (x.correctedTo ? ' → corrected to ' + x.correctedTo : ' (cleared)') + (x.via ? ' · ' + x.via : ''); }) +
+        ex('Replaced within seconds by another reading (check)', d.examples.replaced || [], function(x) { return x.replaced + ' → ' + x.ref + (x.via ? ' · ' + x.via : ''); }) +
         ex('Numbers that don\'t exist (misheard)', d.examples.nearest, function(x) { return '"' + x.said + '"'; }) +
         '<p style="margin-top:10px;font-size:0.75rem;color:#889;">Session reports are kept on this computer, one file per day. Verbatim sermon wording is ' + (d.privacy && d.privacy.storeTranscriptText ? 'enabled and may appear in exports' : 'not stored') + '. <b>Export</b> saves the report as a text file.</p>';
     } catch (err) { el.innerHTML = '<p class="err">Couldn\'t load the report: ' + esc(err.message) + '</p>'; }

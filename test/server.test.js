@@ -524,7 +524,8 @@ test('session report: success rate, opted-in missed wording, false alarms, sound
     assert.strictEqual(r.numbers.found, 1);
     assert.strictEqual(r.numbers.fromSpeech, 2);
     assert.strictEqual(r.numbers.typedWhileListening, 1);
-    assert.strictEqual(r.numbers.successRate, 67);
+    // 2 from speech, 1 typed; Psalms 23:1 was cleared at once, so only John 3:16 stood
+    assert.strictEqual(r.numbers.successRate, 33);
     assert.strictEqual(r.numbers.missed, 1);
     assert.match(r.examples.missed[0].text, /romance 8:28/);
     assert.strictEqual(r.numbers.nearest, 1);
