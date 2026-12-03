@@ -19,6 +19,7 @@ const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'qa-output', 'browser');
 const SUITES = [
   { name: 'listening' },
+  { name: 'lushly-pages' },
   { name: 'mic-lifecycle', evidence: dir => [path.join(dir, 'results.json')] },
   { name: 'regression', evidence: dir => [dir] },
   { name: 'screen-guard' },

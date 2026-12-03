@@ -1,85 +1,89 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="lushly-root">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 <title>Di.Verse — Bibles</title>
+<link rel="stylesheet" href="/design/lushly.css">
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  :root { --brand: #1A1A2E; --accent: #E94560; --green: #2BB68A; --mid: #4A4A6A; --surface: #22223A; --surface2: #2A2A45; --text: #CCCCDD; --white: #FFFFFF; }
-  body { background: var(--brand); color: var(--text); font-family: Arial, sans-serif; min-height: 100vh; }
-  header { background: var(--surface); border-bottom: 2px solid var(--accent); padding: 16px 28px; display: flex; align-items: center; justify-content: space-between; }
-  header h1 { font-size: 1.1rem; color: var(--white); letter-spacing: 2px; }
-  header h1 span { color: var(--accent); }
-  header a { color: var(--text); font-size: 0.8rem; }
-  main { max-width: 980px; margin: 0 auto; padding: 24px 20px 60px; }
-  h2 { font-size: 0.72rem; letter-spacing: 2px; text-transform: uppercase; color: var(--mid); margin: 26px 0 10px; }
-  p.lead { font-size: 0.85rem; line-height: 1.5; color: #aab; }
-  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-  td, th { padding: 9px 8px; border-bottom: 1px solid var(--surface2); text-align: left; vertical-align: middle; }
-  th { font-size: 0.65rem; letter-spacing: 1px; text-transform: uppercase; color: var(--mid); font-weight: normal; }
-  td.code { font-weight: bold; color: var(--white); width: 90px; }
-  .tag { font-size: 0.7rem; padding: 2px 7px; border-radius: 8px; background: var(--surface2); color: #99a; white-space: nowrap; }
-  .tag.full { background: rgba(43,182,138,0.15); color: var(--green); }
-  .btn { padding: 6px 12px; border: none; border-radius: 4px; font-size: 0.78rem; font-weight: bold; cursor: pointer; }
-  .btn-accent { background: var(--accent); color: #fff; }
-  .btn-dim { background: var(--surface2); color: var(--text); border: 1px solid var(--mid); }
-  .btn:disabled { opacity: 0.5; cursor: wait; }
-  .card { background: var(--surface); border: 1px solid var(--surface2); border-radius: 8px; padding: 18px; }
-  label { display: block; font-size: 0.72rem; color: #99a; margin: 10px 0 4px; }
-  input, textarea { width: 100%; background: var(--brand); border: 1px solid var(--mid); color: var(--white); padding: 8px 10px; border-radius: 4px; font-size: 0.85rem; font-family: inherit; }
-  .row { display: flex; }
-  .row > div { flex: 1; margin-right: 12px; }
-  .row > div:last-child { margin-right: 0; }
-  #msg { margin-top: 14px; font-size: 0.85rem; line-height: 1.5; white-space: pre-line; }
-  .ok { color: var(--green); } .err { color: #ff7a8a; }
-  .small { font-size: 0.75rem; color: #889; line-height: 1.5; }
+  /* Bibles: the library, free editions and imports, in the Lushly frame */
+  .table td { height: auto; padding-top: var(--s-3); padding-bottom: var(--s-3); vertical-align: middle; }
+  .table td.code { width: 6.5rem; }
+  .code-badge { display: inline-grid; place-items: center; min-width: 3.4rem; height: 1.9rem; padding: 0 0.4rem; border-radius: var(--r-xs); background: var(--ln-1); border: 1px solid var(--ln-2);
+    font: 700 var(--t-xs)/1 var(--f-ui); letter-spacing: 0.06em; color: var(--tx-1); }
+  .table td .name { color: var(--tx-1); font-weight: 600; }
+  .small { font-size: var(--t-xs); color: var(--tx-3); line-height: 1.5; }
+  .table .actions { text-align: right; white-space: nowrap; }
+  .imports { display: grid; grid-template-columns: repeat(auto-fit, minmax(30rem, 1fr)); gap: var(--s-4); align-items: start; }
+  .import { padding: var(--s-5); display: flex; flex-direction: column; gap: var(--s-3); }
+  .import h3 { font-size: var(--t-lg); font-weight: 650; }
+  .import .acts { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: var(--s-3); }
+  #archivePreview { white-space: pre-line; }
+  #archivePreview:empty { display: none; }
+  #archivePreview .table th { position: static; }
+  #msg:not(:empty) { position: sticky; bottom: var(--s-4); z-index: 2; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); border: 1px solid var(--ln-2); background: var(--vellum-raised); box-shadow: var(--e3); color: var(--tx-1); }
+  #msg.ok { border-color: color-mix(in srgb, var(--ok) 40%, transparent); } #msg.ok::before { content: ""; display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--ok); margin-right: 0.6rem; vertical-align: 0.1em; }
+  #msg.err { border-color: color-mix(in srgb, var(--ft) 45%, transparent); } #msg.err::before { content: ""; display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--ft); margin-right: 0.6rem; vertical-align: 0.1em; }
+  input[type="file"].control { padding: 0.35rem; }
+  input[type="file"].control::file-selector-button { margin-right: var(--s-3); padding: 0.3rem 0.7rem; border-radius: var(--r-xs); border: 1px solid var(--ln-2); background: var(--ink-4); color: var(--tx-1); font: 500 var(--t-sm) var(--f-ui); cursor: pointer; }
 </style>
-  <link rel="stylesheet" href="/assets/theme.css">
 </head>
-<body>
-<header>
-  <h1>Di<span>.</span>Verse <span style="color:var(--mid);font-size:0.7rem;font-weight:normal;">BIBLES</span></h1>
-  <div><a href="/admin">← Songs</a> &nbsp; · &nbsp; <a href="/operator">Operator</a></div>
-</header>
-<main>
-  <p class="lead">Translations stored on this computer show instantly and work without internet. Add free translations or import Bible files and chapter-based ZIP archives.</p>
+<body class="lushly" data-page="bibles" data-title="Bibles">
+<a class="skip-link" href="#content">Skip to content</a>
+<div class="app" id="app">
+<main class="app-main" id="content" tabindex="-1">
+<div class="page">
+  <div class="page-head"><div><h2>Bible library</h2>
+    <p class="lead">Translations stored on this computer show instantly and work without internet. Add free translations or import Bible files and chapter-based ZIP archives.</p></div></div>
 
-  <h2>On this computer</h2>
-  <table><thead><tr><th>Code</th><th>Translation</th><th>Covers</th><th>From</th><th></th></tr></thead><tbody id="installed"></tbody></table>
+  <section class="section" aria-labelledby="hInstalled">
+    <div class="section-head"><h2 id="hInstalled">On this computer</h2></div>
+    <div class="vellum panel" style="overflow:auto"><table class="table"><thead><tr><th>Code</th><th>Translation</th><th>Covers</th><th>From</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="installed"></tbody></table></div>
+  </section>
 
-  <h2>Free to add</h2>
-  <table><tbody id="free"></tbody></table>
-  <p class="small" style="margin-top:8px;">From bible.helloao.org: public domain or openly licensed, commercial use allowed, no credit line needed. Checked again before each download.</p>
+  <section class="section" aria-labelledby="hFree">
+    <div class="section-head"><h2 id="hFree">Free to add</h2><span class="spacer"></span><span class="note">bible.helloao.org</span></div>
+    <div class="vellum panel" style="overflow:auto"><table class="table"><tbody id="free"></tbody></table></div>
+    <p class="small">From bible.helloao.org: public domain or openly licensed, commercial use allowed, no credit line needed. Checked again before each download.</p>
+  </section>
 
-  <h2>Import a ZIP archive</h2>
-  <div class="card">
-    <div class="small">Select a ZIP with chapter files. Preview detected translations before importing. Di.Verse records your attestation; it cannot verify publisher permissions for you.</div>
-    <label>ZIP archive</label><input type="file" id="archiveFile" accept=".zip,application/zip">
-    <label>Source / permission basis</label><textarea id="archiveSourceNote" rows="2" placeholder="e.g. Authorized copy supplied under my publisher licence"></textarea>
-    <div class="small" style="margin-top:8px;"><label style="display:flex;align-items:flex-start;gap:8px;color:var(--text);"><input id="archiveAuthorization" type="checkbox" style="width:auto;margin-top:2px;"> I confirm that I have the legal right or permission to import and use every selected translation in this archive.</label></div>
-    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
-      <button class="btn btn-dim" id="archivePreviewBtn" onclick="previewArchiveZip()">Preview archive</button>
-      <button class="btn btn-accent" id="archiveImportBtn" onclick="importArchiveZip()" disabled>Import selected translations</button>
+  <section class="section" aria-labelledby="hImport">
+    <div class="section-head"><h2 id="hImport">Import</h2></div>
+    <div class="imports">
+      <div class="vellum import">
+        <h3>Import a ZIP archive</h3>
+        <div class="small">Select a ZIP with chapter files. Preview detected translations before importing. Di.Verse records your attestation; it cannot verify publisher permissions for you.</div>
+        <div><label class="label" for="archiveFile">ZIP archive</label><input class="control" type="file" id="archiveFile" accept=".zip,application/zip"></div>
+        <div><label class="label" for="archiveSourceNote">Source / permission basis</label><textarea class="control" id="archiveSourceNote" rows="2" placeholder="e.g. Authorized copy supplied under my publisher licence"></textarea></div>
+        <label class="check"><input id="archiveAuthorization" type="checkbox"> I confirm that I have the legal right or permission to import and use every selected translation in this archive.</label>
+        <div class="acts">
+          <button class="btn" type="button" id="archivePreviewBtn" onclick="previewArchiveZip()">Preview archive</button>
+          <button class="btn accent" type="button" id="archiveImportBtn" onclick="importArchiveZip()" disabled>Import selected translations</button>
+        </div>
+        <div id="archivePreview" class="small"></div>
+      </div>
+
+      <div class="vellum import">
+        <h3>Import a Bible file</h3>
+        <div class="small">JSON, USFM (one file per book is fine — select them all), OSIS XML or Zefania XML. Di.Verse records your attestation; it cannot verify publisher permissions for you.</div>
+        <div><label class="label" for="file">File(s)</label><input class="control" type="file" id="file" multiple accept=".json,.usfm,.sfm,.xml,.osis,.txt"></div>
+        <div class="grid-2">
+          <div><label class="label" for="code">Code</label><input class="control" id="code" placeholder="NKJV" maxlength="12"></div>
+          <div><label class="label" for="name">Full name</label><input class="control" id="name" placeholder="New King James Version"></div>
+        </div>
+        <div><label class="label" for="obtained">Source / permission basis</label>
+        <textarea class="control" id="obtained" rows="2" placeholder="e.g. Authorized copy supplied under my publisher licence"></textarea></div>
+        <label class="check"><input id="fileAuthorization" type="checkbox"> I confirm that I have the legal right or permission to import and use this translation.</label>
+        <div class="acts"><button class="btn accent" type="button" id="importBtn" onclick="doImport()">Import</button></div>
+      </div>
     </div>
-    <div id="archivePreview" class="small" style="margin-top:12px;white-space:pre-line;"></div>
-  </div>
-
-  <h2>Import a Bible file</h2>
-  <div class="card">
-    <div class="small">JSON, USFM (one file per book is fine — select them all), OSIS XML or Zefania XML. Di.Verse records your attestation; it cannot verify publisher permissions for you.</div>
-    <label>File(s)</label><input type="file" id="file" multiple accept=".json,.usfm,.sfm,.xml,.osis,.txt">
-    <div class="row">
-      <div><label>Code</label><input id="code" placeholder="NKJV" maxlength="12"></div>
-      <div style="flex:3"><label>Full name</label><input id="name" placeholder="New King James Version"></div>
-    </div>
-    <label>Source / permission basis</label>
-    <textarea id="obtained" rows="2" placeholder="e.g. Authorized copy supplied under my publisher licence"></textarea>
-    <div class="small" style="margin-top:8px;"><label style="display:flex;align-items:flex-start;gap:8px;color:var(--text);"><input id="fileAuthorization" type="checkbox" style="width:auto;margin-top:2px;"> I confirm that I have the legal right or permission to import and use this translation.</label></div>
-    <div style="margin-top:12px;"><button class="btn btn-accent" id="importBtn" onclick="doImport()">Import</button></div>
-  </div>
-  <div id="msg"></div>
+  </section>
+  <div id="msg" role="status" aria-live="polite"></div>
+</div>
 </main>
+</div>
 <script>
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function say(text, ok) { var m = document.getElementById('msg'); m.className = ok ? 'ok' : 'err'; m.textContent = text; }
@@ -90,16 +94,16 @@
     var seeded = [['KJV', 'King James Version'], ['ASV', 'American Standard Version (1901)'], ['YLT', "Young's Literal Translation"], ['BBE', 'Bible in Basic English']]
       .filter(function(s) { return !d.installed.some(function(m) { return m.code === s[0]; }); });
     document.getElementById('installed').innerHTML =
-      seeded.map(function(s) { return '<tr><td class="code">' + s[0] + '</td><td>' + s[1] + '</td><td><span class="tag full">Full Bible</span></td><td class="small">Built in</td><td></td></tr>'; }).join('') +
+      seeded.map(function(s) { return '<tr><td class="code"><span class="code-badge">' + s[0] + '</span></td><td><span class="name">' + s[1] + '</span></td><td><span class="chip ok">Full Bible</span></td><td class="small">Built in</td><td></td></tr>'; }).join('') +
       d.installed.map(function(m) {
-        return '<tr><td class="code">' + esc(m.code) + '</td><td>' + esc(m.name) + (m.licence && (/^import:/.test(m.source) || m.source === 'zip-import') ? '<div class="small">Source / permission basis: ' + esc(m.licence) + '</div>' : '') + '</td>' +
-          '<td><span class="tag' + (m.coverage === 'Full Bible' ? ' full' : '') + '">' + esc(m.coverage) + '</span>' + (m.missing && m.coverage === 'Full Bible' ? ' <span class="small">' + m.missing + ' verses not in this text</span>' : '') + '</td>' +
+        return '<tr><td class="code"><span class="code-badge">' + esc(m.code) + '</span></td><td><span class="name">' + esc(m.name) + '</span>' + (m.licence && (/^import:/.test(m.source) || m.source === 'zip-import') ? '<div class="small">Source / permission basis: ' + esc(m.licence) + '</div>' : '') + '</td>' +
+          '<td><span class="chip' + (m.coverage === 'Full Bible' ? ' ok' : ' at') + '">' + esc(m.coverage) + '</span>' + (m.missing && m.coverage === 'Full Bible' ? ' <span class="small">' + m.missing + ' verses not in this text</span>' : '') + '</td>' +
           '<td class="small">' + esc(from(m.source)) + '</td>' +
-          '<td style="text-align:right"><button class="btn btn-dim" onclick="removeT(\'' + esc(m.code) + '\')">Remove</button></td></tr>';
+          '<td class="actions"><button class="btn danger" type="button" onclick="removeT(\'' + esc(m.code) + '\')">Remove</button></td></tr>';
       }).join('');
     var free = d.free.filter(function(f) { return !f.installed; });
     document.getElementById('free').innerHTML = free.length ? free.map(function(f) {
-      return '<tr><td class="code">' + f.code + '</td><td>' + esc(f.name) + '<div class="small">' + esc(f.note) + '</div></td><td style="text-align:right"><button class="btn btn-accent" onclick="install(this,\'' + f.code + '\')">Add</button></td></tr>';
+      return '<tr><td class="code"><span class="code-badge">' + f.code + '</span></td><td><span class="name">' + esc(f.name) + '</span><div class="small">' + esc(f.note) + '</div></td><td class="actions"><button class="btn" type="button" onclick="install(this,\'' + f.code + '\')">Add</button></td></tr>';
     }).join('') : '<tr><td class="small">All free translations are installed.</td></tr>';
   }
 
@@ -186,7 +190,7 @@
       if (!response.ok) throw new Error(data.error || 'Could not read this ZIP archive.');
       archivePreviewReport = data;
       var html = '<div><strong>' + data.translations.length + ' translation(s)</strong> · ' + data.chapterFiles + ' chapter files · ' + data.archiveEntries + ' ZIP entries</div>';
-      html += '<table style="margin-top:8px"><thead><tr><th>Select</th><th>Code</th><th>Books</th><th>Chapters</th><th>Verses</th><th>Notes</th></tr></thead><tbody>';
+      html += '<table class="table" style="margin-top:8px"><thead><tr><th>Select</th><th>Code</th><th>Books</th><th>Chapters</th><th>Verses</th><th>Notes</th></tr></thead><tbody>';
       data.translations.forEach(function(t) {
         var flags = [];
         if (t.alreadyInstalled) flags.push('already installed; replacement confirmation required');
@@ -197,7 +201,7 @@
         if (t.testamentInferredFiles) flags.push('OT/NT folders are absent in ' + t.testamentInferredFiles + ' file(s); book names used to infer testament');
         if (t.code === 'KJV') flags.push('built-in KJV is protected');
         if (!t.verses) flags.push('no valid verses found');
-        html += '<tr><td><input type="checkbox" style="width:auto" data-archive-code="' + esc(t.code) + '" ' + (t.canImport ? 'checked' : 'disabled') + '></td>';
+        html += '<tr><td><input type="checkbox" aria-label="Import ' + esc(t.code) + '" data-archive-code="' + esc(t.code) + '" ' + (t.canImport ? 'checked' : 'disabled') + '></td>';
         var bookNames = Array.isArray(t.bookNames) ? t.bookNames : [];
         html += '<td><strong>' + esc(t.code) + '</strong><div class="small">' + esc(t.name) + '</div></td><td>' + t.books +
           (bookNames.length ? '<div class="small">' + esc(bookNames.join(', ')) + '</div>' : '') +
@@ -249,5 +253,6 @@
     finally { btn.disabled = !archivePreviewReport; btn.textContent = 'Import selected translations'; }
   }
 </script>
+<script src="/design/app-frame.js"></script>
 </body>
 </html>

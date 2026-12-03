@@ -1,0 +1,164 @@
+// Browser check: the supporting pages in the Lushly frame (Songs, Bibles,
+// Setup, About), driven through the real pages.
+//   Songs: create from pasted lyrics, edit, add and remove slides, delete.
+//   Bibles: installed list, guards on the two import forms.
+//   Setup: privacy switch round trip.
+//   Frame: sidebar destinations, navigation palette, sidebar toggle,
+//   appearance kept across pages, server status, skip link, keyboard,
+//   no horizontal scrolling at small windows, zoom and high text size.
+//
+//   node test/browser/lushly-pages.js [screenshot-folder]
+//
+// Starts its own Di.Verse on a free port with a throwaway copy of
+// db/bible.db. Never touches db/bible.db.
+const { spawn, execSync } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
+const assert = require('assert');
+let chromium;
+try { chromium = require('playwright').chromium; } catch (e) { chromium = require(execSync('npm root -g').toString().trim() + '/playwright').chromium; }
+const ROOT = path.join(__dirname, '..', '..');
+const shots = process.argv[2];
+
+const freePort = () => new Promise((resolve, reject) => {
+  const p = net.createServer(); p.once('error', reject);
+  p.listen(0, '127.0.0.1', () => { const port = p.address().port; p.close(() => resolve(port)); });
+});
+let passed = 0;
+const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  ✓ ' + label); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const src = path.join(ROOT, 'db', 'bible.db');
+  if (!fs.existsSync(src)) throw new Error('db/bible.db not found: run npm run seed first');
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-lushly-'));
+  fs.mkdirSync(path.join(data, 'db'));
+  fs.copyFileSync(src, path.join(data, 'db', 'bible.db'));
+  const PORT = await freePort(), base = 'http://localhost:' + PORT;
+  const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, PORT: String(PORT), DIVERSE_DATA: data, DIVERSE_NO_BROWSER: '1', NODE_NO_WARNINGS: '1',
+    OPENAI_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '', ANTHROPIC_API_KEY: '', APIBIBLE_KEY: '' }, stdio: 'ignore' });
+  const cleanup = () => { srv.kill(); fs.rmSync(data, { recursive: true, force: true }); };
+  const b = await chromium.launch();
+  try {
+    for (let i = 0; i < 150; i++) { try { await fetch(base + '/api/translations'); break; } catch (e) { await wait(100); } }
+    const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+    const errs = [];
+    const open = async url => {
+      const p = await ctx.newPage();
+      p.on('pageerror', e => errs.push(url + ': ' + e.message));
+      p.on('dialog', d => d.accept());
+      await p.goto(base + url); await p.waitForTimeout(900);
+      return p;
+    };
+    const songs = async q => (await (await fetch(base + '/api/songs/search?q=' + encodeURIComponent(q || ''))).json());
+
+    console.log('— Songs —');
+    let p = await open('/admin');
+    ok(/\d+ songs?/.test(await p.textContent('#songCount')), 'song count shown in the command bar');
+    ok(await p.$('.cmdbar #songCount') && await p.$('.cmdbar button:has-text("Add Song")'), 'page actions moved into the command bar with their ids');
+    await p.click('text=Add Song');
+    await p.fill('#fTitle', 'Lushly Test Hymn');
+    await p.fill('#fArtist', 'QA');
+    await p.fill('#pasteLyrics', '[Verse 1]\nLine one\nLine two\nLine three\n\nChorus:\nSing it\nSing again');
+    await p.click('text=Split into slides');
+    ok(await p.$$eval('.slide-card', n => n.length) === 3, 'pasted lyrics split into three slides (two lines each)');
+    ok(await p.inputValue('#section-2') === 'Chorus', 'section names detected from the paste');
+    await p.click('text=+ Add Slide');
+    await p.fill('#content-3', 'Extra slide');
+    await p.click('#slide-3 button[aria-label="Remove slide"]');
+    ok(await p.$$eval('.slide-card', n => n.length) === 3, 'adding then removing a slide keeps the others');
+    await p.click('text=Create Song'); await p.waitForTimeout(900);
+    ok(/Song created!/.test(await p.textContent('#toast')), 'toast confirms the new song');
+    let found = (await songs('Lushly Test Hymn')).find(s => s.title === 'Lushly Test Hymn');
+    ok(found, 'song stored through the API');
+    const slides = await (await fetch(base + '/api/songs/' + found.id + '/slides')).json();
+    ok(slides.length === 3 && slides[2].section === 'Chorus', 'its three slides stored, with sections');
+    ok(await p.$('.song-item.active:has-text("Lushly Test Hymn")'), 'the new song is selected in the list');
+    await p.fill('#content-0', 'Line one (edited)\nLine two');
+    await p.click('text=Save Changes'); await p.waitForTimeout(900);
+    ok(/Changes saved!/.test(await p.textContent('#toast')), 'toast confirms the edit');
+    const edited = await (await fetch(base + '/api/songs/' + found.id + '/slides')).json();
+    ok(edited.length === 3 && /edited/.test(edited[0].content), 'edit replaces the slide (no duplicates)');
+    await p.fill('#searchInput', 'Lushly Test'); await p.waitForTimeout(500);
+    ok(await p.$$eval('.song-item', n => n.length) >= 1, 'search filters the list');
+    await p.focus('.song-item'); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
+    ok(await p.inputValue('#fTitle') === 'Lushly Test Hymn', 'a song opens from the keyboard (Enter)');
+    await p.click('button:has-text("Delete")'); await p.waitForTimeout(900);
+    ok(!(await songs('Lushly Test Hymn')).some(s => s.title === 'Lushly Test Hymn'), 'delete removes it');
+    ok(await p.isVisible('.empty-editor'), 'the editor returns to its empty state');
+    const iconBox = await p.$eval('.empty-editor .icon', e => e.getBoundingClientRect().bottom);
+    const textBox = await p.$eval('.empty-editor p', e => e.getBoundingClientRect().top);
+    ok(iconBox <= textBox, 'empty-state icon sits above its text (defect fixed)');
+    if (shots) await p.screenshot({ path: path.join(shots, 'songs.png') });
+    await p.close();
+
+    console.log('— Bibles —');
+    p = await open('/admin/bibles.html');
+    ok(/KJV/.test(await p.textContent('#installed')), 'installed translations listed');
+    await p.click('#archivePreviewBtn'); await p.waitForTimeout(200);
+    ok(/Choose a ZIP archive first/.test(await p.textContent('#msg')), 'archive preview asks for a file first');
+    ok(await p.isVisible('#msg'), 'the message is visible without scrolling (sticky)');
+    await p.click('#importBtn'); await p.waitForTimeout(200);
+    ok(/Choose the file\(s\) first/.test(await p.textContent('#msg')), 'file import asks for a file first');
+    ok(await p.isDisabled('#archiveImportBtn'), 'archive import stays disabled until a preview');
+    if (shots) await p.screenshot({ path: path.join(shots, 'bibles.png') });
+    await p.close();
+
+    console.log('— Setup —');
+    p = await open('/setup/');
+    await p.click('#storeTranscriptText'); await p.waitForTimeout(800);
+    ok(/enabled/.test(await p.textContent('#privacyMsg')), 'privacy switch on (after the confirmation)');
+    ok((await (await fetch(base + '/api/diag/report')).json()).privacy.storeTranscriptText === true, 'stored on the server');
+    await p.click('#storeTranscriptText'); await p.waitForTimeout(800);
+    ok((await (await fetch(base + '/api/diag/report')).json()).privacy.storeTranscriptText === false, 'and off again');
+    const box = await p.$eval('#storeTranscriptText', e => { const r = e.getBoundingClientRect(), l = e.closest('label').getBoundingClientRect(); return { w: r.width, gap: r.left - l.left }; });
+    ok(box.w < 30 && box.gap < 5, 'privacy checkbox sits beside its label (defect fixed)');
+    await p.close();
+
+    console.log('— Frame —');
+    p = await open('/about');
+    for (const [label, url] of [['Live Operator', '/operator'], ['Bibles', '/admin/bibles.html'], ['Songs', '/admin'], ['Health & Reports', '/setup/#health'], ['Settings', '/setup/#settings'], ['About', '/about']]) {
+      ok((await p.getAttribute(`.sidebar a.nav-item[title="${label}"]`, 'href')) === url, `sidebar: ${label} → ${url}`);
+    }
+    ok(await p.getAttribute('.sidebar a[title="About"]', 'aria-current') === 'page', 'current page marked');
+    await p.waitForTimeout(400);
+    ok(/Running/.test(await p.textContent('#lyStatus')) && /screens?/.test(await p.textContent('#lyStatus')), 'server status shown from /api/status');
+    await p.keyboard.press('Tab');
+    ok(await p.evaluate(() => document.activeElement.classList.contains('skip-link')), 'first Tab reaches the skip link');
+    await p.keyboard.press('Control+K');
+    ok(await p.isVisible('.palette'), 'Ctrl+K opens the navigation palette');
+    await p.keyboard.type('songs'); await p.keyboard.press('Enter'); await p.waitForTimeout(900);
+    ok(/\/admin\/?$/.test(p.url()), 'palette navigates (Songs)');
+    await p.click('#lyAppearanceOpen');
+    await p.click('#lyAppearance button[data-pref="theme"][data-value="light"]');
+    ok(await p.getAttribute('body', 'data-theme') === 'light', 'appearance: light theme applied');
+    await p.click('#lyAppearance button[data-pref="contrast"][data-value="high"]');
+    ok(await p.getAttribute('body', 'data-contrast') === 'high', 'appearance: high contrast applied');
+    await p.keyboard.press('Escape');
+    ok(await p.isHidden('#lyAppearance'), 'Escape closes the appearance menu');
+    await p.goto(base + '/admin/bibles.html'); await p.waitForTimeout(600);
+    ok(await p.getAttribute('body', 'data-theme') === 'light' && await p.getAttribute('body', 'data-contrast') === 'high', 'appearance kept on the next page');
+    await p.keyboard.press('Control+Backslash');
+    ok(await p.getAttribute('#app', 'data-sidebar') === 'collapsed', 'Ctrl+\\ collapses the sidebar');
+    await p.goto(base + '/setup/'); await p.waitForTimeout(600);
+    ok(await p.getAttribute('#app', 'data-sidebar') === 'collapsed', 'collapsed state remembered');
+    await p.evaluate(() => localStorage.clear());
+    await p.close();
+
+    console.log('— Small windows, zoom and text size —');
+    for (const [w, h, dpr, extra] of [[1024, 640, 1, ''], [1280, 720, 1.25, ''], [1366, 768, 1.5, ''], [1440, 900, 2, ''], [1280, 800, 1, 'scale']]) {
+      const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
+      if (extra === 'scale') await c.addInitScript(() => localStorage.setItem('diverse.appearance', JSON.stringify({ scale: '1.25' })));
+      for (const url of ['/admin', '/admin/bibles.html', '/setup/', '/about']) {
+        const q = await c.newPage(); q.on('pageerror', e => errs.push(url + ': ' + e.message));
+        await q.goto(base + url); await q.waitForTimeout(500);
+        const over = await q.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+        ok(!over, `no sideways scrolling: ${url} at ${w}×${h} @${dpr}x${extra ? ' with 125 % text' : ''}`);
+        await q.close();
+      }
+      await c.close();
+    }
+
+    ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+    console.log(`\n${passed} checks passed`);
+  } finally { await b.close(); cleanup(); }
+})().catch(e => { console.error('FAILED:', e.message); process.exit(1); });

@@ -1,313 +1,92 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="lushly-root">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <title>Di.Verse — Admin</title>
+  <link rel="stylesheet" href="/design/lushly.css">
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-
-    :root {
-      --brand: #1A1A2E;
-      --accent: #E94560;
-      --green: #0D7A5F;
-      --mid: #4A4A6A;
-      --surface: #22223A;
-      --surface2: #2A2A45;
-      --text: #CCCCDD;
-      --white: #FFFFFF;
-    }
-
-    body {
-      background: var(--brand);
-      color: var(--text);
-      font-family: Arial, sans-serif;
-      min-height: 100vh;
-      padding: 0;
-    }
-
-    header {
-      background: var(--surface);
-      border-bottom: 2px solid var(--accent);
-      padding: 16px 28px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    header h1 {
-      font-size: 1.1rem;
-      color: var(--white);
-      letter-spacing: 2px;
-    }
-    header h1 span { color: var(--accent); }
-    .header-sub {
-      font-size: 0.72rem;
-      color: var(--mid);
-      letter-spacing: 1px;
-    }
-
-    main {
-      display: grid;
-      grid-template-columns: 340px 1fr;
-      gap: 0;
-      min-height: calc(100vh - 57px);
-    }
-
-    /* LEFT — song list */
-    .song-list-panel {
-      border-right: 1px solid var(--surface2);
-      display: flex;
-      flex-direction: column;
-    }
-
-    .panel-top {
-      padding: 16px;
-      border-bottom: 1px solid var(--surface2);
-      background: var(--surface);
-    }
-
-    .label {
-      font-size: 0.62rem;
-      letter-spacing: 2px;
-      color: var(--mid);
-      text-transform: uppercase;
-      margin-bottom: 8px;
-    }
-
-    input[type="text"], input[type="number"], select, textarea {
-      background: var(--brand);
-      border: 1px solid var(--mid);
-      color: var(--white);
-      padding: 8px 10px;
-      border-radius: 4px;
-      font-size: 0.82rem;
-      outline: none;
-      width: 100%;
-      transition: border-color 0.2s;
-      font-family: Arial, sans-serif;
-    }
-    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
-    input::placeholder, textarea::placeholder { color: #445; }
-
-    .btn {
-      padding: 8px 16px;
-      border: none;
-      border-radius: 4px;
-      font-size: 0.8rem;
-      font-weight: bold;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .btn-accent { background: var(--accent); color: white; }
-    .btn-accent:hover { background: #D9BC78; }
-    .btn-green { background: var(--green); color: white; }
-    .btn-green:hover { background: #0A6050; }
-    .btn-dim {
-      background: var(--surface2);
-      color: var(--text);
-      border: 1px solid var(--mid);
-    }
-    .btn-dim:hover { border-color: var(--accent); color: var(--white); }
-    .btn-danger {
-      background: transparent;
-      color: #E74C3C;
-      border: 1px solid #E74C3C;
-    }
-    .btn-danger:hover { background: rgba(231,76,60,0.1); }
-
-    .song-list {
-      flex: 1;
-      overflow-y: auto;
-      padding: 12px;
-    }
-
-    .song-item {
-      padding: 10px 12px;
-      border-radius: 6px;
-      border: 1px solid var(--surface2);
-      margin-bottom: 6px;
-      cursor: pointer;
-      transition: all 0.2s;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .song-item:hover { border-color: var(--accent); }
-    .song-item.active { border-color: var(--accent); background: rgba(201,169,97,0.08); }
-
-    .song-item .s-title {
-      font-size: 0.85rem;
-      color: var(--white);
-      font-weight: bold;
-    }
-    .song-item .s-meta {
-      font-size: 0.68rem;
-      color: var(--mid);
-      margin-top: 2px;
-    }
-    .song-item .s-lang {
-      font-size: 0.62rem;
-      padding: 2px 6px;
-      border-radius: 10px;
-      background: var(--surface2);
-      color: var(--mid);
-    }
-
-    /* RIGHT — editor */
-    .editor-panel {
-      padding: 24px 28px;
-      overflow-y: auto;
-    }
-
-    .editor-panel h2 {
-      font-size: 1rem;
-      color: var(--white);
-      margin-bottom: 20px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--surface2);
-    }
-
-    .form-row {
-      display: flex;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-    .form-row.col { flex-direction: column; }
-
-    .form-label {
-      font-size: 0.68rem;
-      color: var(--mid);
-      letter-spacing: 1px;
-      text-transform: uppercase;
-      margin-bottom: 5px;
-    }
-
-    .form-group {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-    }
-
-    /* Slides */
-    .slides-section {
-      margin-top: 24px;
-    }
-
-    .slide-card {
-      background: var(--surface);
-      border: 1px solid var(--surface2);
-      border-radius: 6px;
-      padding: 12px;
-      margin-bottom: 10px;
-    }
-    .slide-card .slide-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 8px;
-    }
-    .slide-card .slide-num {
-      font-size: 0.68rem;
-      color: var(--accent);
-      font-weight: bold;
-      letter-spacing: 1px;
-    }
-
-    .slide-card textarea {
-      min-height: 80px;
-      resize: vertical;
-      margin-top: 4px;
-    }
-
-    .add-slide-btn {
-      width: 100%;
-      padding: 10px;
-      border: 1px dashed var(--mid);
-      background: transparent;
-      color: var(--mid);
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 0.8rem;
-      transition: all 0.2s;
-      margin-top: 4px;
-    }
-    .add-slide-btn:hover { border-color: var(--green); color: var(--green); }
-
-    .empty-editor {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      height: 60vh;
-      color: var(--mid);
-      text-align: center;
-      gap: 12px;
-    }
-    .empty-editor .icon { width: auto; height: auto; font-size: 3rem; opacity: 0.3; line-height: 1; }
-    .empty-editor p { font-size: 0.85rem; }
-
-    .action-bar {
-      display: flex;
-      gap: 10px;
-      margin-top: 20px;
-      padding-top: 16px;
-      border-top: 1px solid var(--surface2);
-    }
-
-    .toast {
-      position: fixed;
-      bottom: 24px;
-      right: 24px;
-      background: var(--green);
-      color: white;
-      padding: 10px 18px;
-      border-radius: 6px;
-      font-size: 0.82rem;
-      font-weight: bold;
-      opacity: 0;
-      transition: opacity 0.3s;
-      pointer-events: none;
-      z-index: 100;
-    }
-    .toast.show { opacity: 1; }
+    /* Songs: list and editor (split view) in the Lushly frame */
+    .songs { display: grid; grid-template-columns: minmax(20rem, 26rem) minmax(0, 1fr); gap: var(--s-4); padding: var(--s-4) var(--s-6); height: 100%; min-height: 0; }
+    @media (max-width: 900px) { .songs { grid-template-columns: minmax(0, 1fr); height: auto; } }
+    .song-list-panel { min-height: 0; }
+    .panel-top { padding: var(--s-3); border-bottom: 1px solid var(--ln-1); }
+    .song-list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-2); }
+    .song-item { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-sm); border: 1px solid transparent; cursor: pointer;
+      transition: background var(--m-quick) var(--ease), border-color var(--m-quick) var(--ease); }
+    .song-item:hover { background: var(--ln-1); }
+    .song-item.active { background: var(--accent-soft); border-color: var(--accent-line); }
+    .song-item .s-title { color: var(--tx-1); font-weight: 600; font-size: var(--t-sm); }
+    .song-item .s-meta { color: var(--tx-3); font-size: var(--t-xs); margin-top: 2px; }
+    .song-item .s-lang { font: 600 var(--t-2xs)/1 var(--f-ui); padding: 0.3rem 0.55rem; border-radius: var(--r-pill); background: var(--ln-1); color: var(--tx-2); white-space: nowrap; }
+    .list-note { padding: var(--s-4); color: var(--tx-3); font-size: var(--t-sm); }
+    .editor-panel { min-height: 0; overflow-y: auto; padding: var(--s-5) var(--s-6); }
+    .editor-panel h2 { font-size: var(--t-2xl); font-weight: 650; letter-spacing: -0.02em; margin-bottom: var(--s-5); }
+    .lushly input[type="text"], .lushly input[type="number"], .lushly select, .lushly textarea {
+      width: 100%; min-height: var(--row); padding: 0.45rem 0.7rem; border-radius: var(--r-sm); background: var(--vellum-sunk); border: 1px solid var(--ln-2);
+      color: var(--tx-1); font: 400 var(--t-md)/1.4 var(--f-ui); transition: border-color var(--m-quick) var(--ease), box-shadow var(--m-quick) var(--ease); }
+    .lushly input::placeholder, .lushly textarea::placeholder { color: var(--tx-4); }
+    .lushly input[type="text"]:focus, .lushly select:focus, .lushly textarea:focus { outline: none; border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .lushly input[type="text"]:focus-visible, .lushly select:focus-visible, .lushly textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .lushly textarea { resize: vertical; line-height: 1.5; }
+    .label { font: 600 var(--t-2xs)/1 var(--f-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--tx-3); margin-bottom: var(--s-2); }
+    .form-row { display: flex; gap: var(--s-3); margin-bottom: var(--s-4); }
+    .form-group { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .form-label { font: 600 var(--t-xs)/1.3 var(--f-ui); color: var(--tx-2); margin-bottom: var(--s-1); }
+    .slides-section { margin-top: var(--s-6); }
+    .slide-card { background: var(--vellum-sunk); border: 1px solid var(--ln-1); border-radius: var(--r-md); padding: var(--s-3); margin-bottom: var(--s-3); }
+    .slide-card .slide-header { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-bottom: var(--s-2); }
+    .slide-card .slide-num { font: 700 var(--t-2xs)/1 var(--f-ui); letter-spacing: 0.14em; color: var(--accent-text); }
+    .slide-card textarea { min-height: 5rem; margin-top: var(--s-1); font-family: var(--f-scripture); font-size: var(--t-lg); }
+    .slide-card .btn .icon, .btn .icon { width: 1rem; height: 1rem; }
+    .add-slide-btn { all: unset; box-sizing: border-box; width: 100%; padding: var(--s-3); border: 1px dashed var(--ln-3); border-radius: var(--r-md); color: var(--tx-3); text-align: center; font-size: var(--t-sm); cursor: pointer;
+      transition: border-color var(--m-quick) var(--ease), color var(--m-quick) var(--ease); }
+    .add-slide-btn:hover { border-color: var(--accent-line); color: var(--tx-1); }
+    .add-slide-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .empty-editor { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-3); min-height: 60vh; color: var(--tx-3); text-align: center; font-size: var(--t-sm); }
+    .empty-editor .icon { width: auto; height: auto; line-height: 1; opacity: 0.6; }
+    .action-bar { position: sticky; bottom: calc(-1 * var(--s-5)); display: flex; gap: var(--s-3); margin-top: var(--s-5); padding: var(--s-4) 0; border-top: 1px solid var(--ln-1); background: var(--vellum); }
+    #songCount { color: var(--tx-3); font-size: var(--t-xs); white-space: nowrap; }
+    .toast { position: fixed; bottom: var(--s-6); left: 50%; transform: translate(-50%, 0.5rem); padding: 0.6rem 1rem 0.6rem 2rem; border-radius: var(--r-pill); background: var(--vellum-raised); border: 1px solid var(--ln-2);
+      color: var(--tx-1); font-size: var(--t-sm); font-weight: 600; box-shadow: var(--e3); opacity: 0; pointer-events: none; z-index: 50; transition: opacity var(--m-quick) var(--ease), transform var(--m-quick) var(--ease); }
+    .toast::before { content: ""; position: absolute; left: 0.9rem; top: 50%; width: 0.5rem; height: 0.5rem; margin-top: -0.25rem; border-radius: 50%; background: var(--ok); }
+    .toast.err { border-color: color-mix(in srgb, var(--ft) 45%, transparent); } .toast.err::before { background: var(--ft); }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
   </style>
-  <link rel="stylesheet" href="/assets/theme.css">
 </head>
-<body>
-
-<header>
-  <div>
-    <h1>Di<span>.</span>Verse <span style="color:var(--mid);font-size:0.7rem;font-weight:normal;">SONG ADMIN</span></h1>
+<body class="lushly" data-page="songs" data-title="Songs">
+<a class="skip-link" href="#content">Skip to content</a>
+<div class="app" id="app">
+<main class="app-main" id="content" tabindex="-1">
+  <div id="pageActions" class="cmd-actions">
+    <span class="header-sub" id="songCount" role="status">Loading...</span>
+    <button class="btn accent" type="button" onclick="showNewSongForm()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-plus"/></svg>Add Song</button>
   </div>
-  <div style="display:flex;gap:10px;align-items:center;">
-    <a href="/admin/bibles.html" class="btn btn-dim" style="text-decoration:none;color:var(--text);border:1px solid var(--mid);padding:6px 12px;border-radius:4px;font-size:0.78rem;">Bibles</a>
-    <span class="header-sub" id="songCount">Loading...</span>
-    <button class="btn btn-accent" onclick="showNewSongForm()">+ Add Song</button>
-  </div>
-</header>
-
-<main>
+  <div class="songs">
   <!-- LEFT: Song list -->
-  <div class="song-list-panel">
+  <div class="song-list-panel vellum panel">
     <div class="panel-top">
-      <div class="label">Search Songs</div>
+      <label class="label" for="searchInput">Search Songs</label>
       <input type="text" id="searchInput" placeholder="Title, keyword, language..." oninput="searchSongs()">
     </div>
     <div class="song-list" id="songList">
-      <div style="padding:20px;color:var(--mid);font-size:0.82rem;">Loading songs...</div>
+      <div class="list-note">Loading songs...</div>
     </div>
   </div>
 
   <!-- RIGHT: Editor -->
-  <div class="editor-panel" id="editorPanel">
+  <div class="editor-panel vellum" id="editorPanel">
     <div class="empty-editor">
-      <div class="icon"><svg style="width:44px;height:44px;color:var(--accent)"><use href="/assets/icons.svg#i-music"/></svg></div>
+      <div class="icon"><svg style="width:44px;height:44px;color:var(--accent)" aria-hidden="true"><use href="/assets/icons.svg#i-music"/></svg></div>
       <p>Select a song to edit<br>or click <strong>+ Add Song</strong> to create one</p>
     </div>
   </div>
+  </div>
 </main>
+</div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 // Opened from another computer with ?token=… (OPERATOR_TOKEN): send it with
@@ -338,11 +117,11 @@
   function renderSongList() {
     const el = document.getElementById('songList');
     if (songs.length === 0) {
-      el.innerHTML = '<div style="padding:20px;color:var(--mid);font-size:0.82rem;font-style:italic;">No songs found.</div>';
+      el.innerHTML = '<div class="list-note">No songs found.</div>';
       return;
     }
     el.innerHTML = songs.map(s => `
-      <div class="song-item ${s.id === activeSongId ? 'active' : ''}" onclick="loadSong(${s.id})">
+      <div class="song-item ${s.id === activeSongId ? 'active' : ''}" onclick="loadSong(${s.id})" role="button" tabindex="0" aria-current="${s.id === activeSongId}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();loadSong(${s.id})}">
         <div>
           <div class="s-title">${s.title}</div>
           <div class="s-meta">${s.artist || 'Unknown artist'}</div>
@@ -387,18 +166,18 @@
 
       <div class="form-row">
         <div class="form-group">
-          <div class="form-label">Song Title *</div>
+          <label class="form-label" for="fTitle">Song Title *</label>
           <input type="text" id="fTitle" placeholder="e.g. Amazing Grace" value="${esc(song?.title)}">
         </div>
         <div class="form-group">
-          <div class="form-label">Artist / Author</div>
+          <label class="form-label" for="fArtist">Artist / Author</label>
           <input type="text" id="fArtist" placeholder="e.g. John Newton" value="${esc(song?.artist)}">
         </div>
       </div>
 
       <div class="form-row">
         <div class="form-group">
-          <div class="form-label">Language</div>
+          <label class="form-label" for="fLanguage">Language</label>
           <select id="fLanguage">
             <option value="English" ${song?.language === 'English' ? 'selected' : ''}>English</option>
             <option value="Yoruba" ${song?.language === 'Yoruba' ? 'selected' : ''}>Yoruba</option>
@@ -407,55 +186,55 @@
           </select>
         </div>
         <div class="form-group">
-          <div class="form-label">Tags (comma separated)</div>
+          <label class="form-label" for="fTags">Tags (comma separated)</label>
           <input type="text" id="fTags" placeholder="e.g. worship, praise, offering" value="${esc(song?.tags)}">
         </div>
       </div>
 
       <div class="slides-section">
-        <div class="label" style="margin-bottom:8px;">Paste a whole song</div>
+        <label class="label" for="pasteLyrics">Paste a whole song</label>
         <textarea id="pasteLyrics" placeholder="Paste the lyrics here.&#10;Blank line = new verse or chorus.&#10;A line like [Chorus], Verse 2: or Bridge names that section." style="min-height:110px;"></textarea>
         <div style="display:flex;gap:8px;align-items:center;margin:8px 0 18px;">
-          <select id="linesPerSlide" style="width:auto;">
+          <select id="linesPerSlide" aria-label="Lines per slide" style="width:auto;">
             <option value="2">2 lines per slide (best for lower third / livestream)</option>
             <option value="4">4 lines per slide (projector)</option>
           </select>
-          <button class="btn" onclick="splitPasted()">Split into slides</button>
+          <button class="btn" type="button" onclick="splitPasted()">Split into slides</button>
         </div>
         <div class="label" style="margin-bottom:12px;">Lyrics Slides</div>
         <div id="slidesContainer">
           ${renderSlides()}
         </div>
-        <button class="add-slide-btn" onclick="addSlide()">+ Add Slide</button>
+        <button class="add-slide-btn" type="button" onclick="addSlide()">+ Add Slide</button>
       </div>
 
       <div class="action-bar">
-        <button class="btn btn-accent" onclick="saveSong()" style="flex:1;">
+        <button class="btn accent lg" type="button" onclick="saveSong()" style="flex:1;">
           ${isNew ? 'Create Song' : 'Save Changes'}
         </button>
-        ${!isNew ? `<button class="btn btn-danger" onclick="deleteSong(${song.id})">Delete</button>` : ''}
+        ${!isNew ? `<button class="btn danger lg" type="button" onclick="deleteSong(${song.id})">Delete</button>` : ''}
       </div>
     `;
   }
 
   function renderSlides() {
     if (slides.length === 0) {
-      return '<div style="color:var(--mid);font-size:0.8rem;font-style:italic;margin-bottom:10px;">No slides yet — click Add Slide below.</div>';
+      return '<div class="list-note" style="padding-left:0">No slides yet — click Add Slide below.</div>';
     }
     return slides.map((slide, i) => `
       <div class="slide-card" id="slide-${i}">
         <div class="slide-header">
           <span class="slide-num">SLIDE ${i + 1}</span>
           <div style="display:flex;gap:6px;align-items:center;">
-            <input type="text" placeholder="Section (e.g. Chorus)"
+            <input type="text" aria-label="Section of slide ${i + 1}" placeholder="Section (e.g. Chorus)"
               value="${esc(slide.section)}"
               id="section-${i}"
-              style="width:140px;padding:4px 8px;font-size:0.75rem;">
-            <button class="btn btn-danger" style="padding:4px 8px;font-size:0.72rem;"
+              style="width:11rem;">
+            <button class="btn danger icon-only" type="button"
               onclick="removeSlide(${i})" title="Remove slide" aria-label="Remove slide"><svg class="icon"><use href="/assets/icons.svg#i-x"/></svg></button>
           </div>
         </div>
-        <textarea id="content-${i}" placeholder="Slide lyrics here...">${esc(slide.content)}</textarea>
+        <textarea id="content-${i}" aria-label="Lyrics of slide ${i + 1}" placeholder="Slide lyrics here...">${esc(slide.content)}</textarea>
       </div>
     `).join('');
   }
@@ -565,7 +344,7 @@
     await loadSongs();
     document.getElementById('editorPanel').innerHTML = `
       <div class="empty-editor">
-        <div class="icon"><svg style="width:44px;height:44px;color:var(--accent)"><use href="/assets/icons.svg#i-music"/></svg></div>
+        <div class="icon"><svg style="width:44px;height:44px;color:var(--accent)" aria-hidden="true"><use href="/assets/icons.svg#i-music"/></svg></div>
         <p>Select a song to edit<br>or click <strong>+ Add Song</strong> to create one</p>
       </div>
     `;
@@ -575,7 +354,7 @@
   function showToast(msg, isError = false) {
     const el = document.getElementById('toast');
     el.textContent = msg;
-    el.style.background = isError ? '#E74C3C' : 'var(--green)';
+    el.classList.toggle('err', isError);
     el.classList.add('show');
     setTimeout(() => el.classList.remove('show'), 3000);
   }
@@ -583,5 +362,6 @@
   // ── Init ──
   loadSongs();
 </script>
+<script src="/design/app-frame.js"></script>
 </body>
 </html>
