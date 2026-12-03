@@ -1441,7 +1441,7 @@ async function handleDetection(detection, meta) {
     var item = Object.assign({}, v, { confidence: detection.confidence || 0.9, type: 'explicit', source: detection.source || v.source, textSource: v.source });
     // "Genesis 4:3 TPT": that translation, now real text is in hand, carries on for the next verses
     var said = detection.reference && detection.reference.translation;
-    if (said && said !== activeTranslation && !v.fallback && baseTranslation(v.translation) === said && translations[said] && translations[said].available) {
+    if (!detection.stale && said && said !== activeTranslation && !v.fallback && baseTranslation(v.translation) === said && translations[said] && translations[said].available) {
       adoptTranslation(said);
       appendTranscription('[ Translation: ' + said + ' ]', false, true);
     }
@@ -1449,9 +1449,10 @@ async function handleDetection(detection, meta) {
     if (addToQueue(item)) {
       // named outright by the preacher: what a following edition request refers to
       // (a push below changes the screen, which retires it again)
-      if (/^(parser|attention)$/.test(detection.source || '') && v.book && v.chapter && v.verse)
+      if (!detection.stale && /^(parser|attention)$/.test(detection.source || '') && v.book && v.chapter && v.verse)
         pendingSpoken = { reference: v.reference, book: v.book, chapter: v.chapter, verse: v.verse, verseEnd: v.verseEnd, screenCount: screenChangeCount };
       appendTranscription(v.reference, true);
+      if (detection.stale) appendTranscription('[ Earlier speech result — kept in the queue for review; it will not change the live screen or translation. ]', false, true);
       if (v.fallback) appendTranscription('[ ' + v.requestedTranslation + ' not shown: ' + v.fallbackReason + ' — KJV instead ]', false, false, true);
       // Unconfirmed AI wording waits for the operator to read it first.
       // Book, chapter and verse are validated, so "John 3 16" (85%) goes up too.
@@ -1461,7 +1462,7 @@ async function handleDetection(detection, meta) {
       else if (followSinger && activeSong && detection.source === 'quote') appendTranscription('[ ' + v.reference + ' quoted in the song — in the queue ]', false, true);
       // the AI window looks back over several sentences: its finds wait in the queue
       else if (!/^(parser|quote|finder|attention)$/.test(detection.source || '')) appendTranscription('[ ' + v.reference + ' — AI suggestion, in the queue ]', false, true);
-      else if (autoPush && (item.confidence || 0) >= AUTO_PUSH_MIN_CONFIDENCE) {
+      else if (!detection.stale && autoPush && (item.confidence || 0) >= AUTO_PUSH_MIN_CONFIDENCE) {
         var why = holdBack(item, detection.source, meta.heardAt);
         if (why) appendTranscription('[ ' + v.reference + ' in the queue — ' + why + ' ]', false, true);
         else await pushVerse(item, false, 'auto');
@@ -1508,6 +1509,10 @@ async function handleDetection(detection, meta) {
   // The preacher moving through the passage: "next verse", "take it back", "verse 17",
   // or simply reading on into the next verse (follow)
   if (detection.type === 'navigate' && detection.verseData) {
+    if (detection.stale) {
+      appendTranscription('[ Earlier navigation cue ignored — a newer spoken instruction has already arrived. ]', false, true);
+      return;
+    }
     var cmd = detection.command || {};
     var sig = cmd.follow ? 'follow:' + detection.verseData.reference : cmd.kind === 'step' ? 'step:' + cmd.dir + ':' + cmd.unit : cmd.kind === 'repeat' ? 'repeat:current' : 'goto:' + (cmd.chapter || '') + ':' + cmd.verse;
     var done = cuesDone[meta.utt] || (cuesDone[meta.utt] = {});
