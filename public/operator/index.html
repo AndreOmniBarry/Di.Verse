@@ -2097,7 +2097,7 @@ var base64 = btoa(binary);
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: text, context: context, activeTranslation: translation, fast: !!fast, current: cur, interim: !!opts.interim,
-          cues: opts.utt != null, via: opts.via || null })
+          cues: opts.utt != null, via: opts.via || null, heardAt: opts.heardAt || sentAt })
       });
       dvLatencyRecord(opts.interim ? 'detect.interim' : 'detect.' + (opts.via || 'other'), Date.now() - sentAt);
       if (sessionId !== mySession) return;
@@ -2177,21 +2177,26 @@ var base64 = btoa(binary);
   var CAPTION_FRAGMENT_WORDS = 5, CAPTION_JOIN_MS = 700, CAPTION_HOLD_MAX_MS = 4000;
   var heldCaption = null; // { text, session, timer }
   function captionFinal(text, mySession) {
-    if (heldCaption && heldCaption.session === mySession) { text = heldCaption.text + ' ' + text; audioStats.fragmentsJoined++; }
+    var heardAt = Date.now();
+    if (heldCaption && heldCaption.session === mySession) {
+      text = heldCaption.text + ' ' + text;
+      heardAt = heldCaption.heardAt || heardAt;
+      audioStats.fragmentsJoined++;
+    }
     dropHeldCaption();
     if (text.split(/\s+/).length <= CAPTION_FRAGMENT_WORDS) {
-      heldCaption = { text: text, session: mySession, timer: setTimeout(releaseHeldCaption, CAPTION_JOIN_MS) };
+      heldCaption = { text: text, session: mySession, heardAt: heardAt, timer: setTimeout(releaseHeldCaption, CAPTION_JOIN_MS) };
       audioStats.fragmentsHeld++;
       showInterim(text);
-      detectScripture(text, '', activeTranslation, mySession, true, { interim: true, utt: captionUtt });
+      detectScripture(text, '', activeTranslation, mySession, true, { interim: true, utt: captionUtt, heardAt: heardAt });
       return;
     }
-    onCaptionFinal(text, mySession);
+    onCaptionFinal(text, mySession, heardAt);
   }
   function releaseHeldCaption() {
     var h = heldCaption;
     dropHeldCaption();
-    if (h && h.session === sessionId && isListening) onCaptionFinal(h.text, h.session);
+    if (h && h.session === sessionId && isListening) onCaptionFinal(h.text, h.session, h.heardAt);
   }
   function dropHeldCaption() { if (heldCaption) clearTimeout(heldCaption.timer); heldCaption = null; }
   var interimTimer = null;
@@ -2339,17 +2344,20 @@ var base64 = btoa(binary);
     showInterim('');
   }
 
-  function onCaptionFinal(text, mySession) {
+  function onCaptionFinal(text, mySession, heardAt) {
+    heardAt = heardAt || Date.now();
     followLyrics(text);
     showInterim('');
     clearTimeout(interimTimer);
     appendTranscription(text);
-    if (window.sermonHear) sermonHear(text);
+    if (window.sermonHear) sermonHear(text, heardAt);
     transcriptionContext.push(text);
     if (transcriptionContext.length > 3) transcriptionContext.shift();
     lastFastText = '';
-    // Finished sentence: parser + quotes + (for longer sentences) AI
-    detectScripture(text, transcriptionContext.slice(0, -1).join(' '), activeTranslation, mySession, true, { utt: captionUtt, via: 'captions' });
+    // Finished sentence: parser + quotes + (for longer sentences) AI.
+    // Preserve the time the words were heard, not this request's completion time.
+    detectScripture(text, transcriptionContext.slice(0, -1).join(' '), activeTranslation, mySession, true,
+      { utt: captionUtt, via: 'captions', heardAt: heardAt });
     captionUtt++;
     queueForAI(text, mySession); // implicit / paraphrased verses: checked over the last few sentences
   }
