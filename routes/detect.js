@@ -85,6 +85,10 @@ router.post('/detect', async (req, res) => {
   try {
     // ── LAYER 1: Local parser — fast, offline, zero cost ──
     const parsed = parse(text, activeTranslation);
+    // The rolling AI window analyses several sentences together; it must never
+    // issue a state-changing translation command. Only direct speech parsing
+    // may change the active edition.
+    if (req.body.ai && parsed && parsed.translationOnly) return answer({ type: 'none' });
 
     // ── LAYER 1·: a book said just before, its numbers now ──
     // "turn to Romans" … "chapter eight verse twenty eight" → Romans 8:28,
