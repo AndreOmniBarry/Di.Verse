@@ -1535,7 +1535,13 @@ async function handleDetection(detection, meta) {
     return;
   }
 
-  if (detection.type === 'translation_change' && detection.new_translation) setTranslation(detection.new_translation, true);
+  if (detection.type === 'translation_change' && detection.new_translation) {
+    if (detection.stale) {
+      appendTranscription('[ Earlier translation request ignored — a newer spoken instruction has arrived. ]', false, true);
+      return;
+    }
+    setTranslation(detection.new_translation, true);
+  }
 
   if (detection.type === 'validation_error') showAlert(detection.message);
 }
