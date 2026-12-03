@@ -1,0 +1,45 @@
+— Replay of the screenshot (one long caption sentence) —
+interim: "...high priest...tempted like as we are..."            → screen: (none)
+interim grows: "...and Jacob said I will not let you go..."      → screen: (none)
+interim grows: "...the Book of Genesis 32:36" (doesn't exist)    → screen: (none)
+final of that whole sentence arrives                             → screen: (none)
+"in the Book of Genesis 32:32 it says therefore"                 → screen: Genesis 32:32
+   queue top: Genesis 32:32, Genesis 32:22–32, Genesis 32:16?, Genesis 32:26?
+preacher quotes Genesis 32:26 exactly                            → screen: Genesis 32:32
+"...Jabez...Hannah cried unto the Lord" (suggestions)            → screen: Genesis 32:32
+Hebrews 4:15 quoted again 1 min later (shown recently)           → screen: Genesis 32:32
+   transcript note: undefined
+— Race: a late answer about older words —
+late "John 3:16" result after the operator showed Romans 8:28    → screen: Romans 8:28
+— A long sentence's final repeats references caught mid-sentence —
+interim: Philippians 4:13                                        → screen: Philippians 4:13
+interim grows: ...Isaiah 40:31                                   → screen: Isaiah 40:31
+final of the whole sentence                                      → screen: Isaiah 40:31
+— Explicitly naming a recent verse again brings it back —
+"so again Hebrews 4:15 says"                                     → screen: Hebrews 4:15
+— Spoken navigation cues: freshness —
+   ✓ fresh "next verse" (1 s old) moves the screen — screen John 3:17, pushes 1
+   ✓ the same cue again in the same sentence does not step twice — screen John 3:17, pushes 1
+   ✓ cue 11 s old (inside the 12 s window) still works — screen Romans 8:29, pushes 1
+   ✓ expired "next verse" (next, 13 s old, screen unchanged) is ignored — screen Psalms 23:1, pushes 0, queued false, note "[ "next verse" ignored — heard 13 s ago; spoken cues apply for 12 s ] "
+   ✓ expired "take it back" (previous, 13 s old, screen unchanged) is ignored — screen Psalms 23:4, pushes 0, queued false, note "[ "previous verse" ignored — heard 13 s ago; spoken cues apply for 12 s ] "
+   ✓ expired "go to verse 5" (direct verse, 13 s old, screen unchanged) is ignored — screen Psalms 23:1, pushes 0, queued false, note "[ "verse 5" ignored — heard 13 s ago; spoken cues apply for 12 s ] "
+   ✓ expired "read that again" (repeat, 13 s old, screen unchanged) is ignored — screen Psalms 23:2, pushes 0, queued false, note "[ "repeat current passage" ignored — heard 13 s ago; spoken cues apply for 12 s ] "
+   ✓ expired cue after a screen change is ignored — screen John 3:16, pushes 0, queued false
+   ✓ queue-first: fresh cue goes to the queue once, screen unchanged — target Psalms 23:2, queue ["Psalms 23:2"], pushes 0
+   ✓ queue-first: expired cue is not queued — target Psalms 23:5, queue []
+— Rolling AI window cannot bring back an older verse —
+   ✓ the rolling AI window does not replace the newer verse with an older one — screen Ephesians 2:8, pushes 0, queue ["Ephesians 2:8","John 3:16"]
+— Second listen: corrects its own sentence, never a newer one —
+   ✓ second listen of the same sentence corrects it on screen — screen Romans 8:28, second listens 1, Whisper calls 1
+   ✓ second listen of an older sentence does not replace newer scripture — screen Philippians 4:13, second listens 1, queue ["Isaiah 59:19","Philippians 4:13"]
+   ✓ a late second listen does not replace scripture said after it — screen Philippians 4:13, second listens 1, queue ["Romans 8:28","Philippians 4:13"]
+— Whisper re-hearing the same words cannot replace the captions' verse —
+   ✓ double-check: Whisper's "Isaiah 59:9" does not replace the captions' Isaiah 59:19 — screen Isaiah 59:19, queue ["Isaiah 59:9","Isaiah 59:19"], Whisper calls 1
+   ✓ gap: Whisper's "1 Timothy 2:7" does not replace the captions' Hebrews 12:7 — screen Hebrews 12:7, queue ["1 Timothy 2:7","Hebrews 12:7"], Whisper calls 1
+   ✓ focus: Whisper's "Isaiah 59:9" does not replace the captions' Isaiah 59:19 — screen Isaiah 59:19, queue ["Isaiah 59:9","Isaiah 59:19"], Whisper calls 1
+   ✓ a reference only Whisper heard still goes up — screen Isaiah 59:19, queue ["Isaiah 59:19"]
+   ✓ a repeated quotation (Luke 9:56) is queued once and never pushed on its own — screen Psalms 23:1, pushes 0, Luke 9:56 cards 1
+   ✓ Whisper agreeing with the captions pushes nothing again — screen Isaiah 59:19, pushes 0
+
+✓ screen guard holds

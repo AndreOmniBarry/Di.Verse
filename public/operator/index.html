@@ -1351,6 +1351,24 @@ function holdBack(item, source, heardAt) {
   return null;
 }
 
+// Whisper re-hearing audio the captions already wrote (double-check, caption-
+// gap check, listening harder) is a second opinion on the same sentence. If
+// the captions put a verse up from that sentence and Whisper reads a different
+// one, the two disagree: the screen keeps the captions' verse and Whisper's
+// reading waits in the queue (2 December: Isaiah 59:19 -> 59:9 and Hebrews
+// 12:7 -> 1 Timothy 2:7 went up on their own). A reference the captions did
+// not put up from that audio is unaffected.
+var lastSpeechPush = null; // { reference, heardAt } of the last verse speech put up
+function noteSpeechPush(reference, heardAt) { lastSpeechPush = { reference: reference, heardAt: heardAt || Date.now() }; }
+function rehearConflict(item, meta) {
+  var p = lastSpeechPush;
+  if (!meta || !meta.recheck || !p || !meta.audioFrom || !meta.heardAt) return null;
+  if (p.reference === item.reference || !currentVerse || currentVerse.reference !== p.reference) return null;
+  // the captions' sentence was heard during this audio (its final is sent up to ~2 s after the audio ends)
+  if (p.heardAt < meta.audioFrom || p.heardAt > meta.heardAt + 2500) return null;
+  return 'the captions showed ' + p.reference + ' for the same words';
+}
+
 // ===== Push =====
 // What the screens show right now, so a mode change can re-show it
 var onScreen = null; // { type: 'verse', item } | { type: 'slide', index }
@@ -1509,9 +1527,9 @@ async function handleDetection(detection, meta) {
       // it may be an older one that was already shown, e.g. John 3:16 before Ephesians 2:8)
       else if (meta.aiWindow || !/^(parser|quote|finder|attention)$/.test(detection.source || '')) appendTranscription('[ ' + v.reference + ' — AI suggestion, in the queue ]', false, true);
       else if (!detection.stale && autoPush && (item.confidence || 0) >= AUTO_PUSH_MIN_CONFIDENCE) {
-        var why = holdBack(item, detection.source, meta.heardAt);
+        var why = holdBack(item, detection.source, meta.heardAt) || rehearConflict(item, meta);
         if (why) appendTranscription('[ ' + v.reference + ' in the queue — ' + why + ' ]', false, true);
-        else await pushVerse(item, false, 'auto', meta.trace);
+        else { noteSpeechPush(item.reference, meta.heardAt); await pushVerse(item, false, 'auto', meta.trace); }
       }
     }
   }
@@ -1581,7 +1599,9 @@ async function handleDetection(detection, meta) {
     }
     appendTranscription('[ "' + said + '" → ' + nav.reference + ' ]', false, true);
     if (meta.heardAt && meta.heardAt < lastScreenChange) { appendTranscription('[ "' + said + '" ignored — the screen changed after it was said ]', false, true); return; }
-    if (autoPush) await pushVerse(nav, false, 'cue', meta.trace); else addToQueue(nav);
+    var cueConflict = rehearConflict(nav, meta);
+    if (cueConflict) { addToQueue(nav); appendTranscription('[ ' + nav.reference + ' in the queue — ' + cueConflict + ' ]', false, true); return; }
+    if (autoPush) { noteSpeechPush(nav.reference, meta.heardAt); await pushVerse(nav, false, 'cue', meta.trace); } else addToQueue(nav);
     return;
   }
 
@@ -1672,11 +1692,13 @@ function setApiStatus(state, message) {
   var audioStats = { captionEnds: 0, captionRebuilds: 0, captionGapChunks: 0, fragmentsHeld: 0, fragmentsJoined: 0,
     whisperSent: 0, whisperStaleSkipped: 0, whisperTimeouts: 0 };
   window.DiVerseAudioReport = function() { var r = Object.assign({}, audioStats); console.info('[Di.Verse audio counters]', r); return r; };
-  // job: { pcm, rate, session, primary, heardAt, focus, gap, redundant }
+  // job: { pcm, rate, session, primary, heardAt, focus, gap, redundant, audioFrom }
+  // audioFrom: when the chunk's audio began (default: its end minus its length)
   function whisperEnqueue(job) {
     transcribeChain = transcribeChain.then(function() {
       if (job.redundant && Date.now() - job.heardAt > WHISPER_REDUNDANT_MAX_AGE_MS) { audioStats.whisperStaleSkipped++; return; }
-      return sendPCMToWhisper(job.pcm, job.rate, job.session, job.primary, job.heardAt, job.focus, job.gap);
+      var audioFrom = job.audioFrom || job.heardAt - job.pcm.length / job.rate * 1000;
+      return sendPCMToWhisper(job.pcm, job.rate, job.session, job.primary, job.heardAt, job.focus, job.gap, audioFrom);
     });
   }
 
@@ -2037,7 +2059,9 @@ function setApiStatus(state, message) {
 
   // primary: the captions missed this sentence, so Whisper's text is the transcript
   // focus: a second listen to an unclear moment the captions already wrote
-  async function sendPCMToWhisper(pcmInt16, rate, mySession, primary, heardAt, focus, gap) {
+  // audioFrom: when this audio began; with !primary it is a re-hearing (recheck) of captioned words
+  async function sendPCMToWhisper(pcmInt16, rate, mySession, primary, heardAt, focus, gap, audioFrom) {
+    var recheck = !primary;
     // queued from a session that has since stopped: don't spend quota on it,
     // and don't make the next session's first sentence wait behind it
     if (sessionId !== mySession) return;
@@ -2083,7 +2107,7 @@ var base64 = btoa(binary);
       // but no cue is acted on from it (the captions may have acted on it already)
       if (gap) {
         appendTranscription('[ captions restarting — Whisper heard: "' + text + '" ]', false, true);
-        detectScripture(text, '', activeTranslation, mySession, true, { heardAt: heardAt });
+        detectScripture(text, '', activeTranslation, mySession, true, { heardAt: heardAt, recheck: true, audioFrom: audioFrom });
         return;
       }
 
@@ -2091,14 +2115,14 @@ var base64 = btoa(binary);
       // faster); Whisper then quietly double-checks for references they missed
       if (focus) {
         appendTranscription('[ listened again: "' + text + '" ]', false, true);
-        detectScripture(text, transcriptionContext.slice(-2).join(' '), activeTranslation, mySession, true, { utt: 'f' + (focusN++), via: 'focus', heardAt: heardAt });
+        detectScripture(text, transcriptionContext.slice(-2).join(' '), activeTranslation, mySession, true, { utt: 'f' + (focusN++), via: 'focus', heardAt: heardAt, recheck: true, audioFrom: audioFrom });
         return;
       }
       if (!primary && captionsHealthy()) {
         if (whisperAlways) {
           appendTranscription('[WHISPER CHECK · ' + (result.provider || 'provider') + (result.model ? ' · ' + result.model : '') + '] ' + text, false, true);
         }
-        detectScripture(text, '', activeTranslation, mySession, true, { heardAt: heardAt });
+        detectScripture(text, '', activeTranslation, mySession, true, { heardAt: heardAt, recheck: true, audioFrom: audioFrom });
         return;
       }
 
@@ -2110,7 +2134,7 @@ var base64 = btoa(binary);
 
       // Detection runs alongside: a slow verse lookup must never hold up the
       // transcription of what the preacher says next
-      detectScripture(text, transcriptionContext.slice(0, -1).join(' '), activeTranslation, mySession, true, { utt: 'w' + (whisperUtt++), via: 'whisper', heardAt: heardAt, transcribedAt: Date.now() });
+      detectScripture(text, transcriptionContext.slice(0, -1).join(' '), activeTranslation, mySession, true, { utt: 'w' + (whisperUtt++), via: 'whisper', heardAt: heardAt, transcribedAt: Date.now(), recheck: recheck, audioFrom: audioFrom });
       queueForAI(text, mySession);
 
     } catch(err) {
@@ -2168,7 +2192,7 @@ var base64 = btoa(binary);
       if (!detection.error) setApiStatus('ok');
       // registered only if this result is pushed (pushVerse gives it its id)
       var trace = { origin: 'speech', t: { heard: opts.heardAt || sentAt, transcribed: opts.transcribedAt || sentAt, detectSent: sentAt, detected: Date.now() }, screens: [] };
-      await handleDetection(detection, { utt: opts.utt, heardAt: opts.heardAt || sentAt, saidFrom: opts.saidFrom || 0, trace: trace });
+      await handleDetection(detection, { utt: opts.utt, heardAt: opts.heardAt || sentAt, saidFrom: opts.saidFrom || 0, recheck: !!opts.recheck, audioFrom: opts.audioFrom || 0, trace: trace });
     } catch (err) {
       console.error('[Detect Error]', err);
       setApiStatus(String(err.message).includes('fetch') ? 'offline' : 'fail');
@@ -2284,7 +2308,8 @@ var base64 = btoa(binary);
     // the unclear sentence itself, if it ended moments ago and Whisper hasn't heard it
     if (lastChunk && !lastChunk.sent && Date.now() - lastChunk.at < 6000) {
       var c = lastChunk; c.sent = true;
-      whisperEnqueue({ pcm: c.pcm, rate: c.rate, session: mySession, primary: false, heardAt: focusHeardAt(c, trigger), focus: true, gap: false, redundant: true });
+      whisperEnqueue({ pcm: c.pcm, rate: c.rate, session: mySession, primary: false, heardAt: focusHeardAt(c, trigger), focus: true, gap: false, redundant: true,
+        audioFrom: c.at - c.pcm.length / c.rate * 1000 });
     }
   }
   // A second listen re-hears the sentence that sounded unclear, so its answer

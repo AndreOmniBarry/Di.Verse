@@ -217,6 +217,62 @@ const expect = [];
   cueCheck('a late second listen does not replace scripture said after it', fs2.screen === 'Philippians 4:13' && fs2.again === before + 1,
     `screen ${fs2.screen}, second listens ${fs2.again - before}, queue ${JSON.stringify(fs2.queue)}`);
   whisperDelay = 0;
+
+  // 2 December: a verse the captions had put up was replaced automatically by
+  // a different reading of the same words (Isaiah 59:19 -> 59:9, Hebrews 12:7
+  // -> 1 Timothy 2:7). Whisper re-hearing audio the captions already wrote
+  // (double-check, caption-gap check, listening harder) is a second opinion on
+  // the same sentence: when it disagrees with what the captions just showed,
+  // that is ambiguous, so it waits in the queue. What the captions missed
+  // entirely still goes up.
+  console.log('— Whisper re-hearing the same words cannot replace the captions\' verse —');
+  // the audio of the sentence the captions just wrote, sent to Whisper as the page sends it
+  const rehear = (kind, endedAgoMs) => op.evaluate(([kind, ago]) => { var at = Date.now() - ago, pcm = new Int16Array(16000 * 3);
+    whisperEnqueue({ pcm: pcm, rate: 16000, session: sessionId, primary: false, heardAt: at, focus: kind === 'focus', gap: kind === 'gap', redundant: true });
+    return transcribeChain; }, [kind, endedAgoMs]);
+  const disagreements = [
+    ['double-check', 'turn with me to Isaiah 59:19', 'Isaiah 59:19', 'turn with me to Isaiah 59 verse 9', 'Isaiah 59:9'],
+    ['gap', 'turn with me to Hebrews 12:7', 'Hebrews 12:7', 'turn with me to first Timothy 2:7', '1 Timothy 2:7'],
+    ['focus', 'turn with me to Isaiah 59:19', 'Isaiah 59:19', 'Isaiah 59 verse 9', 'Isaiah 59:9'],
+  ];
+  for (const [kind, said, ref, misheard, wrong] of disagreements) {
+    await onAir('psalm 23 1'); await resetFocus(); whisperText = misheard; whisperCalls = 0;
+    await caption(said, await op.evaluate(() => Date.now() - 2500));
+    await op.waitForFunction(r => currentVerse && currentVerse.reference === r, ref, { timeout: 3000 }).catch(() => {});
+    await op.waitForTimeout(100);
+    await rehear(kind, 0);                                  // its audio ended just after the caption final
+    await op.waitForTimeout(400);
+    fs2 = await focusState();
+    cueCheck(`${kind}: Whisper's "${wrong}" does not replace the captions' ${ref}`, fs2.screen === ref && fs2.queue.includes(wrong) && whisperCalls === 1,
+      `screen ${fs2.screen}, queue ${JSON.stringify(fs2.queue)}, Whisper calls ${whisperCalls}`);
+  }
+  // the captions found nothing in the sentence: Whisper's reference still goes up
+  await onAir('psalm 23 1'); await resetFocus(); whisperText = 'turn with me to Isaiah 59:19'; whisperCalls = 0;
+  await caption('and when the enemy shall come in', await op.evaluate(() => Date.now() - 2500));
+  await op.waitForTimeout(200);
+  await rehear('double-check', 0);
+  await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Isaiah 59:19', null, { timeout: 3000 }).catch(() => {});
+  fs2 = await focusState();
+  cueCheck('a reference only Whisper heard still goes up', fs2.screen === 'Isaiah 59:19', `screen ${fs2.screen}, queue ${JSON.stringify(fs2.queue)}`);
+  // agreeing with the captions changes nothing
+  await onAir('psalm 23 1'); await resetFocus(); whisperText = 'turn with me to Isaiah 59:19'; whisperCalls = 0;
+  await caption('turn with me to Isaiah 59:19', await op.evaluate(() => Date.now() - 2500));
+  await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Isaiah 59:19', null, { timeout: 3000 }).catch(() => {});
+  const pushesBefore = await op.evaluate(() => { window.__pushes = 0; return 0; });
+  await rehear('double-check', 0); await op.waitForTimeout(400);
+  fs2 = await focusState();
+  const agreePushes = await op.evaluate(() => window.__pushes);
+  // Luke 9:56 came up again and again: the preacher's own repeated wording
+  // ("not come to destroy men's lives, but to save them") matches it. A quote
+  // waits in the queue (0.92 < 0.93), one card however often it is said.
+  await onAir('psalm 23 1'); await resetFocus();
+  await op.evaluate(() => { window.__pushes = 0; });
+  for (const t of ["for the Son of man is not come to destroy men's lives but to save them", 'church hear me the Son of man is not come to destroy mens lives but to save them',
+    "he is not come to destroy men's lives but to save them"]) { await caption(t, await op.evaluate(() => Date.now() - 2000)); await op.waitForTimeout(150); }
+  const luke = await op.evaluate(() => ({ screen: currentVerse && currentVerse.reference, pushes: window.__pushes, cards: queue.filter(q => q.reference === 'Luke 9:56').length }));
+  cueCheck('a repeated quotation (Luke 9:56) is queued once and never pushed on its own', luke.screen === 'Psalms 23:1' && luke.pushes === 0 && luke.cards === 1,
+    `screen ${luke.screen}, pushes ${luke.pushes}, Luke 9:56 cards ${luke.cards}`);
+  cueCheck('Whisper agreeing with the captions pushes nothing again', fs2.screen === 'Isaiah 59:19' && agreePushes === pushesBefore, `screen ${fs2.screen}, pushes ${agreePushes}`);
   await b.close();
   const want = {
     'final of that whole sentence arrives': '(none)',          // the quote waits in the queue (checked below)
