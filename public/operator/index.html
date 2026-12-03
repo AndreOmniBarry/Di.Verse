@@ -662,6 +662,9 @@ function connectWS() {
     }
     if (msg.action === 'NOTICE') noteOnce(msg.message);
     if (msg.action === 'SERMON_NOTES' && window.sermonNotesMessage) sermonNotesMessage(msg.notes);
+    // the note on the screens, as the server has it (reloads, second Operator pages, Clear)
+    if (msg.action === 'RENDER_ACK') traceAck(msg);
+    if (msg.action === 'NOTE_STATE') { window.__noteState = msg.state; if (window.sermonNoteState) sermonNoteState(msg.state); }
     if (msg.action === 'TRANSLATION_CHANGE') setTranslation(msg.translation, true);
     if (msg.action === 'AUDIO_BRIDGE_STATUS') {
       remoteAudioBridgeConnected = !!msg.connected;
@@ -1350,11 +1353,46 @@ function holdBack(item, source, heardAt) {
 var onScreen = null; // { type: 'verse', item } | { type: 'slide', index }
 
 // why: auto | cue | queue | step | manual | mode | upgrade — for the session report
-async function pushVerse(item, sameVerse, why) {
+// ===== End-to-end trace (speech → detection → push → each screen painted) =====
+// One id per spoken result (or per manual push), carried with the push to the
+// screens; each screen acknowledges once painted. Timestamps are this page's
+// clock; a screen reports only its own receive-to-paint duration, so a screen
+// computer with a different clock cannot distort the totals. Kept in memory:
+// ids and milliseconds, never wording, references or audio.
+var traceSeq = 0, traces = {}, traceOrder = [];
+function newTrace(origin, t) {
+  var trace = { id: 't' + Date.now().toString(36) + '-' + (++traceSeq), origin: origin, t: t || {}, screens: [] };
+  traces[trace.id] = trace; traceOrder.push(trace.id);
+  while (traceOrder.length > 100) delete traces[traceOrder.shift()];
+  return trace;
+}
+function traceAck(msg) {
+  var trace = traces[msg.id];
+  if (!trace) return;
+  var at = Date.now(), t = trace.t;
+  trace.screens.push({ screen: String(msg.screen || 'screen').slice(0, 40), renderMs: msg.renderMs, ackAt: at });
+  if (trace.screens.length > 1) return;   // stage figures once, from the first screen to paint
+  if (t.pushStart) dvLatencyRecord('e2e.pushToPainted', at - t.pushStart);
+  dvLatencyRecord('e2e.screenPaint', msg.renderMs);
+  if (t.heard && trace.origin !== 'manual') dvLatencyRecord('e2e.speechToPainted', at - t.heard);
+}
+window.DiVerseTraceLog = function() {
+  return traceOrder.map(function(id) {
+    var tr = traces[id], t = tr.t, base = t.heard || t.pushStart || 0, rel = {};
+    for (var k in t) rel[k] = t[k] - base;
+    return { id: id, origin: tr.origin, stagesMs: rel, screens: tr.screens.map(function(s) { return { screen: s.screen, paintMs: s.renderMs, afterPushMs: t.pushStart ? s.ackAt - t.pushStart : null, afterSpeechMs: t.heard ? s.ackAt - t.heard : null }; }) };
+  });
+};
+
+async function pushVerse(item, sameVerse, why, trace) {
   if (followSinger && !sameVerse) { setFollow(false); noteOnce('Follow the singer paused while a verse is on screen — tick it again for the next song.'); }
+  if (!trace) trace = newTrace(why === 'auto' || why === 'cue' ? 'speech' : 'manual');
+  else if (!trace.id) { var reg = newTrace(trace.origin, trace.t); trace = reg; }
+  trace.t.pushStart = Date.now();
   try {
     var res = await broadcast({
       action: 'SHOW_VERSE',
+      trace: { id: trace.id },
       why: why || (sameVerse ? 'mode' : (item.type === 'manual' ? 'manual' : 'queue')),
       listening: isListening,
       detected: item.type !== 'manual',
@@ -1365,6 +1403,7 @@ async function pushVerse(item, sameVerse, why) {
       fontSize: currentFontSize
     });
     if (!res.ok) throw new Error('Push HTTP ' + res.status);
+    trace.t.pushAck = Date.now();
     if (why !== 'mode' && why !== 'upgrade') screenChanged(item.reference);
     currentVerse = item; refOnScreen = null;
     onScreen = { type: 'verse', item: item };
@@ -1463,11 +1502,13 @@ async function handleDetection(detection, meta) {
       // the queue instead of covering the lyrics
       else if (followSinger && activeSong && detection.source === 'quote') appendTranscription('[ ' + v.reference + ' quoted in the song — in the queue ]', false, true);
       // the AI window looks back over several sentences: its finds wait in the queue
-      else if (!/^(parser|quote|finder|attention)$/.test(detection.source || '')) appendTranscription('[ ' + v.reference + ' — AI suggestion, in the queue ]', false, true);
+      // (also when the server read a reference in that window with the parser:
+      // it may be an older one that was already shown, e.g. John 3:16 before Ephesians 2:8)
+      else if (meta.aiWindow || !/^(parser|quote|finder|attention)$/.test(detection.source || '')) appendTranscription('[ ' + v.reference + ' — AI suggestion, in the queue ]', false, true);
       else if (!detection.stale && autoPush && (item.confidence || 0) >= AUTO_PUSH_MIN_CONFIDENCE) {
         var why = holdBack(item, detection.source, meta.heardAt);
         if (why) appendTranscription('[ ' + v.reference + ' in the queue — ' + why + ' ]', false, true);
-        else await pushVerse(item, false, 'auto');
+        else await pushVerse(item, false, 'auto', meta.trace);
       }
     }
   }
@@ -1537,7 +1578,7 @@ async function handleDetection(detection, meta) {
     }
     appendTranscription('[ "' + said + '" → ' + nav.reference + ' ]', false, true);
     if (meta.heardAt && meta.heardAt < lastScreenChange) { appendTranscription('[ "' + said + '" ignored — the screen changed after it was said ]', false, true); return; }
-    if (autoPush) await pushVerse(nav, false, 'cue'); else addToQueue(nav);
+    if (autoPush) await pushVerse(nav, false, 'cue', meta.trace); else addToQueue(nav);
     return;
   }
 
@@ -2065,7 +2106,7 @@ var base64 = btoa(binary);
 
       // Detection runs alongside: a slow verse lookup must never hold up the
       // transcription of what the preacher says next
-      detectScripture(text, transcriptionContext.slice(0, -1).join(' '), activeTranslation, mySession, true, { utt: 'w' + (whisperUtt++), via: 'whisper', heardAt: heardAt });
+      detectScripture(text, transcriptionContext.slice(0, -1).join(' '), activeTranslation, mySession, true, { utt: 'w' + (whisperUtt++), via: 'whisper', heardAt: heardAt, transcribedAt: Date.now() });
       queueForAI(text, mySession);
 
     } catch(err) {
@@ -2121,7 +2162,9 @@ var base64 = btoa(binary);
       if (!detectRes.ok) { setApiStatus('fail'); return; }
       var detection = await detectRes.json();
       if (!detection.error) setApiStatus('ok');
-      await handleDetection(detection, { utt: opts.utt, heardAt: opts.heardAt || sentAt });
+      // registered only if this result is pushed (pushVerse gives it its id)
+      var trace = { origin: 'speech', t: { heard: opts.heardAt || sentAt, transcribed: opts.transcribedAt || sentAt, detectSent: sentAt, detected: Date.now() }, screens: [] };
+      await handleDetection(detection, { utt: opts.utt, heardAt: opts.heardAt || sentAt, trace: trace });
     } catch (err) {
       console.error('[Detect Error]', err);
       setApiStatus(String(err.message).includes('fetch') ? 'offline' : 'fail');
@@ -2163,7 +2206,8 @@ var base64 = btoa(binary);
     try {
       var res = await fetch('/api/detect', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: text, context: earlier, activeTranslation: activeTranslation, ai: true, cues: false }) });
-      if (sessionId === mySession && res.ok) await handleDetection(await res.json());
+      // rolling-window finds look back over several sentences: they wait in the queue, never go up by themselves
+      if (sessionId === mySession && res.ok) await handleDetection(await res.json(), { aiWindow: true });
     } catch (e) {}
     aiBusy = false;
     if (sessionId === mySession) scheduleAI(mySession);
@@ -2544,7 +2588,7 @@ var base64 = btoa(binary);
   var notes = [], noteOnAir = null, noteTimer = null, editing = null;
   var KIND = { title: 'Sermon title', highlight: 'Highlight' };
   function kindLabel(n) { return n.kind === 'point' ? (n.number ? 'Point ' + n.number : 'Point') : KIND[n.kind]; }
-  function textOf(n) { return n.display || n.original; }
+  function textOf(n) { return n.display || n.original || n.text || ''; }
 
   window.loadNotes = function() {
     return api('GET', '/api/sermon').then(function(d) {
@@ -2627,7 +2671,7 @@ var base64 = btoa(binary);
       .then(function(r) { upsert([r.note]); setNoteOnAir(r.note, r.durationMs); }).catch(fail);
   };
   window.hideNote = function() {
-    if (!noteOnAir) return;
+    if (!noteOnAir && !$('noteOnAir').classList.contains('show')) return;
     api('POST', '/api/sermon/hide').catch(fail);
     setNoteOnAir(null);
   };
@@ -2642,9 +2686,12 @@ var base64 = btoa(binary);
     }
     renderNotes();
   }
-  window.sermonScreen = function(msg) {   // ON_SCREEN from the server: another operator page showed or hid a note
-    if (msg && msg.note === null && noteOnAir) setNoteOnAir(null);
+  // NOTE_STATE from the server: what the screens really show (null = no note)
+  window.sermonNoteState = function(st) {
+    if (!st || !st.note) { if (noteOnAir || $('noteOnAir').classList.contains('show')) setNoteOnAir(null); return; }
+    setNoteOnAir(st.note, st.durationMs);
   };
+  if (window.__noteState !== undefined) sermonNoteState(window.__noteState);
   window.addManualNote = function() {
     var kind = $('noteKind').value, text = $('noteText').value.trim();
     if (!text) { $('noteText').focus(); return; }
