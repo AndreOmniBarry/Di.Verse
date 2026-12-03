@@ -132,15 +132,27 @@ Sentences Whisper alone heard (captions missed them) and caption-gap checks are 
 
 Measured in Chromium with a fake device, synthetic speech and controlled Whisper delays (the `mic-lifecycle` suite). These are pipeline measurements, not church hardware. The timings are kept in memory only (`DiVerseLatencyReport()`), with no wording and no audio. The counters are in `DiVerseAudioReport()`.
 
-| Stage | How measured | Result |
+| Stage | How measured | Result (median / p95) |
 |---|---|---|
-| End of speech → audio chunk | Natural-pause cut (by design) | 0.65 s of silence + up to one 128-sample block |
-| Chunk → Whisper request sent (queue wait) | `whisper.queueWait`; with 6 s requests and double-check | see `docs/qa/evidence/audio-v1.12.1/mic-lifecycle-after.json` |
-| Whisper request (round trip) | `whisper.request` | the mock's chosen delay plus about 10 ms |
-| Caption final → queue | `caption-path-not-blocked-by-whisper` | about 60 ms, even with a Whisper backlog |
-| Caption restart gap | `caption.restartGap` | 250 ms + Chrome start-up (1.5 s simulated) |
-| Translation switch | `translation.switch` | measured in the translations suite |
-| Detection round trip | `detect.captions`, `detect.interim`, `detect.whisper` | tens of ms on the local server |
+| End of speech → audio chunk | Natural-pause cut, by design | 0.65 s of silence + at most one 128-sample block |
+| Microphone start → first audio | `mic.firstAudioHeartbeat` (Track A) | 99 ms / 120 ms |
+| Chunk → Whisper request sent (queue wait) | `whisper.queueWait`, all scenarios incl. 6 s requests | 0 ms / 8.4 s |
+| Whisper request (round trip) | `whisper.request`, the mock answers in 0.3 s or 6 s | 315 ms / 6.0 s |
+| End of speech → Whisper text | `whisper.heardToText` | 318 ms / 14.4 s (the 14 s case is captions blocked with 6 s requests, the deliberate stress case) |
+| Double-check requests, wait before send (6 s requests) | `double-check-backlog-bounded` | 6.7 s / 8.4 s (rc2: 7.0 s / 14.1 s) |
+| Primary Whisper sentences, wait before send (captions blocked, 6 s requests) | `slow-transcription-backlog` | 5.6 s / 11.3 s, unchanged by design: never skipped, never reordered |
+| Caption final → queue, with a Whisper backlog | `caption-path-not-blocked-by-whisper` | 55 ms |
+| Caption restart gap | `caption.restartGap` | 250 ms / 1.75 s (1.5 s Chrome start-up simulated) |
+| Detection round trip | `detect.captions` / `detect.interim` / `detect.whisper` | 15 / 8 / 13.5 ms median (local server) |
+| Translation switch, request to done | `translation.switch`, translations suite | 11 ms / 1.5 s (the slow case is a deliberately delayed ASV lookup) |
+
+Counters from the same run (`DiVerseAudioReport()`):
+- 6 Chrome caption ends and 4 rebuilds;
+- 7 captioned sentences sent to Whisper because captions were restarting;
+- 5 fragments held, 4 joined to their sentence;
+- 34 Whisper requests sent, 3 stale double-checks skipped, 1 timeout.
+
+Evidence: `docs/qa/evidence/audio-v1.12.1/mic-lifecycle-after.json` and `docs/qa/evidence/audio-v1.12.1/translations-after.log`.
 
 ## Handoff (contracts and backend requests)
 
