@@ -4,37 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Di.Verse — Windows Audio Bridge</title>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/design/lushly.css">
 <style>
-:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#090b18;color:#edf0ff}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at top,#171d38,#090b18 60%)}
-main{width:min(620px,100%);background:#12172a;border:1px solid #313b5c;border-radius:18px;padding:28px;box-shadow:0 24px 80px #0008}
-.eyebrow{color:#9da9d3;font-size:12px;letter-spacing:.15em;text-transform:uppercase;font-weight:700}
-h1{font-size:28px;margin:8px 0 10px}p{color:#b9c2df;line-height:1.55}
-label{display:block;margin:22px 0 8px;color:#d8def6;font-size:14px;font-weight:650}
-select{width:100%;background:#090e20;color:white;border:1px solid #465479;border-radius:9px;padding:13px;font-size:15px}
-.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
-button{border:0;border-radius:9px;padding:12px 17px;font-weight:750;font-size:14px;cursor:pointer}
-button:disabled{opacity:.4;cursor:not-allowed}.primary{background:#e2bb4f;color:#141522}.secondary{background:#273252;color:#eaf0ff}.stop{background:#6a2734;color:#fff}
-.status{margin-top:20px;padding:13px 14px;border-radius:10px;background:#0b1020;border:1px solid #313b5c;color:#b6c2e7;font-size:14px}
-.status.ok{border-color:#28785d;color:#8fe0bd}.status.bad{border-color:#a34a5a;color:#ffc0c8}
-.meter{height:8px;background:#252d47;border-radius:99px;overflow:hidden;margin-top:14px}.fill{height:100%;width:0;background:linear-gradient(90deg,#44c99a,#e2bb4f);transition:width .1s}
-.small{font-size:12px;color:#8793b7;margin-top:15px}.warning{color:#e2c986}.hidden{display:none}
+/* Windows audio bridge, in Lushly. Runs in Chrome or Edge on the vMix PC. */
+body.lushly{display:grid;place-items:center;padding:var(--s-6) var(--s-4);background:radial-gradient(ellipse at top,var(--ink-3),var(--ink-1) 60%) fixed}
+.ab{width:min(40rem,100%);padding:var(--s-8) var(--s-8) var(--s-6)}
+.ab h1{font-size:var(--t-3xl);margin:var(--s-2) 0 var(--s-3)}
+.ab p{color:var(--tx-2);line-height:1.55}
+.ab label{display:block;margin:var(--s-6) 0 var(--s-2);color:var(--tx-1);font-size:var(--t-sm);font-weight:600}
+.ab select{width:100%;height:var(--row-lg);padding:0 var(--s-3);border-radius:var(--r-md);background:var(--vellum-sunk);border:1px solid var(--ln-2);color:var(--tx-1);font:400 var(--t-md)/1 var(--f-ui)}
+.ab select:focus{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft);outline:none}
+.actions{display:flex;gap:var(--s-2);flex-wrap:wrap;margin-top:var(--s-4)}
+.ab-meter{height:0.5rem;background:var(--ink-5);border-radius:99px;overflow:hidden;margin-top:var(--s-4)}
+.ab-meter .fill{height:100%;width:0;background:var(--ok);transition:width .1s}
+.status{display:flex;margin-top:var(--s-5);padding:var(--s-3) var(--s-4);border-radius:var(--r-md);background:var(--vellum-sunk);border:1px solid var(--ln-2);color:var(--tx-2);font-size:var(--t-sm);line-height:1.45}
+.status.ok{background:var(--ok-soft);border-color:color-mix(in srgb,var(--ok) 35%,transparent);color:var(--tx-1)}
+.status.bad{background:var(--ft-soft);border-color:color-mix(in srgb,var(--ft) 35%,transparent);color:var(--tx-1)}
+.status.ok::before,.status.bad::before{content:"";flex:none;width:.5rem;height:.5rem;margin:.4em .6rem 0 0;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+.status.bad::before{background:var(--ft);box-shadow:0 0 0 3px var(--ft-soft)}
+.small{font-size:var(--t-xs);color:var(--tx-3);margin-top:var(--s-4);line-height:1.5}.warning{color:var(--at)}.hidden{display:none}
+@media (prefers-reduced-motion: reduce){.ab-meter .fill{transition:none}}
 </style>
 </head>
-<body>
-<main>
+<body class="lushly">
+<main class="vellum ab">
   <div class="eyebrow">Di.Verse · Secure local audio link</div>
   <h1>Windows audio input</h1>
   <p>Choose the Focusrite input used by vMix on this computer. Di.Verse will receive the audio over your church LAN and transcribe it on the Mac.</p>
   <label for="inputSelect">Audio input device</label>
   <select id="inputSelect"><option value="">Find audio inputs first…</option></select>
   <div class="actions">
-    <button class="secondary" id="findBtn">Find inputs</button>
-    <button class="primary" id="startBtn" disabled>Start sending audio</button>
-    <button class="stop" id="stopBtn" disabled>Stop</button>
+    <button class="btn lg" id="findBtn">Find inputs</button>
+    <button class="btn lg accent" id="startBtn" disabled>Start sending audio</button>
+    <button class="btn lg danger" id="stopBtn" disabled>Stop</button>
   </div>
-  <div class="meter"><div class="fill" id="meterFill"></div></div>
-  <div class="status" id="status">Not connected. Click “Find inputs” to allow microphone access and list the Focusrite device.</div>
+  <div class="ab-meter" aria-hidden="true"><div class="fill" id="meterFill"></div></div>
+  <div class="status" id="status" role="status" aria-live="polite">Not connected. Click “Find inputs” to allow microphone access and list the Focusrite device.</div>
   <div class="small">Keep this browser tab open during the service. Do not select “Stereo Mix” or the computer microphone unless that is the actual vMix/Focusrite feed.</div>
   <div class="small warning">This page does not change vMix routing or its Master audio mix. It only captures the input device you select here.</div>
 </main>

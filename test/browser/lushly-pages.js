@@ -14,6 +14,7 @@
 const { spawn, execSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
 const assert = require('assert');
+const { contrastScan } = require('./contrast');
 let chromium;
 try { chromium = require('playwright').chromium; } catch (e) { chromium = require(execSync('npm root -g').toString().trim() + '/playwright').chromium; }
 const ROOT = path.join(__dirname, '..', '..');
@@ -175,6 +176,26 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok(await p.getAttribute('#app', 'data-sidebar') === 'collapsed', 'collapsed state remembered');
     await p.evaluate(() => localStorage.clear());
     await p.close();
+
+    console.log('— Contrast (WCAG 2.2 AA), whole page, four modes —');
+    const bat = await (await fetch(base + '/api/audio-bridge/connector.bat')).text();
+    const bridgeToken = (bat.match(/audio-bridge\?token=([a-f0-9]{48})/) || [])[1];
+    ok(bridgeToken, 'audio bridge pairing link available');
+    const cc = await b.newContext({ viewport: { width: 1440, height: 900 } });
+    for (const [theme, contrast] of [['dark', 'normal'], ['light', 'normal'], ['dark', 'high'], ['light', 'high']]) {
+      let fails = [];
+      for (const url of ['/setup/', '/admin', '/admin/bibles.html', '/about', '/audio-bridge?token=' + bridgeToken]) {
+        const q = await cc.newPage(); q.on('pageerror', e => errs.push(url + ': ' + e.message));
+        await q.goto(base + url);
+        await q.evaluate(([t, c]) => localStorage.setItem('diverse.appearance', JSON.stringify({ theme: t, contrast: c, motion: 'reduced' })), [theme, contrast]);
+        await q.reload(); await q.waitForTimeout(900);
+        if (url === '/admin' && await q.$('.song-item')) { await q.click('.song-item'); await q.waitForTimeout(400); }
+        fails = fails.concat((await q.evaluate(contrastScan, true)).map(f => url.split('?')[0] + ': ' + f));
+        await q.close();
+      }
+      ok(fails.length === 0, theme + (contrast === 'high' ? ' high contrast' : '') + ': all text on the supporting pages meets AA' + (fails.length ? '\n      ' + fails.slice(0, 12).join('\n      ') : ''));
+    }
+    await cc.close();
 
     console.log('— Small windows, zoom and text size —');
     for (const [w, h, dpr, extra] of [[1024, 640, 1, ''], [1280, 720, 1.25, ''], [1366, 768, 1.5, ''], [1440, 900, 2, ''], [1280, 800, 1, 'scale']]) {

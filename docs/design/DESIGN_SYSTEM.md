@@ -224,6 +224,27 @@ below 90 rem), timeline.
   trigger (⌘K). On the Operator it also carries translation, display mode
   and Clear.
 
+**As built (Phase 2).** `public/design/app-frame.js` builds the frame on any
+page that opts in with `<body class="lushly" data-page data-title>` and
+`#app.app > main.app-main` (an optional `#pageActions` moves into the command
+bar). Sidebar: Live Operator; Library: Bibles, Songs; System: Health &
+Reports, Settings; footer: About, Collapse. Status comes from
+`GET /api/status` (`version`, `screens`, `staleScreens`, `operatorOpen`,
+answered from memory, polled every 10 s while the page is visible). The
+server holds no listening state, so the supporting pages show only what it
+knows. Appearance lives in `localStorage` `diverse.appearance` and follows
+across tabs. Links keep `?token=`.
+
+**The Operator** does not use the frame. Its Lushly interface
+(`operator-lushly.css`, `operator-lushly.js`) is a skin over the Classic
+markup, loaded only when Settings, then Interface, is set to Lushly (or for
+one visit with `?ui=lushly`). The Classic colour names point at Lushly
+tokens through `.lushly-tokens` on `<html>`, a token-only scope that leaves
+the Operator's own `.field` and `.palette` classes alone. Its overlays sit
+in a `.lushly` host. The Status Aperture groups the Classic WS, API and
+listening indicators and adds Screens; the On Screen header lights while
+something is displayed; from 1800 CSS px the queue gets its own column.
+
 **Controls**: `.btn` (default, `.accent` primary gold, `.quiet`, `.danger`,
 `.lg`, `.icon-only`), `.kbd`, `.field` (with icon, `.lg`), `.seg` segmented
 control (`aria-pressed`), `.switch`.
@@ -274,7 +295,12 @@ on its own — matching the v1.12.1 behaviour.
   exactly**: `/` quick search · Space push selected · R push reference ·
   O open story · Esc clear · M display mode · ←/→ and PageUp/PageDown verse ·
   Shift+←/→ chapter · ↑/↓ queue · +/− font size · H hide note · Alt+1…7 views.
-  Added: **⌘K / Ctrl+K** command palette, **⌘\ / Ctrl+\\** sidebar.
+  Added: **⌘K / Ctrl+K** command palette, **⌘\ / Ctrl+\\** sidebar (on
+  the Operator: folds the section rail). Both are Lushly-only; with the
+  palette open, Esc closes it and never clears the screens.
+- Measured, not assumed: `test/browser/contrast.js` checks every visible
+  text node against the background behind it, in all four modes, on every
+  Operator section and every supporting page.
 - Appearance preferences: theme (dark, light, system), contrast (normal,
   high), density (compact, comfortable, spacious), motion (system, reduced),
   UI scale.
