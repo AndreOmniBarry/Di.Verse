@@ -350,7 +350,7 @@ router.post('/detect', async (req, res) => {
       if (!validation.valid) {
         if (validation.code === 'BOOK_NOT_FOUND') return answer({ type: 'none' });
         const near = navigation.nearest(validation.normalised || book, parseInt(chapter), parseInt(verse));
-        attention.noteCandidates(near);
+        if (contextIsCurrent && attention.isCurrent(heardAt)) attention.noteCandidates(near, heardAt);
         return answer({ type: 'implicit', source: 'nearest', candidates: near.map(n => ({ book: n.book, chapter: n.chapter, verse: n.verse, confidence: 0.55, snippet: n.why })) });
       }
 
