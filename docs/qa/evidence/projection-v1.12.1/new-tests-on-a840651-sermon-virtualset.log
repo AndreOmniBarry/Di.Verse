@@ -1,0 +1,43 @@
+  ✓ Alt+1 to Alt+7 open each of the seven sections
+  ✓ the program column (on screen, queue, push) stays visible
+  ✓ a spoken point appears as a suggestion in Live Control
+  ✓ the Sermon Notes badge counts it
+  ✓ Show puts the point on screen
+  ✓ the verse is still on screen under the note
+  ✓ the program column shows the note is on air
+  ✓ H hides the note
+  ✓ hiding the note leaves the verse on screen
+  ✓ the title suggestion offers Show 10 s
+  ✓ the title shows for 10 seconds
+  ✓ the screen labels it as the sermon title
+  ✓ a reference that does not exist is refused
+  ✓ a manual highlight is added with its reference
+  ✓ edited wording keeps what was heard
+  ✓ notes are all there after reloading the Operator page
+  ✓ the page reopens on the last section
+  ✓ the preview shows the draft profile
+  ✓ the live screen is unchanged while previewing
+  ✓ Take live applies the profile on the screen
+  ✓ the display mode follows the profile (cinematic)
+  ✓ the Operator mode button shows the new mode
+  ✓ split at 4K: camera window left (2.5%, 46%), scripture right
+  ✓ Presentation History lists the verse and the note
+— Notes and scripture stay distinct —
+  ✗ a note never covers the scripture reference, text or camera window (5 layouts, 1080p and 4K):
+      1920x1080 squeeze John 3:16 title: covers ref 23138px², text 30996px², camera 33176px²
+      1920x1080 squeeze John 3:16 point: covers ref 23138px², text 0px², camera 33176px²
+      1920x1080 squeeze Esther 8:9 title: covers ref 24708px², text 31899px², camera 33176px²
+      1920x1080 squeeze Esther 8:9 point: covers ref 24708px², text 0px², camera 33176px²
+      1920x1080 squeeze after a new verse under the note: covers ref 31197, text 0, camera 33176
+      1920x1080 full-screen John 3:16 title: covers ref 0px², text 297402px², camera 0px²
+      1920x1080 full-screen John 3:16 point: covers ref 0px², text 232071px², camera 0px²
+      1920x1080 full-screen Esther 8:9 title: covers ref 0px², text 332997px², camera 0px²
+      … 32 more
+  ✗ a 1000-character note stays within a third of the screen and clear of the scripture (card 1272px of 1080px, covers text 947100px²)
+  ✗ after an Operator reload the note on air is still shown there ({"shown":false,"text":""})
+  ✗ and Hide there removes it from the projection (no Hide button available)
+  ✗ a second Operator page shows the same note on air
+  ✗ after Clear no Operator page still shows a note on air (before [false,false], after [false,false])
+
+✗ 6 note/projection check(s) failed: a note never covers the scripture reference, text or camera window (5 layouts, 1080p and 4K) | a 1000-character note stays within a third of the screen and clear of the scripture (card 1272px of 1080px, covers text 947100px²) | after an Operator reload the note on air is still shown there ({"shown" | and Hide there removes it from the projection (no Hide button available) | a second Operator page shows the same note on air | after Clear no Operator page still shows a note on air (before [false,false], after [false,false])
+exit 1

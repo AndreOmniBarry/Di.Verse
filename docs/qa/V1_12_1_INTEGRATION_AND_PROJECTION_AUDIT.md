@@ -10,7 +10,7 @@
 
 | Suite | Result |
 |---|---|
-| `npm test` | 234 tests: **230 passed, 1 failed, 3 skipped** (exit 1) |
+| `npm test` | 234 tests: **230 passed, 1 failed, 3 skipped** (exit 1); on the fix branch: 236 tests, 232 passed, 1 failed (the same test 87), 3 skipped |
 | `npm run test:browser` | **6 passed, 1 failed** (exit 1): listening ✗; mic-lifecycle 56/56, regression 17, screen-guard, sermon-virtualset, setup-database 20 and translations 50 all pass |
 
 **New ordering tests:**

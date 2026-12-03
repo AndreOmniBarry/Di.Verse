@@ -1,0 +1,22 @@
+— Reading through —
+operator shows Mark 9:9                                      → Mark 9:9
+reading it aloud (mid-sentence)                              → Mark 9:9
+reading with Matthew 17:9's wording                          → Mark 9:9
+finishing the verse                                          → Mark 9:9
+reading on into verse 10                                     → Mark 9:10
+…and verse 11                                                → Mark 9:11
+back to preaching                                            → Mark 9:11
+— Book now, numbers next —
+"let us turn with me to the book of Romans"                  → Mark 9:11
+"chapter eight verse twenty eight"                           → Romans 8:28
+— Listening again —
+   focus result: {"current":null,"onScreen":null,"autoPush":true,"queue":[{"reference":"Romans 8:28","source":"parser","confidence":0.97,"type":"explicit"},{"reference":"Matthew 28:1–10","confidence":0.6,"type":"story"},{"reference":"Mark 9:9","source":"seed","confidence":1,"type":"manual"}],"transcript":["[ Bible story: The resurrection — Matthew 28:1–10 (in the queue: R shows the reference, O opens it) ] ","[ Romans (said just before) + 8:28 → Romans 8:28 ] ","[ listened again: \"turn with me to Romans 8:28\" ] ","[ Earlier speech result — kept in the queue for review; it will not change the live screen or translation. ] "]}
+captions garble the numbers: "Romans ate twenty ate"         → (none)
+   transcript: [ listened again: "turn with me to Romans 8:28" ] 
+
+✗ captions garble the numbers: "Romans ate twenty ate"
++ actual - expected
+
++ '(none)'
+- 'Romans 8:28'
+

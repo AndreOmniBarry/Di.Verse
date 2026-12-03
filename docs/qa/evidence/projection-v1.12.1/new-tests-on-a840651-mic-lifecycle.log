@@ -1,0 +1,79 @@
+
+Start / Stop
+  ✓ PASS cold-start — label "Listening..." {"startMs":43.5}
+  ✓ PASS worklet-heartbeat {"msSinceHeartbeat":24}
+  ✓ PASS stop-releases-everything — live tracks 0, open AudioContexts 0
+  ✓ PASS repeated-stop-start-x12 — 13 getUserMedia calls; no leaks {"startMs":{"n":12,"min":15.4,"median":17.1,"p95":52,"max":52}}
+  · INFO track-a-phase-report {"mic.config.fetch":{"count":13,"medianMs":7.3,"p95Ms":35.1},"mic.getUserMedia":{"count":13,"medianMs":3.9,"p95Ms":38.4},"mic.audioContext.create":{"count":13,"medianMs":0.9,"p95Ms":2.6},"mic.deviceRefresh":{"count":13,"medianMs":2.4,"p95Ms":4.6},"mic.worklet.load":{"count":13,"medianMs":8.2,"p95Ms":9.6},"mic.audioGraph.connect":{"count":13,"medianMs":0.2,"p95Ms":0.9},"mic.start.ready":{"count":13,"medianMs":15.7,"p95Ms":50.8},"mic.firstAudioHeartbeat":{"count":13,"medianMs":97.5,"p95Ms":133.5}}
+  ✓ PASS double-start-one-stream — live tracks 1, open AudioContexts 1
+  ✓ PASS double-start-cleans-up — after Stop: live tracks 0, open AudioContexts 0
+  ✓ PASS stop-wins-over-pending-restart — listening false, live tracks 0
+
+Startup races (deferred promises)
+  ✓ PASS race-stop-during-getUserMedia — listening false, live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0, label "Not listening"
+  ✓ PASS race-stop-during-worklet-and-config — at Stop (2 held): tracks 0, AudioContexts 0; after release: listening false, live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0, label "Not listening"
+  ✓ PASS race-old-start-after-new-session (microphone) — listening true, live tracks 1, AudioContexts 1, newer session kept: stream true, AudioContext true, worklet true, watchdog true
+  ✓ PASS race-old-start-after-new-session (worklet) — listening true, live tracks 1, AudioContexts 1, newer session kept: stream true, AudioContext true, worklet true, watchdog true
+  ✓ PASS race-late-error-ignored (microphone) — listening true, alerts [], newer session kept true
+  ✓ PASS race-late-error-ignored (worklet) — listening true, alerts [], live tracks 1, AudioContexts 1
+
+Cancelling a pending start through the Operator UI
+  ✓ PASS ui-pending-start-shows-usable-stop — button "Stop", disabled false, label "Starting…"
+  ✓ PASS ui-stop-cancels-pending-start — button "Start", label "Not listening"
+  ✓ PASS ui-cancelled-start-released-and-inert — live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0, restart pending false, label "Not listening"
+  ✓ PASS ui-start-stop-normal-after-cancel — started true, stopped cleanly true
+  ✓ PASS ui-permission-wait-explained — label "Waiting for microphone permission…", button "Stop"
+  ✓ PASS ui-unanswered-permission-gives-up-and-releases — gave up true, live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0
+  ✓ PASS ui-stop-during-worklet-config-releases-immediately — owned before Stop: tracks 1, AudioContexts 1; at Stop (2 promises still held): tracks 0, AudioContexts 0, label "Not listening"; after release: worklet nodes +0, caption starts +0
+  ✓ PASS ui-stop-during-worklet-config-newer-session-intact — owned before Stop: tracks 1, AudioContexts 1; at Stop (2 promises still held): tracks 0, AudioContexts 0, label "Not listening"; after release: worklet nodes +0, caption starts +0; newer session: listening true, kept stream true, AudioContext true, worklet true, watchdog true, alerts 0
+  ✓ PASS ui-double-click-one-session — listening true, live tracks 1, AudioContexts 1
+
+Caption continuity and Whisper orchestration
+  ✓ PASS caption-fragment-is-not-a-command — screen John 3:16, pushes 0 (the sentence was "and the next generation will rise up")
+  ✓ PASS caption-fragment-joins-its-sentence — finished sentences sent: ["and the next generation will rise up"]
+  ✓ PASS five-word-fragment-is-not-a-command — screen John 3:16, pushes 0, sentences sent ["and then the next one of you will stand up"]
+  ✓ PASS bare-next-on-its-own-still-steps-once — screen John 3:17, pushes 1
+  ✓ PASS short-unambiguous-command-steps-once — screen John 3:17, pushes 1
+  ✓ PASS split-reference-found-once — screen Romans 8:28, pushes 1, queue ["Romans 8:28"]
+  ✓ PASS caption-restart-gap-reaches-whisper — Whisper requests during/after the gap: 2; Romans 8:28 found: true
+  ✓ PASS double-check-backlog-bounded — requests that only repeat captioned words are not sent once older than 10 s {"sentences":12,"sent":6,"waitBeforeSendMs":{"n":6,"min":8,"median":6669.5,"p95":8462,"max":8462}}
+  ✓ PASS whisper-survives-a-hung-request — 3 request(s) after one hung; 2 transcript line(s); counters {"c":{"captionEnds":1,"captionRebuilds":2,"captionGapChunks":2,"fragmentsHeld":5,"fragmentsJoined":4,"whisperSent":12,"whisperStaleSkipped":3,"whisperTimeouts":1},"enq":[{"p":true,"g":false,"r":false,"f":false,"t":1796291854853},{"p":true,"g":false,"r":false,"f":false,"t":1796291858062},{"p":true,"g":false,"r":false,"f":false,"t":1796291861252}],"chunks":3,"rec":true,"lastRes":1796291864213,"gap":{"open":false,"since":1796291856402,"until":1796291856402}}
+  ✓ PASS previous-session-captions-not-counted — a new session starts with the captions' last result cleared
+  ✓ PASS captions-retried-after-restart — while blocked: "Whisper"; after Stop/Start: 1 recogniser(s) started, blocked flag false
+
+Permission and device errors
+  ✓ PASS permission-denied — Microphone access denied. Allow it in Chrome (the icon in the address bar) and in macOS (System Settings → Privacy & Security → Microphone → Google Chrome), then press Start.
+  ✓ PASS input-busy-message — The audio input could not be opened: it may be in use by another app, or it just disconnected. Close apps using it or reconnect it, then press Start. (Could not start audio source)
+  ✓ PASS no-input-message — No microphone or audio input found. Connect one (or choose System default), then press Start.
+  ✓ PASS usb-input-selected — custom input: Whisper hears it, captions off
+  ✓ PASS unplug-no-silent-switch — waiting for the interface
+  ✓ PASS unplug-keeps-choice — saved input "usb-test"
+  ✓ PASS unplug-tells-operator — The chosen audio input is not connected. Plug it back in and listening resumes by itself, or choose another input and press Start.
+  ✓ PASS replug-resumes-automatically {"resumeAfterReplugMs":116}
+
+Captions, Whisper and the second listen
+  ✓ PASS captions-healthy-whisper-standby — worklet chunks produced: true; Whisper requests: 0
+  ✓ PASS second-listen-exactly-once — the unclear sentence was sent 1 time(s) for two listen-again signals
+  ✓ PASS second-listen-reaches-detection — 2 "listened again" line(s) (the unclear sentence, plus any sentence in the next 8 s)
+  ✓ PASS second-listen-not-across-sessions — 0 request(s) after Stop/Start
+  ✓ PASS deaf-captions-rebuilt — 1 rebuild(s) in 9 s of uncaptioned audio; Whisper requests meanwhile: 3
+  ✓ PASS caption-onend-restart {"restartMs":263}
+  ✓ PASS captions-blocked-whisper-primary — 3 Whisper request(s), 8 transcript line(s), Romans 8:28 queued: true
+  ✓ PASS engine-label-honest — Whisper
+  ✓ PASS caption-path-not-blocked-by-whisper — 5 sentence(s) still waiting for Whisper {"captionFinalToQueueMs":57}
+  · INFO slow-transcription-backlog — 6 s per request, a sentence every ~3.2 s: the serial chain falls behind; the holdback guard decides whether late words may still change the screen {"sentences":9,"transcribed":5,"waitBeforeSendMs":{"n":5,"min":10,"median":5622,"p95":11257,"max":11257}}
+  ✓ PASS no-whisper-requests-after-stop — 0 request(s) sent after Stop (at most the one already in flight)
+
+Projection responsiveness while listening
+  ✓ PASS projection-under-push — 20/20 rendered {"pushToScreenMs":{"n":20,"min":6,"median":7,"p95":11,"max":13}}
+  ✗ FAIL trace-push-to-painted — no end-to-end trace on this build (DiVerseTraceLog missing)
+
+Prolonged listening (10 s)
+  ✓ PASS prolonged-listening — 0 watchdog restart(s), 40 caption starts {"maxHeartbeatGapMs":101,"heapGrowthKB":89}
+  · INFO pipeline-timing-report — counters {"captionEnds":2,"captionRebuilds":3,"captionGapChunks":2,"fragmentsHeld":5,"fragmentsJoined":4,"whisperSent":25,"whisperStaleSkipped":3,"whisperTimeouts":1} {"mic.config.fetch":{"count":40,"medianMs":5.2,"p95Ms":39.4},"mic.getUserMedia":{"count":40,"medianMs":4.5,"p95Ms":38.4},"mic.audioContext.create":{"count":40,"medianMs":0.9,"p95Ms":2.9},"mic.deviceRefresh":{"count":40,"medianMs":2.8,"p95Ms":26.5},"mic.worklet.load":{"count":40,"medianMs":8.7,"p95Ms":51},"mic.audioGraph.connect":{"count":36,"medianMs":0.1,"p95Ms":0.6},"mic.start.ready":{"count":36,"medianMs":17.5,"p95Ms":41.9},"mic.firstAudioHeartbeat":{"count":25,"medianMs":99.5,"p95Ms":127.1},"caption.restartGap":{"count":6,"medianMs":0,"p95Ms":1751},"detect.interim":{"count":6,"medianMs":5.5,"p95Ms":51},"detect.captions":{"count":6,"medianMs":18,"p95Ms":28},"whisper.queueWait":{"count":25,"medianMs":8,"p95Ms":8454},"whisper.request":{"count":24,"medianMs":3212.5,"p95Ms":6018},"whisper.heardToText":{"count":22,"medianMs":512,"p95Ms":14452},"detect.other":{"count":8,"medianMs":12,"p95Ms":18},"detect.whisper":{"count":12,"medianMs":13,"p95Ms":34},"detect.focus":{"count":2,"medianMs":14.5,"p95Ms":18}}
+  ✓ PASS watchdog-recovers-stalled-audio {"recoverMs":32734}
+  ✓ PASS final-cleanup — live tracks 0, open AudioContexts 0
+  ✓ PASS no-page-errors
+
+56 passed, 1 failed, 3 measurements
+exit 1

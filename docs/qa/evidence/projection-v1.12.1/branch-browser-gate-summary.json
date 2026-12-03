@@ -1,0 +1,82 @@
+{
+  "at": "2026-12-03T10:21:21.516Z",
+  "node": "v22.23.5",
+  "interruptedBy": null,
+  "requested": [
+    "listening",
+    "mic-lifecycle",
+    "regression",
+    "screen-guard",
+    "sermon-virtualset",
+    "setup-database",
+    "translations"
+  ],
+  "suites": [
+    {
+      "suite": "listening",
+      "ok": false,
+      "timedOut": false,
+      "exitCode": 1,
+      "signal": null,
+      "seconds": 42.3,
+      "error": null
+    },
+    {
+      "suite": "mic-lifecycle",
+      "ok": true,
+      "timedOut": false,
+      "exitCode": 0,
+      "signal": null,
+      "seconds": 275,
+      "error": null
+    },
+    {
+      "suite": "regression",
+      "ok": true,
+      "timedOut": false,
+      "exitCode": 0,
+      "signal": null,
+      "seconds": 22.3,
+      "error": null
+    },
+    {
+      "suite": "screen-guard",
+      "ok": true,
+      "timedOut": false,
+      "exitCode": 0,
+      "signal": null,
+      "seconds": 7.6,
+      "error": null
+    },
+    {
+      "suite": "sermon-virtualset",
+      "ok": true,
+      "timedOut": false,
+      "exitCode": 0,
+      "signal": null,
+      "seconds": 67.6,
+      "error": null
+    },
+    {
+      "suite": "setup-database",
+      "ok": true,
+      "timedOut": false,
+      "exitCode": 0,
+      "signal": null,
+      "seconds": 14.2,
+      "error": null
+    },
+    {
+      "suite": "translations",
+      "ok": true,
+      "timedOut": false,
+      "exitCode": 0,
+      "signal": null,
+      "seconds": 24.7,
+      "error": null
+    }
+  ],
+  "passed": 6,
+  "failed": 1,
+  "notRun": 0
+}

@@ -1,0 +1,568 @@
+{
+  "at": "2026-12-03T10:19:03.662Z",
+  "longSeconds": 60,
+  "results": [
+    {
+      "id": "cold-start",
+      "outcome": "PASS",
+      "timing": {
+        "startMs": 46.3
+      },
+      "note": "label \"Listening...\""
+    },
+    {
+      "id": "worklet-heartbeat",
+      "outcome": "PASS",
+      "timing": {
+        "msSinceHeartbeat": 25
+      }
+    },
+    {
+      "id": "stop-releases-everything",
+      "outcome": "PASS",
+      "note": "live tracks 0, open AudioContexts 0"
+    },
+    {
+      "id": "repeated-stop-start-x12",
+      "outcome": "PASS",
+      "timing": {
+        "startMs": {
+          "n": 12,
+          "min": 12.5,
+          "median": 16.8,
+          "p95": 21.3,
+          "max": 21.3
+        }
+      },
+      "note": "13 getUserMedia calls; no leaks"
+    },
+    {
+      "id": "track-a-phase-report",
+      "outcome": "INFO",
+      "timing": {
+        "mic.config.fetch": {
+          "count": 13,
+          "medianMs": 3.3,
+          "p95Ms": 10.6
+        },
+        "mic.getUserMedia": {
+          "count": 13,
+          "medianMs": 3.2,
+          "p95Ms": 32
+        },
+        "mic.audioContext.create": {
+          "count": 13,
+          "medianMs": 0.9,
+          "p95Ms": 2
+        },
+        "mic.deviceRefresh": {
+          "count": 13,
+          "medianMs": 3.1,
+          "p95Ms": 8
+        },
+        "mic.worklet.load": {
+          "count": 13,
+          "medianMs": 8.5,
+          "p95Ms": 14.4
+        },
+        "mic.audioGraph.connect": {
+          "count": 13,
+          "medianMs": 0.1,
+          "p95Ms": 0.3
+        },
+        "mic.start.ready": {
+          "count": 13,
+          "medianMs": 15.6,
+          "p95Ms": 44.6
+        },
+        "mic.firstAudioHeartbeat": {
+          "count": 13,
+          "medianMs": 96.8,
+          "p95Ms": 126
+        }
+      }
+    },
+    {
+      "id": "double-start-one-stream",
+      "outcome": "PASS",
+      "note": "live tracks 1, open AudioContexts 1"
+    },
+    {
+      "id": "double-start-cleans-up",
+      "outcome": "PASS",
+      "note": "after Stop: live tracks 0, open AudioContexts 0"
+    },
+    {
+      "id": "stop-wins-over-pending-restart",
+      "outcome": "PASS",
+      "note": "listening false, live tracks 0"
+    },
+    {
+      "id": "race-stop-during-getUserMedia",
+      "outcome": "PASS",
+      "note": "listening false, live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0, label \"Not listening\""
+    },
+    {
+      "id": "race-stop-during-worklet-and-config",
+      "outcome": "PASS",
+      "note": "at Stop (2 held): tracks 0, AudioContexts 0; after release: listening false, live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0, label \"Not listening\""
+    },
+    {
+      "id": "race-old-start-after-new-session (microphone)",
+      "outcome": "PASS",
+      "note": "listening true, live tracks 1, AudioContexts 1, newer session kept: stream true, AudioContext true, worklet true, watchdog true"
+    },
+    {
+      "id": "race-old-start-after-new-session (worklet)",
+      "outcome": "PASS",
+      "note": "listening true, live tracks 1, AudioContexts 1, newer session kept: stream true, AudioContext true, worklet true, watchdog true"
+    },
+    {
+      "id": "race-late-error-ignored (microphone)",
+      "outcome": "PASS",
+      "note": "listening true, alerts [], newer session kept true"
+    },
+    {
+      "id": "race-late-error-ignored (worklet)",
+      "outcome": "PASS",
+      "note": "listening true, alerts [], live tracks 1, AudioContexts 1"
+    },
+    {
+      "id": "ui-pending-start-shows-usable-stop",
+      "outcome": "PASS",
+      "note": "button \"Stop\", disabled false, label \"Starting…\""
+    },
+    {
+      "id": "ui-stop-cancels-pending-start",
+      "outcome": "PASS",
+      "note": "button \"Start\", label \"Not listening\""
+    },
+    {
+      "id": "ui-cancelled-start-released-and-inert",
+      "outcome": "PASS",
+      "note": "live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0, restart pending false, label \"Not listening\""
+    },
+    {
+      "id": "ui-start-stop-normal-after-cancel",
+      "outcome": "PASS",
+      "note": "started true, stopped cleanly true"
+    },
+    {
+      "id": "ui-permission-wait-explained",
+      "outcome": "PASS",
+      "note": "label \"Waiting for microphone permission…\", button \"Stop\""
+    },
+    {
+      "id": "ui-unanswered-permission-gives-up-and-releases",
+      "outcome": "PASS",
+      "note": "gave up true, live tracks 0, AudioContexts 0, worklet nodes +0, caption starts +0"
+    },
+    {
+      "id": "ui-stop-during-worklet-config-releases-immediately",
+      "outcome": "PASS",
+      "note": "owned before Stop: tracks 1, AudioContexts 1; at Stop (2 promises still held): tracks 0, AudioContexts 0, label \"Not listening\"; after release: worklet nodes +0, caption starts +0"
+    },
+    {
+      "id": "ui-stop-during-worklet-config-newer-session-intact",
+      "outcome": "PASS",
+      "note": "owned before Stop: tracks 1, AudioContexts 1; at Stop (2 promises still held): tracks 0, AudioContexts 0, label \"Not listening\"; after release: worklet nodes +0, caption starts +0; newer session: listening true, kept stream true, AudioContext true, worklet true, watchdog true, alerts 0"
+    },
+    {
+      "id": "ui-double-click-one-session",
+      "outcome": "PASS",
+      "note": "listening true, live tracks 1, AudioContexts 1"
+    },
+    {
+      "id": "caption-fragment-is-not-a-command",
+      "outcome": "PASS",
+      "note": "screen John 3:16, pushes 0 (the sentence was \"and the next generation will rise up\")"
+    },
+    {
+      "id": "caption-fragment-joins-its-sentence",
+      "outcome": "PASS",
+      "note": "finished sentences sent: [\"and the next generation will rise up\"]"
+    },
+    {
+      "id": "five-word-fragment-is-not-a-command",
+      "outcome": "PASS",
+      "note": "screen John 3:16, pushes 0, sentences sent [\"and then the next one of you will stand up\"]"
+    },
+    {
+      "id": "bare-next-on-its-own-still-steps-once",
+      "outcome": "PASS",
+      "note": "screen John 3:17, pushes 1"
+    },
+    {
+      "id": "short-unambiguous-command-steps-once",
+      "outcome": "PASS",
+      "note": "screen John 3:17, pushes 1"
+    },
+    {
+      "id": "split-reference-found-once",
+      "outcome": "PASS",
+      "note": "screen Romans 8:28, pushes 1, queue [\"Romans 8:28\"]"
+    },
+    {
+      "id": "caption-restart-gap-reaches-whisper",
+      "outcome": "PASS",
+      "note": "Whisper requests during/after the gap: 2; Romans 8:28 found: true"
+    },
+    {
+      "id": "double-check-backlog-bounded",
+      "outcome": "PASS",
+      "timing": {
+        "sentences": 12,
+        "sent": 6,
+        "waitBeforeSendMs": {
+          "n": 6,
+          "min": 11,
+          "median": 6668,
+          "p95": 8455,
+          "max": 8455
+        }
+      },
+      "note": "requests that only repeat captioned words are not sent once older than 10 s"
+    },
+    {
+      "id": "whisper-survives-a-hung-request",
+      "outcome": "PASS",
+      "note": "3 request(s) after one hung; 2 transcript line(s); counters {\"c\":{\"captionEnds\":1,\"captionRebuilds\":2,\"captionGapChunks\":2,\"fragmentsHeld\":5,\"fragmentsJoined\":4,\"whisperSent\":12,\"whisperStaleSkipped\":3,\"whisperTimeouts\":1},\"enq\":[{\"p\":true,\"g\":false,\"r\":false,\"f\":false,\"t\":1796292951231},{\"p\":true,\"g\":false,\"r\":false,\"f\":false,\"t\":1796292954431},{\"p\":true,\"g\":false,\"r\":false,\"f\":false,\"t\":1796292957631}],\"chunks\":3,\"rec\":true,\"lastRes\":1796292960588,\"gap\":{\"open\":false,\"since\":1796292952771,\"until\":1796292952771}}"
+    },
+    {
+      "id": "previous-session-captions-not-counted",
+      "outcome": "PASS",
+      "note": "a new session starts with the captions' last result cleared"
+    },
+    {
+      "id": "captions-retried-after-restart",
+      "outcome": "PASS",
+      "note": "while blocked: \"Whisper\"; after Stop/Start: 1 recogniser(s) started, blocked flag false"
+    },
+    {
+      "id": "permission-denied",
+      "outcome": "PASS",
+      "note": "Microphone access denied. Allow it in Chrome (the icon in the address bar) and in macOS (System Settings → Privacy & Security → Microphone → Google Chrome), then press Start."
+    },
+    {
+      "id": "input-busy-message",
+      "outcome": "PASS",
+      "note": "The audio input could not be opened: it may be in use by another app, or it just disconnected. Close apps using it or reconnect it, then press Start. (Could not start audio source)"
+    },
+    {
+      "id": "no-input-message",
+      "outcome": "PASS",
+      "note": "No microphone or audio input found. Connect one (or choose System default), then press Start."
+    },
+    {
+      "id": "usb-input-selected",
+      "outcome": "PASS",
+      "note": "custom input: Whisper hears it, captions off"
+    },
+    {
+      "id": "unplug-no-silent-switch",
+      "outcome": "PASS",
+      "note": "waiting for the interface"
+    },
+    {
+      "id": "unplug-keeps-choice",
+      "outcome": "PASS",
+      "note": "saved input \"usb-test\""
+    },
+    {
+      "id": "unplug-tells-operator",
+      "outcome": "PASS",
+      "note": "The chosen audio input is not connected. Plug it back in and listening resumes by itself, or choose another input and press Start."
+    },
+    {
+      "id": "replug-resumes-automatically",
+      "outcome": "PASS",
+      "timing": {
+        "resumeAfterReplugMs": 115
+      }
+    },
+    {
+      "id": "captions-healthy-whisper-standby",
+      "outcome": "PASS",
+      "note": "worklet chunks produced: true; Whisper requests: 0"
+    },
+    {
+      "id": "second-listen-exactly-once",
+      "outcome": "PASS",
+      "note": "the unclear sentence was sent 1 time(s) for two listen-again signals"
+    },
+    {
+      "id": "second-listen-reaches-detection",
+      "outcome": "PASS",
+      "note": "2 \"listened again\" line(s) (the unclear sentence, plus any sentence in the next 8 s)"
+    },
+    {
+      "id": "second-listen-not-across-sessions",
+      "outcome": "PASS",
+      "note": "0 request(s) after Stop/Start"
+    },
+    {
+      "id": "deaf-captions-rebuilt",
+      "outcome": "PASS",
+      "note": "1 rebuild(s) in 9 s of uncaptioned audio; Whisper requests meanwhile: 3"
+    },
+    {
+      "id": "caption-onend-restart",
+      "outcome": "PASS",
+      "timing": {
+        "restartMs": 261
+      }
+    },
+    {
+      "id": "captions-blocked-whisper-primary",
+      "outcome": "PASS",
+      "note": "3 Whisper request(s), 8 transcript line(s), Romans 8:28 queued: true"
+    },
+    {
+      "id": "engine-label-honest",
+      "outcome": "PASS",
+      "note": "Whisper"
+    },
+    {
+      "id": "caption-path-not-blocked-by-whisper",
+      "outcome": "PASS",
+      "timing": {
+        "captionFinalToQueueMs": 57
+      },
+      "note": "5 sentence(s) still waiting for Whisper"
+    },
+    {
+      "id": "slow-transcription-backlog",
+      "outcome": "INFO",
+      "timing": {
+        "sentences": 9,
+        "transcribed": 5,
+        "waitBeforeSendMs": {
+          "n": 5,
+          "min": 11,
+          "median": 5644,
+          "p95": 11272,
+          "max": 11272
+        }
+      },
+      "note": "6 s per request, a sentence every ~3.2 s: the serial chain falls behind; the holdback guard decides whether late words may still change the screen"
+    },
+    {
+      "id": "no-whisper-requests-after-stop",
+      "outcome": "PASS",
+      "note": "0 request(s) sent after Stop (at most the one already in flight)"
+    },
+    {
+      "id": "projection-under-push",
+      "outcome": "PASS",
+      "timing": {
+        "pushToScreenMs": {
+          "n": 20,
+          "min": 6,
+          "median": 7,
+          "p95": 8,
+          "max": 14
+        }
+      },
+      "note": "20/20 rendered"
+    },
+    {
+      "id": "trace-push-to-painted",
+      "outcome": "PASS",
+      "timing": {
+        "pushToPaintedMs": {
+          "n": 20,
+          "min": 10,
+          "median": 24.5,
+          "p95": 35,
+          "max": 37
+        },
+        "screenPaintMs": {
+          "n": 20,
+          "min": 2.9,
+          "median": 17.6,
+          "p95": 23.4,
+          "max": 30.1
+        }
+      },
+      "note": "20/20 pushes acknowledged by the screen, same ids on both sides: true"
+    },
+    {
+      "id": "spoken-reference-pushed-once-not-replaced",
+      "outcome": "PASS",
+      "note": "pushes after \"turn with me to Ephesians 2:8\": [\"Ephesians 2:8 (auto)\"]"
+    },
+    {
+      "id": "trace-speech-to-painted",
+      "outcome": "PASS",
+      "timing": {
+        "heard": 0,
+        "transcribed": 2,
+        "detectSent": 2,
+        "detected": 9,
+        "pushStart": 11,
+        "pushAck": 16,
+        "painted": 34
+      },
+      "note": "stages {\"heard\":0,\"transcribed\":2,\"detectSent\":2,\"detected\":9,\"pushStart\":11,\"pushAck\":16}, 1 screen ack(s)"
+    },
+    {
+      "id": "trace-holds-no-wording",
+      "outcome": "PASS",
+      "note": "5908 bytes of trace data, ids and milliseconds only"
+    },
+    {
+      "id": "trace-e2e-report",
+      "outcome": "INFO",
+      "timing": {
+        "e2e.pushToPainted": {
+          "count": 21,
+          "medianMs": 24,
+          "p95Ms": 35
+        },
+        "e2e.screenPaint": {
+          "count": 21,
+          "medianMs": 17.4,
+          "p95Ms": 23.4
+        },
+        "e2e.speechToPainted": {
+          "count": 1,
+          "medianMs": 34,
+          "p95Ms": 34
+        }
+      }
+    },
+    {
+      "id": "prolonged-listening",
+      "outcome": "PASS",
+      "timing": {
+        "maxHeartbeatGapMs": 109,
+        "heapGrowthKB": -246
+      },
+      "note": "0 watchdog restart(s), 44 caption starts"
+    },
+    {
+      "id": "pipeline-timing-report",
+      "outcome": "INFO",
+      "timing": {
+        "mic.config.fetch": {
+          "count": 40,
+          "medianMs": 4.6,
+          "p95Ms": 45.6
+        },
+        "mic.getUserMedia": {
+          "count": 40,
+          "medianMs": 4.2,
+          "p95Ms": 30.2
+        },
+        "mic.audioContext.create": {
+          "count": 40,
+          "medianMs": 0.9,
+          "p95Ms": 4.5
+        },
+        "mic.deviceRefresh": {
+          "count": 40,
+          "medianMs": 3.3,
+          "p95Ms": 30.6
+        },
+        "mic.worklet.load": {
+          "count": 40,
+          "medianMs": 8.7,
+          "p95Ms": 48.4
+        },
+        "mic.audioGraph.connect": {
+          "count": 36,
+          "medianMs": 0.1,
+          "p95Ms": 0.3
+        },
+        "mic.start.ready": {
+          "count": 36,
+          "medianMs": 16.2,
+          "p95Ms": 44.6
+        },
+        "mic.firstAudioHeartbeat": {
+          "count": 25,
+          "medianMs": 98.2,
+          "p95Ms": 126
+        },
+        "caption.restartGap": {
+          "count": 10,
+          "medianMs": 250,
+          "p95Ms": 1750
+        },
+        "detect.interim": {
+          "count": 7,
+          "medianMs": 9,
+          "p95Ms": 63
+        },
+        "detect.captions": {
+          "count": 7,
+          "medianMs": 13,
+          "p95Ms": 31
+        },
+        "whisper.queueWait": {
+          "count": 28,
+          "medianMs": 0,
+          "p95Ms": 8446
+        },
+        "whisper.request": {
+          "count": 27,
+          "medianMs": 413,
+          "p95Ms": 6019
+        },
+        "whisper.heardToText": {
+          "count": 25,
+          "medianMs": 414,
+          "p95Ms": 14451
+        },
+        "detect.other": {
+          "count": 11,
+          "medianMs": 11,
+          "p95Ms": 26
+        },
+        "detect.whisper": {
+          "count": 12,
+          "medianMs": 10.5,
+          "p95Ms": 25
+        },
+        "detect.focus": {
+          "count": 2,
+          "medianMs": 13,
+          "p95Ms": 18
+        },
+        "e2e.pushToPainted": {
+          "count": 21,
+          "medianMs": 24,
+          "p95Ms": 35
+        },
+        "e2e.screenPaint": {
+          "count": 21,
+          "medianMs": 17.4,
+          "p95Ms": 23.4
+        },
+        "e2e.speechToPainted": {
+          "count": 1,
+          "medianMs": 34,
+          "p95Ms": 34
+        }
+      },
+      "note": "counters {\"captionEnds\":6,\"captionRebuilds\":3,\"captionGapChunks\":5,\"fragmentsHeld\":5,\"fragmentsJoined\":4,\"whisperSent\":28,\"whisperStaleSkipped\":3,\"whisperTimeouts\":1}"
+    },
+    {
+      "id": "watchdog-recovers-stalled-audio",
+      "outcome": "PASS",
+      "timing": {
+        "recoverMs": 31253
+      }
+    },
+    {
+      "id": "final-cleanup",
+      "outcome": "PASS",
+      "note": "live tracks 0, open AudioContexts 0"
+    },
+    {
+      "id": "no-page-errors",
+      "outcome": "PASS",
+      "note": ""
+    }
+  ]
+}
