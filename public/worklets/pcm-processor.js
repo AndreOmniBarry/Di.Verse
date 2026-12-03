@@ -12,6 +12,14 @@ const DEFAULT_MIN_SECONDS = 2.5; // don't cut before this much audio
 const DEFAULT_MAX_SECONDS = 8;   // always cut by this point
 const PAUSE_SECONDS = 0.65;      // keep small pauses inside one Bible reference together
 const MIN_SPEECH_SECONDS = 0.4;  // less speech than this = drop the chunk
+// When a chunk must be cut while speech continues (the max length), cut in the
+// quietest moment of the last CUT_SEARCH_SECONDS (a breath between words)
+// rather than mid-word, and carry the rest into the next chunk: nothing lost.
+const CUT_SEARCH_SECONDS = 1.2;
+const CUT_MIN_TAIL_SECONDS = 0.15;
+// Silence without speech is discarded, but the last PREROLL_SECONDS are kept:
+// a soft start of a word (below the speech threshold) belongs to what follows.
+const PREROLL_SECONDS = 0.3;
 
 class PCMProcessor extends AudioWorkletProcessor {
   constructor(options) {
@@ -28,6 +36,7 @@ class PCMProcessor extends AudioWorkletProcessor {
     this._noiseFloor = 0.0015;
     this._speechActive = false;
     this._mono = null;
+    this._levels = [];                   // recent blocks: { pos (in _out), rms }
   }
 
   process(inputs) {
@@ -62,6 +71,11 @@ class PCMProcessor extends AudioWorkletProcessor {
       this._noiseFloor += (ambient - this._noiseFloor) * NOISE_LEARN_ALPHA;
     }
 
+    // remember where this block starts in the output and how loud it was
+    this._levels.push({ pos: this._out.length, rms });
+    const keepFrom = this._out.length - CUT_SEARCH_SECONDS * OUT_RATE;
+    while (this._levels.length && this._levels[0].pos < keepFrom) this._levels.shift();
+
     // Linear-interpolation resample to 16 kHz
     while (this._pos < samples.length - 1) {
       const i = Math.floor(this._pos);
@@ -95,10 +109,28 @@ class PCMProcessor extends AudioWorkletProcessor {
 
     const len = this._out.length;
     const pauseEnded = this._speechActive && len >= this._minSeconds * OUT_RATE && this._silenceRun >= PAUSE_SECONDS * OUT_RATE;
-    if (pauseEnded || len >= this._maxSeconds * OUT_RATE) this._flush();
-    // Long silence with no speech: discard instead of growing forever
-    else if (this._speechSamples === 0 && len >= DEFAULT_MIN_SECONDS * OUT_RATE) this._reset();
+    if (pauseEnded) this._flush();
+    else if (len >= this._maxSeconds * OUT_RATE) this._cutInSpeech();
+    // Long silence with no speech: discard it, keeping a short pre-roll
+    else if (this._speechSamples === 0 && len >= DEFAULT_MIN_SECONDS * OUT_RATE) this._reset(PREROLL_SECONDS * OUT_RATE);
     return true;
+  }
+
+  // The max length reached while speech goes on: cut at the quietest recent
+  // block and keep everything after it for the next chunk
+  _cutInSpeech() {
+    const len = this._out.length;
+    let cut = len, quietest = Infinity;
+    const from = len - CUT_SEARCH_SECONDS * OUT_RATE, to = len - CUT_MIN_TAIL_SECONDS * OUT_RATE;
+    for (const l of this._levels) if (l.pos >= from && l.pos <= to && l.rms < quietest) { quietest = l.rms; cut = l.pos; }
+    const tail = this._out.slice(cut);
+    this._out.length = cut;
+    this._flush();
+    // what follows the cut is still speech in progress
+    this._out = tail;
+    this._speechActive = tail.length > 0;
+    this._speechSamples = tail.length;
+    this._levels = [];
   }
 
   _flush() {
@@ -109,8 +141,9 @@ class PCMProcessor extends AudioWorkletProcessor {
     this._reset();
   }
 
-  _reset() {
-    this._out = [];
+  _reset(keepSamples = 0) {
+    this._out = keepSamples > 0 ? this._out.slice(-Math.floor(keepSamples)) : [];
+    this._levels = [];
     this._speechSamples = 0;
     this._silenceRun = 0;
     this._speechActive = false;

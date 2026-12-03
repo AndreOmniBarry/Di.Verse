@@ -83,3 +83,42 @@ test('worklet exposes a real 10 Hz meter and raises its threshold above quiet ro
   feed(processor, rate, 0.8, 0, 1);
   assert.ok(processor.port.messages.some(message => message.pcm instanceof ArrayBuffer), 'a louder voice still crosses the adaptive threshold');
 });
+
+// Feeds a sequence of [seconds, amplitude] segments (mono)
+function feedSegments(processor, rate, segments) {
+  const blockSize = 128;
+  const block = new Float32Array(blockSize);
+  let produced = 0;
+  for (const [seconds, amplitude] of segments) {
+    const blocks = Math.round(rate * seconds / blockSize);
+    block.fill(amplitude);
+    for (let i = 0; i < blocks; i++) { processor.process([[block]]); produced += blockSize; }
+  }
+  return produced;
+}
+const chunksOf = processor => processor.port.messages.filter(m => m.pcm instanceof ArrayBuffer).map(m => new Int16Array(m.pcm));
+
+test('a forced cut in continuous speech lands in the nearest quiet moment, not mid-word, and loses nothing', () => {
+  const rate = 48000;
+  const processor = createProcessor(rate, { minSeconds: 2.5, maxSeconds: 8 });
+  // 7.3 s of speech, a 150 ms breath (too short to end the sentence), speech to 10 s, then a pause
+  feedSegments(processor, rate, [[7.3, 0.05], [0.15, 0.0008], [2.55, 0.05], [1.0, 0]]);
+  const chunks = chunksOf(processor);
+  assert.equal(chunks.length, 2, 'the long passage is sent as two chunks');
+  const firstSeconds = chunks[0].length / 16000;
+  assert.ok(firstSeconds >= 7.25 && firstSeconds <= 7.5, `first chunk ends in the breath at ~7.3-7.45 s, not at the 8 s limit (got ${firstSeconds.toFixed(3)} s)`);
+  const total = chunks.reduce((n, c) => n + c.length, 0) / 16000;
+  assert.ok(total >= 10.0 - 0.05, `no audio is lost at the cut (${total.toFixed(3)} s of the 10 s of speech and breath kept)`);
+  assert.ok(Math.abs(chunks[1][0]) < 1000, 'the second chunk starts in the quiet moment, not mid-word');
+});
+
+test('the soft start of speech is kept when accumulated silence is discarded', () => {
+  const rate = 48000;
+  const processor = createProcessor(rate, { minSeconds: 2.5, maxSeconds: 8 });
+  // 2.45 s of silence, a 0.2 s soft onset (below the start threshold), 3 s of speech, a pause
+  feedSegments(processor, rate, [[2.45, 0], [0.2, 0.002], [3.0, 0.05], [1.0, 0]]);
+  const chunks = chunksOf(processor);
+  assert.equal(chunks.length, 1);
+  const soft = chunks[0].filter(s => s > 40 && s < 100).length / 16000;
+  assert.ok(soft >= 0.19, `the whole 0.2 s soft onset reaches Whisper (kept ${soft.toFixed(3)} s)`);
+});
