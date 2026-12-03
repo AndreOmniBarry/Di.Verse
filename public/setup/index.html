@@ -1,89 +1,96 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="lushly-root">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 <title>Di.Verse — Settings</title>
+<link rel="stylesheet" href="/design/lushly.css">
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  :root { --brand: #1A1A2E; --accent: #E94560; --green: #2BB68A; --mid: #4A4A6A; --surface: #22223A; --surface2: #2A2A45; --text: #CCCCDD; --white: #FFFFFF; }
-  body { background: var(--brand); color: var(--text); font-family: Arial, sans-serif; min-height: 100vh; }
-  header { background: var(--surface); border-bottom: 2px solid var(--accent); padding: 16px 28px; display: flex; align-items: center; justify-content: space-between; }
-  header h1 { font-size: 1.1rem; color: var(--white); letter-spacing: 2px; }
-  header h1 span { color: var(--accent); }
-  header a { color: var(--text); font-size: 0.8rem; }
-  main { max-width: 760px; margin: 0 auto; padding: 24px 20px 60px; }
-  h2 { font-size: 0.72rem; letter-spacing: 2px; text-transform: uppercase; color: var(--mid); margin: 28px 0 10px; }
-  p { font-size: 0.85rem; line-height: 1.55; color: #aab; }
-  .field { background: var(--surface); border: 1px solid var(--surface2); border-radius: 8px; padding: 14px 16px; margin-bottom: 10px; }
-  .field .top { display: flex; justify-content: space-between; align-items: baseline; }
-  .field b { color: var(--white); font-size: 0.9rem; }
-  .field .why { font-size: 0.75rem; color: #889; margin: 4px 0 8px; line-height: 1.45; }
-  .state { font-size: 0.72rem; padding: 2px 8px; border-radius: 8px; background: var(--surface2); color: #99a; }
-  .state.on { background: rgba(43,182,138,0.15); color: var(--green); }
-  input:not([type="checkbox"]) { width: 100%; background: var(--brand); border: 1px solid var(--mid); color: var(--white); padding: 8px 10px; border-radius: 4px; font-size: 0.85rem; font-family: ui-monospace, Menlo, Consolas, monospace; }
-  a.get { color: #8fb3ff; font-size: 0.75rem; }
-  .btn { padding: 9px 16px; border: none; border-radius: 4px; font-size: 0.85rem; font-weight: bold; cursor: pointer; }
-  .btn-accent { background: var(--accent); color: #fff; }
-  .btn-dim { background: var(--surface2); color: var(--text); border: 1px solid var(--mid); }
-  #msg { margin-top: 14px; font-size: 0.88rem; white-space: pre-line; }
-  .ok { color: var(--green); } .err { color: #ff7a8a; }
-  .chk { display: flex; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--surface2); font-size: 0.85rem; }
-  .chk .dot { width: 22px; flex: 0 0 22px; font-size: 0.95rem; line-height: 1.2; }
-  .chk b { color: var(--white); display: block; font-weight: bold; }
-  .chk span.d { color: #99a; font-size: 0.78rem; line-height: 1.45; word-break: break-word; }
-  .summary { margin: 4px 0 6px; font-size: 0.85rem; }
-  .stats { display: flex; flex-wrap: wrap; margin: 6px -5px 10px; }
-  .stat { flex: 1 1 140px; margin: 5px; background: var(--surface); border: 1px solid var(--surface2); border-radius: 8px; padding: 10px 12px; }
-  .stat .v { font-size: 1.4rem; font-weight: bold; color: var(--white); }
-  .stat .k { font-size: 0.7rem; color: #99a; margin-top: 2px; }
-  .advice li { font-size: 0.83rem; line-height: 1.5; margin: 0 0 6px 18px; color: #ccd; }
-  .ex { font-size: 0.78rem; color: #aab; line-height: 1.5; margin: 2px 0; }
-  .ex b { color: #889; font-weight: normal; margin-right: 6px; }
-  code { background: var(--surface2); padding: 1px 5px; border-radius: 3px; font-size: 0.8rem; }
+  /* Setup: Health & Reports and Settings on one page, in the Lushly frame */
+  .lushly { --live: var(--ok); --danger: var(--ft); }
+  .setup-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
+  .card-pad { padding: var(--s-4) var(--s-5); }
+  #health { scroll-margin-top: 7.5rem; }
+  .summary { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4) var(--s-5); border-bottom: 1px solid var(--ln-1); color: var(--tx-1); font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); }
+  .stats .stat { border-right: 1px solid var(--ln-1); border-bottom: 1px solid var(--ln-1); }
+  .stats .stat .v { font-size: var(--t-2xl); }
+  .advice { margin: 0; padding: var(--s-4) var(--s-5) var(--s-2) calc(var(--s-5) + 1.1rem); color: var(--tx-2); font-size: var(--t-sm); line-height: 1.55; }
+  .advice li { margin-bottom: var(--s-1); }
+  .ex-title { padding: var(--s-4) var(--s-5) var(--s-1); }
+  .ex { display: flex; gap: var(--s-3); align-items: center; padding: 0.3rem var(--s-5); font-size: var(--t-sm); color: var(--tx-2); }
+  .ex b { color: var(--tx-4); font-weight: 500; font-variant-numeric: tabular-nums; flex: none; }
+  .report-foot { padding: var(--s-3) var(--s-5) var(--s-4); color: var(--tx-3); font-size: var(--t-xs); }
+  .backups-title { padding: var(--s-4) var(--s-4) var(--s-1); display: flex; gap: var(--s-2); align-items: baseline; flex-wrap: wrap; }
+  .backup-row { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-4); border-top: 1px solid var(--ln-1); font-size: var(--t-sm); color: var(--tx-2); }
+  .backup-row b { color: var(--tx-1); font-weight: 600; margin-right: var(--s-2); }
+  .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); gap: var(--s-3); }
+  .keyrow { padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); }
+  .keyrow .top { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); }
+  .keyrow .top b { color: var(--tx-1); font-size: var(--t-md); }
+  .keyrow .why { color: var(--tx-3); font-size: var(--t-xs); line-height: 1.5; }
+  .keyrow .why a { white-space: nowrap; }
+  .save-row { display: flex; align-items: center; gap: var(--s-4); flex-wrap: wrap; }
+  #msg.ok, #dbMsg.ok { color: var(--ok); } #msg.err, #dbMsg.err { color: var(--ft); }
+  .privacy { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4) var(--s-5); }
+  .privacy p { color: var(--tx-3); font-size: var(--t-xs); line-height: 1.55; max-width: 60rem; }
+  .privacy .acts { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+  .where { padding: var(--s-4) var(--s-5); display: flex; flex-direction: column; gap: var(--s-3); color: var(--tx-2); font-size: var(--t-sm); }
+  .where .acts { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; color: var(--tx-3); font-size: var(--t-xs); }
 </style>
-  <link rel="stylesheet" href="/assets/theme.css">
 </head>
-<body>
-<header>
-  <h1>Di<span>.</span>Verse <span style="color:var(--mid);font-size:0.7rem;font-weight:normal;">SETTINGS</span></h1>
-  <div><a href="/operator">Operator</a> &nbsp;·&nbsp; <a href="/admin/bibles.html">Bibles</a> &nbsp;·&nbsp; <a href="/admin">Songs</a></div>
-</header>
-<main>
-  <h2 style="margin-top:4px;">System check <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:8px;letter-spacing:0;text-transform:none;" onclick="check()">Check again</button></h2>
-  <div id="health"><p>Checking…</p></div>
+<body class="lushly" data-page="health" data-title="Settings">
+<a class="skip-link" href="#content">Skip to content</a>
+<div class="app" id="app">
+<main class="app-main" id="content" tabindex="-1">
+  <nav class="subnav" aria-label="On this page">
+    <a href="#health">System check</a><a href="#reportSection">Session report</a><a href="#database">Bible database</a><a href="#settings">Keys and links</a><a href="#computer">This computer</a>
+  </nav>
+  <div class="page">
+    <div class="page-head"><div><h2>Health &amp; Settings</h2><p>Whether Di.Verse is ready for the service, how listening went, the Bible database and its backups, and the keys it uses.</p></div></div>
 
-  <h2>Session report <select id="repDay" onchange="loadReport()" style="margin-left:8px;background:var(--brand);color:var(--text);border:1px solid var(--mid);border-radius:4px;font-size:0.72rem;padding:2px 6px;letter-spacing:0;text-transform:none;"></select>
-    <a id="repExport" href="/api/diag/export" class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:6px;letter-spacing:0;text-transform:none;text-decoration:none;">Export</a></h2>
-  <div id="report"><p>Loading…</p></div>
-  <div class="card" style="margin-top:10px;">
-    <label style="display:flex;align-items:flex-start;gap:9px;font-weight:600;">
-      <input id="storeTranscriptText" type="checkbox" onchange="updateTranscriptPrivacy()" style="margin-top:3px;">
-      Keep verbatim sermon wording in session diagnostics
-    </label>
-    <p style="margin:8px 0;color:#889;font-size:0.78rem;line-height:1.5;">
-      Off by default. When enabled, finished speech phrases can be stored in the local daily report and included in an export. Audio recordings are not stored by this setting.
-    </p>
-    <button class="btn btn-dim" onclick="redactTranscriptText()">Remove previously stored sermon wording</button>
-    <span id="privacyMsg" style="margin-left:8px;font-size:0.78rem;"></span>
+    <section class="section" data-nav="health" aria-labelledby="hCheck">
+      <div class="section-head"><h2 id="hCheck">System check</h2><span class="spacer"></span><button class="btn" type="button" onclick="check()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-refresh"/></svg>Check again</button></div>
+      <div class="vellum" id="health"><div class="card-pad"><p>Checking…</p></div></div>
+    </section>
+
+    <section class="section" id="reportSection" data-nav="health" aria-labelledby="hReport">
+      <div class="section-head"><h2 id="hReport">Session report</h2>
+        <label class="sr-only" for="repDay">Day</label><select id="repDay" class="control" style="width:auto" onchange="loadReport()"></select>
+        <span class="spacer"></span><span class="note">references and timings · no audio</span>
+        <a id="repExport" href="/api/diag/export" class="btn"><svg class="ic" aria-hidden="true"><use href="/design/icons-lushly.svg#l-report"/></svg>Export</a></div>
+      <div class="vellum" id="report"><div class="card-pad"><p>Loading…</p></div></div>
+      <div class="vellum privacy">
+        <label class="check"><input id="storeTranscriptText" type="checkbox" onchange="updateTranscriptPrivacy()">Keep verbatim sermon wording in session diagnostics</label>
+        <p>Off by default. When enabled, finished speech phrases can be stored in the local daily report and included in an export. Audio recordings are not stored by this setting.</p>
+        <div class="acts"><button class="btn" type="button" onclick="redactTranscriptText()">Remove previously stored sermon wording</button><span id="privacyMsg" class="msg" role="status"></span></div>
+      </div>
+    </section>
+
+    <section class="section" id="database" data-nav="settings" aria-labelledby="hDb">
+      <div class="section-head"><h2 id="hDb">Bible database</h2><span class="spacer"></span>
+        <button class="btn" type="button" onclick="loadDb(true)" title="Runs a full integrity check: a few seconds on a large library, during which Di.Verse pauses. Avoid during a live service.">Check again</button>
+        <button class="btn" type="button" onclick="backupNow()">Back up now</button></div>
+      <div class="vellum"><div id="dbHealth" class="rows"><div class="card-pad"><p>Checking…</p></div></div><div id="dbBackups"></div></div>
+      <div id="dbMsg" class="msg" role="status"></div>
+    </section>
+
+    <section class="section" id="settings" data-nav="settings" aria-labelledby="hKeys">
+      <div class="section-head"><h2 id="hKeys">Keys and links</h2></div>
+      <p class="muted" style="font-size:var(--t-sm);max-width:62rem;">Keys are stored only on this computer and are never shown again here: only whether each one is set. Paste a new one to replace it. Several keys for the same service (backups) go on one line separated by commas.</p>
+      <div id="fields" class="keys"></div>
+      <div class="save-row"><button class="btn accent lg" type="button" onclick="save()">Save</button><div id="msg" role="status"></div></div>
+    </section>
+
+    <section class="section" id="computer" data-nav="settings" aria-labelledby="hWhere">
+      <div class="section-head"><h2 id="hWhere">Di.Verse on this computer</h2></div>
+      <div class="vellum where"><p id="where"></p>
+        <div class="acts"><button class="btn danger" type="button" onclick="stopIt()">Stop Di.Verse</button><span>Screens show "Reconnecting" until it's started again.</span></div></div>
+    </section>
   </div>
-
-  <h2>Bible database <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:8px;letter-spacing:0;text-transform:none;" onclick="loadDb(true)" title="Runs a full integrity check: a few seconds on a large library, during which Di.Verse pauses. Avoid during a live service.">Check again</button>
-    <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:6px;letter-spacing:0;text-transform:none;" onclick="backupNow()">Back up now</button></h2>
-  <div id="dbHealth"><p>Checking…</p></div>
-  <div id="dbBackups"></div>
-  <div id="dbMsg" style="margin-top:8px;font-size:0.85rem;white-space:pre-line;"></div>
-
-  <h2>Keys and links</h2>
-  <p>Keys are stored only on this computer and are never shown again here: only whether each one is set. Paste a new one to replace it. Several keys for the same service (backups) go on one line separated by commas.</p>
-  <div id="fields"></div>
-  <button class="btn btn-accent" onclick="save()">Save</button>
-  <div id="msg"></div>
-
-  <h2>Di.Verse on this computer</h2>
-  <p id="where"></p>
-  <p style="margin-top:12px;"><button class="btn btn-dim" onclick="stopIt()">Stop Di.Verse</button> &nbsp; <span style="font-size:0.75rem;color:#889;">Screens show "Reconnecting" until it's started again.</span></p>
 </main>
+</div>
 <script>
   var FIELDS = [
     ['GROQ_API_KEY', 'Groq', 'Free. Listening backup (Whisper) when Chrome\'s live captions miss something, and finding verses that are quoted or paraphrased.', 'https://console.groq.com/keys'],
@@ -97,17 +104,17 @@
   function say(t, ok) { var m = document.getElementById('msg'); m.className = ok ? 'ok' : 'err'; m.textContent = t; }
 
   // Everything a service depends on, with what to do about anything that isn't right
-  var ICON = { ok: '<span class="sdot ok"></span>', warn: '<span class="sdot warn"></span>', fail: '<span class="sdot fail"></span>', off: '<span class="sdot off"></span>' };
+  var ICON = { ok: '<span class="pt ok"></span>', warn: '<span class="pt at"></span>', fail: '<span class="pt ft"></span>', off: '<span class="pt off"></span>', info: '<span class="pt in"></span>' };
   async function check() {
     var el = document.getElementById('health');
-    el.innerHTML = '<p>Checking…</p>';
+    el.innerHTML = '<div class="card-pad"><p>Checking…</p></div>';
     try {
       var d = await (await fetch('/api/health')).json();
       var summary = d.worst === 'ok' ? ICON.ok + ' Ready for the service.' : d.worst === 'warn' ? ICON.warn + ' Ready, with something to look at below.' : ICON.fail + ' Something needs fixing before the service: see below.';
-      el.innerHTML = '<div class="summary">' + summary + '</div>' + d.checks.map(function(c) {
-        return '<div class="chk"><div class="dot">' + ICON[c.state] + '</div><div><b>' + esc(c.name) + '</b><span class="d">' + esc(c.detail) + '</span></div></div>';
-      }).join('');
-    } catch (err) { el.innerHTML = '<p class="err">Couldn\'t run the check: ' + esc(err.message) + '</p>'; }
+      el.innerHTML = '<div class="summary">' + summary + '</div><div class="rows">' + d.checks.map(function(c) {
+        return '<div class="row-item">' + ICON[c.state] + '<div><b class="t">' + esc(c.name) + '</b><span class="d">' + esc(c.detail) + '</span></div></div>';
+      }).join('') + '</div>';
+    } catch (err) { el.innerHTML = '<div class="card-pad"><p class="err">Couldn\'t run the check: ' + esc(err.message) + '</p></div>'; }
   }
   check();
 
@@ -122,7 +129,7 @@
       var n = d.numbers, v = function(x, suffix) { return x == null ? '—' : x + (suffix || ''); };
       var stat = function(value, label) { return '<div class="stat"><div class="v">' + value + '</div><div class="k">' + label + '</div></div>'; };
       var time = function(t) { return new Date(t).toTimeString().slice(0, 5); };
-      var ex = function(title, list, show) { return list.length ? '<div style="margin-top:10px;font-size:0.72rem;color:var(--mid);letter-spacing:1px;text-transform:uppercase;">' + title + '</div>' +
+      var ex = function(title, list, show) { return list.length ? '<div class="eyebrow ex-title">' + title + '</div>' +
         list.map(function(x) { return '<div class="ex"><b>' + time(x.t) + '</b>' + esc(show(x)) + '</div>'; }).join('') : ''; };
       el.innerHTML = '<div class="stats">' +
         stat(v(n.successRate, ' %'), 'from speech and stood (vs typed)') + stat(n.fromSpeech + ' / ' + n.typedWhileListening, 'verses from speech / typed') +
@@ -135,8 +142,8 @@
         ex('False alarms (cleared within seconds, or corrected by the operator)', d.examples.falseAlarms, function(x) { return (x.ref || '?') + (x.correctedTo ? ' → corrected to ' + x.correctedTo : ' (cleared)') + (x.via ? ' · ' + x.via : ''); }) +
         ex('Replaced within seconds by another reading (check)', d.examples.replaced || [], function(x) { return x.replaced + ' → ' + x.ref + (x.via ? ' · ' + x.via : ''); }) +
         ex('Numbers that don\'t exist (misheard)', d.examples.nearest, function(x) { return '"' + x.said + '"'; }) +
-        '<p style="margin-top:10px;font-size:0.75rem;color:#889;">Session reports are kept on this computer, one file per day. Verbatim sermon wording is ' + (d.privacy && d.privacy.storeTranscriptText ? 'enabled and may appear in exports' : 'not stored') + '. <b>Export</b> saves the report as a text file.</p>';
-    } catch (err) { el.innerHTML = '<p class="err">Couldn\'t load the report: ' + esc(err.message) + '</p>'; }
+        '<p class="report-foot">Session reports are kept on this computer, one file per day. Verbatim sermon wording is ' + (d.privacy && d.privacy.storeTranscriptText ? 'enabled and may appear in exports' : 'not stored') + '. <b>Export</b> saves the report as a text file.</p>';
+    } catch (err) { el.innerHTML = '<div class="card-pad"><p class="err">Couldn\'t load the report: ' + esc(err.message) + '</p></div>'; }
   }
   loadReport();
 
@@ -197,24 +204,24 @@
       if (h.error) throw new Error(h.error);
       var good = h.exists && h.readable && h.integrity === 'ok';
       var unchecked = h.exists && h.readable && h.integrity == null;
-      var row = function(icon, name, detail) { return '<div class="chk"><div class="dot">' + icon + '</div><div><b>' + esc(name) + '</b><span class="d">' + detail + '</span></div></div>'; };
+      var row = function(icon, name, detail) { return '<div class="row-item">' + icon + '<div><b class="t">' + esc(name) + '</b><span class="d">' + detail + '</span></div></div>'; };
       el.innerHTML =
-        row(good ? ICON.ok : unchecked ? '<span class="sdot info"></span>' : ICON.fail, good ? 'Healthy' : unchecked ? 'Found and readable · integrity not checked yet' : (!h.exists ? 'Database file not found' : !h.readable ? 'Database file can\'t be read' : 'Integrity check failed'),
+        row(good ? ICON.ok : unchecked ? ICON.info : ICON.fail, good ? 'Healthy' : unchecked ? 'Found and readable · integrity not checked yet' : (!h.exists ? 'Database file not found' : !h.readable ? 'Database file can\'t be read' : 'Integrity check failed'),
           '<code>' + esc(h.database) + '</code><br>' + (h.mode === 'packaged' ? 'Installed app (data kept outside the app)' : 'Running from the code folder (development)') +
           ' · ' + mb(h.bytes) + (h.walBytes ? ' + ' + mb(h.walBytes) + ' not yet written in' : '') + ' · engine ' + esc(h.engine) +
           (h.integrity && h.integrity !== 'ok' ? '<br><span class="err">' + esc(h.integrity) + '</span>' : '') +
-          (h.integrityCheckedAt ? '<br>Integrity checked ' + esc(new Date(h.integrityCheckedAt).toLocaleString()) : unchecked ? '<br>Press <b style="display:inline">Check again</b> to run the full check (a few seconds on a large library; not during a live service).' : '')) +
+          (h.integrityCheckedAt ? '<br>Integrity checked ' + esc(new Date(h.integrityCheckedAt).toLocaleString()) : unchecked ? '<br>Press <b>Check again</b> to run the full check (a few seconds on a large library; not during a live service).' : '')) +
         row(h.lastBackup ? ICON.ok : ICON.warn, h.lastBackup ? 'Last backup ' + esc(new Date(h.lastBackup).toLocaleString()) : 'No backup yet',
           h.backups + ' backup' + (h.backups === 1 ? '' : 's') + ' kept on this computer' + (h.lastBackup ? '' : '. Make one before importing or removing a translation.')) +
-        row('<span class="sdot info"></span>', h.translations.length + ' translation' + (h.translations.length === 1 ? '' : 's') + ' stored',
-          h.translations.map(function(t) { return '<b style="display:inline;color:var(--white)">' + esc(t.code) + '</b> ' + t.verses.toLocaleString() + ' verses' + (t.coverage && t.coverage !== 'Full Bible' ? ' (' + esc(t.coverage) + ')' : ''); }).join(' · ') || 'None');
+        row(ICON.info, h.translations.length + ' translation' + (h.translations.length === 1 ? '' : 's') + ' stored',
+          h.translations.map(function(t) { return '<b style="color:var(--tx-1)">' + esc(t.code) + '</b> ' + t.verses.toLocaleString() + ' verses' + (t.coverage && t.coverage !== 'Full Bible' ? ' (' + esc(t.coverage) + ')' : ''); }).join(' · ') || 'None');
       var b = (await (await fetch('/api/db/backups')).json()).backups || [];
-      bl.innerHTML = '<div style="margin-top:10px;font-size:0.72rem;color:var(--mid);letter-spacing:1px;text-transform:uppercase;">Backups (' + b.length + ') in <code style="text-transform:none;letter-spacing:0">' + esc(h.backupsFolder) + '</code></div>' +
+      bl.innerHTML = '<div class="backups-title"><span class="eyebrow">Backups (' + b.length + ')</span><code>' + esc(h.backupsFolder) + '</code></div>' +
         (b.length ? b.slice(0, 10).map(function(x) {
-          return '<div class="ex" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><span><b>' + esc(new Date(x.createdAt).toLocaleString()) + '</b>' + esc(x.label === 'before-restore' ? 'saved before a restore' : x.label || '') + ' · ' + mb(x.bytes) + '</span>' +
-            '<button class="btn btn-dim" style="padding:3px 10px;font-size:0.72rem;" onclick="restoreDb(\'' + esc(x.name) + '\', \'' + esc(new Date(x.createdAt).toLocaleString()) + '\')">Restore</button></div>';
-        }).join('') + (b.length > 10 ? '<p class="ex">…and ' + (b.length - 10) + ' older</p>' : '') : '<p class="ex">No backups yet. Make one before importing or removing a translation.</p>');
-    } catch (err) { el.innerHTML = '<p class="err">Couldn\'t check the database: ' + esc(err.message) + '</p>'; }
+          return '<div class="backup-row"><span><b>' + esc(new Date(x.createdAt).toLocaleString()) + '</b>' + esc(x.label === 'before-restore' ? 'saved before a restore' : x.label || '') + ' · ' + mb(x.bytes) + '</span>' +
+            '<button class="btn" type="button" onclick="restoreDb(\'' + esc(x.name) + '\', \'' + esc(new Date(x.createdAt).toLocaleString()) + '\')">Restore</button></div>';
+        }).join('') + (b.length > 10 ? '<p class="backup-row">…and ' + (b.length - 10) + ' older</p>' : '') : '<p class="backup-row">No backups yet. Make one before importing or removing a translation.</p>');
+    } catch (err) { el.innerHTML = '<div class="card-pad"><p class="err">Couldn\'t check the database: ' + esc(err.message) + '</p></div>'; }
   }
   async function backupNow() {
     dbSay('Backing up…', true);
@@ -238,9 +245,9 @@
     var d = await (await fetch('/api/setup')).json();
     document.getElementById('fields').innerHTML = FIELDS.map(function(f) {
       var v = d.settings[f[0]];
-      return '<div class="field"><div class="top"><b>' + f[1] + '</b><span class="state' + (v ? ' on' : '') + '">' + (v ? 'Set: ' + esc(v) : 'not set') + '</span></div>' +
+      return '<div class="vellum keyrow"><div class="top"><label for="' + f[0] + '"><b>' + f[1] + '</b></label><span class="chip' + (v ? ' ok' : '') + '">' + (v ? 'Set: ' + esc(v) : 'not set') + '</span></div>' +
         '<div class="why">' + f[2] + (f[3] ? ' <a class="get" href="' + f[3] + '" target="_blank" rel="noopener">Get a key →</a>' : '') + '</div>' +
-        '<input id="' + f[0] + '" autocomplete="off" spellcheck="false" placeholder="' + (v ? 'Leave empty to keep the current one' : (f[0] === 'VMIX_URL' ? 'http://192.168.0.120:8088' : 'Paste the key here')) + '"></div>';
+        '<input class="control mono" id="' + f[0] + '" autocomplete="off" spellcheck="false" placeholder="' + (v ? 'Leave empty to keep the current one' : (f[0] === 'VMIX_URL' ? 'http://192.168.0.120:8088' : 'Paste the key here')) + '"></div>';
     }).join('');
     document.getElementById('where').innerHTML = 'Your keys, Bibles and songs are kept in <code>' + esc(d.dataFolder) + '</code>' +
       (d.packaged ? ' — outside the app, so updating the app never touches them.' : '.');
@@ -264,5 +271,6 @@
   }
   load();
 </script>
+<script src="/design/app-frame.js"></script>
 </body>
 </html>

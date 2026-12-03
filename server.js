@@ -198,6 +198,16 @@ app.get('/api/health', async (req, res) => {
 const VERSION = require('./package.json').version;
 app.get('/api/version', (req, res) => res.json({ version: VERSION }));
 
+// What every page's status capsule shows (supporting pages): only what the
+// server itself knows, answered from memory with no network calls, so it is
+// cheap to poll. Listening and captions live in the Operator's own tab.
+app.get('/api/status', (req, res) => res.json({
+  version: VERSION,
+  screens: connectedScreens().length,
+  staleScreens: [...clients].filter(c => c.stale).length,
+  operatorOpen: [...clients].some(c => c.clientType === 'operator' && c.readyState === 1),
+}));
+
 // ── Routes ──
 app.use('/api', require('./routes/bible'));
 app.use('/api', require('./routes/library'));

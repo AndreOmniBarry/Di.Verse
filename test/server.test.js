@@ -106,6 +106,18 @@ test('session report exposes transcript privacy controls to the operator', async
   assert.strictEqual((await redacted.json()).ok, true);
 });
 
+test('status answers from memory: version, screens and whether the Operator is open', async () => {
+  const before = await (await fetch(base + '/api/status')).json();
+  assert.strictEqual(before.version, require('../package.json').version);
+  assert.strictEqual(typeof before.screens, 'number');
+  assert.strictEqual(before.staleScreens, 0);
+  const ws = new WebSocket(`ws://localhost:${PORT}?type=operator`);
+  await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
+  await new Promise(r => setTimeout(r, 100));
+  assert.strictEqual((await (await fetch(base + '/api/status')).json()).operatorOpen, true);
+  ws.close();
+});
+
 test('server boots without an OpenAI key and explains why listening is off', async () => {
   const res = await fetch(base + '/api/transcribe', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },

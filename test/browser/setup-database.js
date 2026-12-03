@@ -45,7 +45,7 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  �
 
     console.log('— Health —');
     ok(/integrity not checked yet/.test(await text('#dbHealth')), 'opening Setup does not run the slow full check');
-    await p.click('h2:has-text("Bible database") >> text=Check again'); await p.waitForTimeout(1500);
+    await p.click('section:has(h2:has-text("Bible database")) >> text=Check again'); await p.waitForTimeout(1500);
     const h = await text('#dbHealth');
     ok(/Healthy/.test(h) && /Integrity checked/.test(h), 'Check again runs it: Healthy, with the time of the check');
     ok(h.includes(path.join(data, 'db', 'bible.db')), 'shows the active database (the throwaway copy)');
@@ -80,7 +80,7 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  �
     console.log('— Damaged backup —');
     const bad = 'bible-2026-01-01T00-00-00Z-damaged.db';
     fs.writeFileSync(path.join(data, 'backups', bad), 'not a database'.repeat(500));
-    await p.click('h2:has-text("Bible database") >> text=Check again'); await p.waitForTimeout(1200);
+    await p.click('section:has(h2:has-text("Bible database")) >> text=Check again'); await p.waitForTimeout(1200);
     const badButton = `#dbBackups button[onclick*="${bad}"]`;
     ok(await p.$(badButton), 'damaged file appears in the list with its own Restore button');
     await p.click(badButton); await p.waitForTimeout(1500);
