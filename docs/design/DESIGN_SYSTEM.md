@@ -1,6 +1,6 @@
-# Lumen — the Di.Verse design system
+# Lushly — the Di.Verse design system
 
-Lumen is the visual and interaction system for every Di.Verse screen the
+Lushly is the visual and interaction system for every Di.Verse screen the
 operator uses. It replaces the separate looks of the Operator (fixed 14 px
 navy), the admin pages (centred columns, link navigation) and setup with one
 application. The projection canvas is deliberately outside it.
@@ -11,8 +11,8 @@ steps.
 
 | Artefact | Path |
 |---|---|
-| Foundation stylesheet | `public/design/lumen.css` |
-| Icon set (additions) | `public/design/icons-lumen.svg` (existing `/assets/icons.svg` is reused) |
+| Foundation stylesheet | `public/design/lushly.css` |
+| Icon set (additions) | `public/design/icons-lushly.svg` (existing `/assets/icons.svg` is reused) |
 | Prototypes | `public/design/prototypes/operator.html`, `library.html`, `diagnostics.html` (shared frame: `frame.js`) |
 | Guarantees under test | `test/design-system.test.js` |
 | Screenshots | `docs/design/screenshots/before/`, `docs/design/screenshots/after/` |
@@ -41,12 +41,20 @@ Prototype URL options: `?theme=light`, `&contrast=high`, `&density=compact|spaci
 6. **Adapt, don't stretch.** Larger displays get more useful columns and
    proportionally larger type, not wider empty panels.
 7. **Built to last.** System fonts, CSS custom properties, no framework and no
-   build step: nothing in Lumen depends on a library that will age out.
+   build step: nothing in Lushly depends on a library that will age out.
 
 ## 2. Identity
 
-Lumen avoids the generic "rounded cards and gradients" dashboard by building
+Lushly avoids the generic "rounded cards and gradients" dashboard by building
 on four materials and three motifs that belong to Di.Verse.
+
+> **Naming status.** *Lushly* is the approved name of the design system.
+> The material and motif names below (Nave, Vellum, Glass, Accent, the Point,
+> the Live Line, the Status Aperture) and the brand mark are **working names
+> and proposals awaiting product-owner approval**. They are internal
+> vocabulary only and appear nowhere in the interface; code identifiers use
+> neutral terms (`--ink-*`, `--vellum`, `.glass`, `--accent-*`, `.pt`,
+> `.aperture`) so renaming them later touches documentation, not behaviour.
 
 **Materials**
 
@@ -55,7 +63,7 @@ on four materials and three motifs that belong to Di.Verse.
 | **Nave** | The canvas: the quiet, dark room the content sits in | Blue-black ink ramp `--ink-0…5`, no texture |
 | **Vellum** | Opaque content surfaces: transcript, queue, tables, scripture | `--vellum` with a 1 px hairline and a soft `--e1` shadow; never translucent |
 | **Glass** | Chrome only: sidebar, command bar, transport, palette, popovers | `backdrop-filter` blur + saturation over a tint, specular 1 px top edge; opaque `--glass-solid` fallback |
-| **Lumen** | Warm gold light meaning *live / on screen / selected* | `--lu`, `--lu-text`, `--lu-soft`, `--lu-line` |
+| **Accent** | Warm gold light meaning *live / on screen / selected* | `--accent`, `--accent-text`, `--accent-soft`, `--accent-line` |
 
 **Motifs**
 
@@ -78,23 +86,23 @@ Investigated before choosing any CSS feature:
 | Surface | Runtime | Consequence |
 |---|---|---|
 | Operator, admin, setup, about, preacher | The packaged app's Node server opens them in the system **Google Chrome** (`server.js`: `open -a "Google Chrome"` / `start chrome`). Chrome is also required for live captions. Evergreen. | Modern CSS allowed: custom properties, grid, container queries, `:has()`, `color-mix()`, `backdrop-filter`. Each has a fallback where a missing feature would hurt (see below). |
-| Projection (`public/projection/`) | **vMix Web Browser input** (embedded CEF, ≈ Chrome 86; older vMix may be older), and OBS / projector browsers | ES5 only, enforced by `test/vmixCompat.test.js` (no `inset`, flex `gap`, `aspect-ratio`, `:is()`, `?.`, `??`, arrows, `let`/`const`, template literals). **Never loads Lumen** — enforced by `test/design-system.test.js`. |
+| Projection (`public/projection/`) | **vMix Web Browser input** (embedded CEF, ≈ Chrome 86; older vMix may be older), and OBS / projector browsers | ES5 only, enforced by `test/vmixCompat.test.js` (no `inset`, flex `gap`, `aspect-ratio`, `:is()`, `?.`, `??`, arrows, `let`/`const`, template literals). **Never loads Lushly** — enforced by `test/design-system.test.js`. |
 
-Fallbacks in Lumen:
+Fallbacks in Lushly:
 
 - Glass: opaque `--glass-solid` first, translucency only inside
   `@supports (backdrop-filter…)`. High contrast forces the opaque surface.
-- Root scaling uses `html.lumen-root` as well as `html:has(> body.lumen)`.
+- Root scaling uses `html.lushly-root` as well as `html:has(> body.lushly)`.
 - Container queries only add columns; without them the default two-column
   layout still works.
 
 The projection canvas stays distinct: no Operator chrome, no glass, no UI
 fonts imposed. Its own look is governed by the projection theme and virtual
-set work, not by Lumen.
+set work, not by Lushly.
 
 ## 4. Tokens
 
-All tokens live on `.lumen` and are overridden by attributes on the same
+All tokens live on `.lushly` and are overridden by attributes on the same
 element: `data-theme="light"`, `data-contrast="high"`,
 `data-density="compact|spacious"`, `data-motion="reduced"`.
 
@@ -108,7 +116,7 @@ element: `data-theme="light"`, `data-contrast="high"`,
 | `--tx-2` | `#BAC0CB` | `#474E5C` | Body |
 | `--tx-3` | `#8D94A3` | `#646B79` | Secondary labels |
 | `--tx-4` | `#5E6576` | `#7C8290` | Hints, placeholders, timestamps (≥ 3:1) |
-| `--lu` / `--lu-text` | `#D7B46C` / `#E2C27F` | `#B8913F` / `#7D5E1A` | Live, selected, primary action |
+| `--accent` / `--accent-text` | `#D7B46C` / `#E2C27F` | `#B8913F` / `#7D5E1A` | Live, selected, primary action |
 | `--ok` `--at` `--ft` `--in` | `#62CC9B` `#E8B45C` `#EE736B` `#86A9E6` | `#1D7A4F` `#925F00` `#B3372F` `#2F5DA8` | Working, attention, fault, information |
 | `--*-soft` | 12–13 % tints | 10–12 % tints | Chip and banner backgrounds |
 | `--ln-1…3` | white at rising alpha | black at rising alpha | Hairlines, borders |
@@ -116,7 +124,7 @@ element: `data-theme="light"`, `data-contrast="high"`,
 Colour is never the only signal: every state carries a word ("Writing",
 "No key", "Held back") and a Point.
 
-**Contrast guarantees (tested):** `--tx-1…3`, `--lu-text` and all four signal
+**Contrast guarantees (tested):** `--tx-1…3`, `--accent-text` and all four signal
 colours reach **4.5:1** on every opaque surface in dark, light and both
 high-contrast modes; chip text reaches 4.5:1 on its tinted background; the
 gold button label reaches 4.5:1; hint text reaches 3:1. High contrast never
@@ -164,7 +172,7 @@ for toggles. Rules:
 
 - State changes are applied immediately; motion is visual only. A verse push
   sends to the projection before any Operator animation starts.
-- The projection's own transitions are set by the projection, never by Lumen.
+- The projection's own transitions are set by the projection, never by Lushly.
 - `prefers-reduced-motion` and `data-motion="reduced"` set every duration to
   0 and stop the breathing Point (tested).
 
@@ -179,7 +187,7 @@ physical size:
 | ≥ 2200 × 1300 (1440p high, 2.5K) | 17 px |
 | ≥ 3000 × 1900 (4K) | 22 px |
 
-An optional user scale (`html.lumen-root[data-ui-scale="0.9|1.1|1.25"]`)
+An optional user scale (`html.lushly-root[data-ui-scale="0.9|1.1|1.25"]`)
 sits on top for accessibility.
 
 Layout uses **container queries in rem**, so breakpoints follow the content
@@ -216,11 +224,11 @@ below 90 rem), timeline.
   trigger (⌘K). On the Operator it also carries translation, display mode
   and Clear.
 
-**Controls**: `.btn` (default, `.lumen-btn` primary gold, `.quiet`, `.danger`,
+**Controls**: `.btn` (default, `.accent` primary gold, `.quiet`, `.danger`,
 `.lg`, `.icon-only`), `.kbd`, `.field` (with icon, `.lg`), `.seg` segmented
 control (`aria-pressed`), `.switch`.
 
-**Signals**: `.pt` Points, `.chip` (ok/at/ft/in/lu), `.meter` (confidence and
+**Signals**: `.pt` Points, `.chip` (ok/at/ft/in/accent), `.meter` (confidence and
 level), `.aperture`, `.banner` (one per problem, with its action), `.toast`
 (transient confirmation; never for faults that need action).
 
@@ -231,7 +239,7 @@ level), `.aperture`, `.banner` (one per problem, with its action), `.toast`
 commands in one list), `.menu` (contextual menu), `.inspector` (side sheet).
 
 **Icons**: 24 px grid, 1.6 stroke, round caps. The existing
-`/assets/icons.svg` set is kept; `icons-lumen.svg` adds l-mark, l-captions,
+`/assets/icons.svg` set is kept; `icons-lushly.svg` adds l-mark, l-captions,
 l-wave, l-screen, l-cast, l-command, l-spark, l-sidebar, l-sun, l-moon,
 l-library, l-gauge, l-report, l-update, l-globe, l-layout, l-chevron, l-more,
 l-keyboard, l-pin, l-shield, l-return.
@@ -274,7 +282,7 @@ on its own — matching the v1.12.1 behaviour.
 
 ## 9. Coverage map
 
-| Module | Lumen pattern | Prototype |
+| Module | Lushly pattern | Prototype |
 |---|---|---|
 | Dashboard / Live Operator | Frame + Listen · Queue · Program · Preview | `operator.html` |
 | Scripture search | Command palette + Scripture view (list + reader) | palette in `operator.html` |
@@ -311,11 +319,11 @@ element IDs, function names, API routes, WebSocket messages, keyboard
 shortcuts and database access stay exactly as they are, because the browser
 suite (`npm run test:browser`) drives the pages through them.
 
-1. **Foundation (this branch).** `lumen.css`, icons, prototypes, tests. No
+1. **Foundation (this branch).** `lushly.css`, icons, prototypes, tests. No
    live page changes.
 2. **Fix the two audit bugs** on the current pages (setup checkbox, Songs
    empty state). Small, independent.
-3. **About and Setup** move to Lumen (lowest risk; no live controls).
+3. **About and Setup** move to Lushly (lowest risk; no live controls).
    Check: page tests, browser setup suite, before/after screenshots.
 4. **Admin pages** (Bibles, Songs, translations, backups) move into the app
    frame with the list + inspector pattern. Check: admin API tests, library
@@ -324,13 +332,13 @@ suite (`npm run test:browser`) drives the pages through them.
    `diagnostics.html` layout, reading the existing `/api/diagnostics` and
    session report data. Check: diagnostics and session-report tests.
 6. **Operator, in three steps behind an appearance switch** (Classic /
-   Lumen, default Classic until signed off on hardware):
+   Lushly, default Classic until signed off on hardware):
    a. frame, command bar and Status Aperture;
    b. Listen and Program columns, On Screen card, transport, queue;
    c. container-query columns (queue, preview) and command palette.
    Check after each: full `npm test`, the 7 browser suites, vMix projection
    suite unchanged, keyboard map test, screenshots at all five sizes.
-7. **Switch default to Lumen** after a live-service rehearsal on the
+7. **Switch default to Lushly** after a live-service rehearsal on the
    church hardware; keep Classic for one release, then remove it.
 
 The projection page is never part of any step.

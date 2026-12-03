@@ -1,17 +1,17 @@
 <!DOCTYPE html>
-<html lang="en" class="lumen-root">
+<html lang="en" class="lushly-root">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-<title>Di.Verse · Bible Library (Lumen prototype)</title>
-<link rel="stylesheet" href="/design/lumen.css">
+<title>Di.Verse · Bible Library (Lushly prototype)</title>
+<link rel="stylesheet" href="/design/lushly.css">
 <style>
   /* Library: list and inspector (split view). The inspector is a panel on
      wide windows and a sheet over the list below 110rem. */
   .lib { container-type: inline-size; height: 100%; }
   .lib-grid { display: grid; grid-template-columns: minmax(0, 1fr) 26rem; gap: var(--s-4); padding: var(--s-4) var(--s-6); height: 100%; }
-  @container (max-width: 95rem) { .lib-grid { grid-template-columns: minmax(0, 1fr); } .lumen .lib-insp { display: none; } }
+  @container (max-width: 95rem) { .lib-grid { grid-template-columns: minmax(0, 1fr); } .lushly .lib-insp { display: none; } }
   @container (min-width: 150rem) { .lib-grid { grid-template-columns: minmax(0, 1fr) 30rem; max-width: 190rem; } }
   .lib-head { display: flex; align-items: flex-end; gap: var(--s-4); margin-bottom: var(--s-4); }
   .lib-head h1 { font-size: var(--t-3xl); font-weight: 650; letter-spacing: -0.025em; }
@@ -22,8 +22,8 @@
   .toolbar .field { width: 22rem; }
   .code { display: inline-grid; place-items: center; min-width: 3.1rem; height: 1.9rem; border-radius: var(--r-xs); background: var(--ln-1); border: 1px solid var(--ln-2);
     font: 700 var(--t-xs)/1 var(--f-ui); letter-spacing: 0.06em; color: var(--tx-1); }
-  tr[aria-selected="true"] td { background: var(--lu-soft) !important; }
-  tr[aria-selected="true"] td:first-child { box-shadow: inset 3px 0 0 var(--lu); }
+  tr[aria-selected="true"] td { background: var(--accent-soft) !important; }
+  tr[aria-selected="true"] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
   .lib-insp .panel-body { display: flex; flex-direction: column; gap: var(--s-5); }
   .kv { display: grid; grid-template-columns: 9rem 1fr; gap: var(--s-2) var(--s-4); font-size: var(--t-sm); }
   .kv dt { color: var(--tx-3); } .kv dd { margin: 0; color: var(--tx-1); }
@@ -32,7 +32,7 @@
   .check { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-sm); color: var(--tx-2); padding: 0.3rem 0; }
 </style>
 </head>
-<body class="lumen" data-page="library" data-title="Bibles">
+<body class="lushly" data-page="library" data-title="Bibles">
 <div class="app" id="app">
   <main class="app-main lib">
     <div class="lib-grid">
@@ -40,8 +40,8 @@
         <div class="lib-head">
           <div><h1>Bible library</h1><p>Editions on this computer, what each may be used for, and whether it is healthy.</p></div>
           <span style="flex:1"></span>
-          <button class="btn"><svg class="ic"><use href="/design/icons-lumen.svg#l-update"/></svg>Import</button>
-          <button class="btn lumen-btn"><svg class="ic"><use href="/assets/icons.svg#i-plus"/></svg>Add edition</button>
+          <button class="btn"><svg class="ic"><use href="/design/icons-lushly.svg#l-update"/></svg>Import</button>
+          <button class="btn accent"><svg class="ic"><use href="/assets/icons.svg#i-plus"/></svg>Add edition</button>
         </div>
         <div class="vellum stats">
           <div class="stat"><div class="v">6</div><div class="k">editions installed</div></div>
@@ -53,13 +53,13 @@
           <div class="toolbar">
             <label class="field"><svg class="ic"><use href="/assets/icons.svg#i-search"/></svg><input placeholder="Filter editions" aria-label="Filter editions"></label>
             <div class="seg"><button aria-pressed="true">All</button><button aria-pressed="false">Public domain</button><button aria-pressed="false">Licensed</button></div>
-            <span style="flex:1"></span><button class="btn quiet icon-only" title="More"><svg class="ic"><use href="/design/icons-lumen.svg#l-more"/></svg></button>
+            <span style="flex:1"></span><button class="btn quiet icon-only" title="More"><svg class="ic"><use href="/design/icons-lushly.svg#l-more"/></svg></button>
           </div>
           <div style="overflow:auto;flex:1;">
             <table class="table">
               <thead><tr><th>Edition</th><th>Name</th><th>Licence</th><th class="num">Verses</th><th>Status</th><th></th></tr></thead>
               <tbody>
-                <tr aria-selected="true"><td><span class="code">KJV</span></td><td class="strong">King James Version</td><td><span class="chip">Public domain</span></td><td class="num">31,102</td><td><span class="chip ok"><span class="pt ok"></span>Healthy</span></td><td><span class="chip lu">Default</span></td></tr>
+                <tr aria-selected="true"><td><span class="code">KJV</span></td><td class="strong">King James Version</td><td><span class="chip">Public domain</span></td><td class="num">31,102</td><td><span class="chip ok"><span class="pt ok"></span>Healthy</span></td><td><span class="chip accent">Default</span></td></tr>
                 <tr><td><span class="code">ASV</span></td><td class="strong">American Standard Version</td><td><span class="chip">Public domain</span></td><td class="num">31,086</td><td><span class="chip ok"><span class="pt ok"></span>Healthy</span></td><td></td></tr>
                 <tr><td><span class="code">BSB</span></td><td class="strong">Berean Standard Bible</td><td><span class="chip">Public domain</span></td><td class="num">31,086</td><td><span class="chip ok"><span class="pt ok"></span>Healthy</span></td><td></td></tr>
                 <tr><td><span class="code">WEB</span></td><td class="strong">World English Bible</td><td><span class="chip">Public domain</span></td><td class="num">31,098</td><td><span class="chip ok"><span class="pt ok"></span>Healthy</span></td><td></td></tr>

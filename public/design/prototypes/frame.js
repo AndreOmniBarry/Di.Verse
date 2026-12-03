@@ -1,13 +1,13 @@
-// Shared application frame for the Lumen prototypes: the same sidebar and
+// Shared application frame for the Lushly prototypes: the same sidebar and
 // command bar on every screen. Prototype only (sample data, no API calls).
 (function () {
   var page = document.body.dataset.page;
-  var I = function (sprite, id) { return '<svg class="ic"><use href="' + (sprite === 'a' ? '/assets/icons.svg#i-' : '/design/icons-lumen.svg#l-') + id + '"/></svg>'; };
+  var I = function (sprite, id) { return '<svg class="ic"><use href="' + (sprite === 'a' ? '/assets/icons.svg#i-' : '/design/icons-lushly.svg#l-') + id + '"/></svg>'; };
   var item = function (key, href, icon, label, count) {
     return '<a class="nav-item" href="' + href + '"' + (page === key ? ' aria-current="page"' : '') + '>' + icon + '<span class="lbl">' + label + '</span>' + (count ? '<span class="count">' + count + '</span>' : '') + '</a>';
   };
   var side = '<nav class="sidebar glass" aria-label="Sections">' +
-    '<div class="brand"><svg class="brand-mark"><use href="/design/icons-lumen.svg#l-mark"/></svg><span class="brand-name">Di<i>.</i>Verse</span></div>' +
+    '<div class="brand"><svg class="brand-mark"><use href="/design/icons-lushly.svg#l-mark"/></svg><span class="brand-name">Di<i>.</i>Verse</span></div>' +
     item('live', 'operator.html', I('a', 'live'), 'Live') + item('scripture', '#', I('a', 'book'), 'Scripture') + item('notes', '#', I('a', 'notes'), 'Sermon Notes', 3) +
     item('songs', '#', I('a', 'music'), 'Songs') + item('vset', '#', I('a', 'layers'), 'Virtual Set') + item('history', '#', I('a', 'history'), 'History') +
     '<div class="side-group eyebrow">Library</div>' + item('library', 'library.html', I('l', 'library'), 'Bibles', 6) + item('screens', '#', I('l', 'cast'), 'Screens', 2) +

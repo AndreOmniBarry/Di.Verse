@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en" class="lumen-root">
+<html lang="en" class="lushly-root">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-<title>Di.Verse · Operator (Lumen prototype)</title>
-<link rel="stylesheet" href="/design/lumen.css">
+<title>Di.Verse · Operator (Lushly prototype)</title>
+<link rel="stylesheet" href="/design/lushly.css">
 <style>
   /* Operator layout. The work area gains columns as the display grows
      (container queries in rem, so 4K and ultrawide adapt instead of
@@ -13,15 +13,15 @@
   .op { container-type: inline-size; height: 100%; }
   .op-grid { display: grid; height: 100%; gap: var(--s-4); padding: var(--s-4);
     grid-template-columns: minmax(0, 1fr) 26rem; grid-template-areas: "listen program"; }
-  .lumen .op-queue { display: none; grid-area: queue; }
-  .lumen .op-preview { display: none; grid-area: preview; flex-direction: column; gap: var(--s-3); min-height: 0; }
+  .lushly .op-queue { display: none; grid-area: queue; }
+  .lushly .op-preview { display: none; grid-area: preview; flex-direction: column; gap: var(--s-3); min-height: 0; }
   @container (min-width: 128rem) {
     .op-grid { grid-template-columns: minmax(0, 1fr) 24rem 27rem; grid-template-areas: "listen queue program"; }
-    .lumen .op-queue { display: flex; } .lumen .program .queue-in-program { display: none; }
+    .lushly .op-queue { display: flex; } .lushly .program .queue-in-program { display: none; }
   }
   @container (min-width: 180rem) {
     .op-grid { grid-template-columns: minmax(0, 1fr) 24rem 27rem 34rem; grid-template-areas: "listen queue program preview"; }
-    .lumen .op-preview { display: flex; }
+    .lushly .op-preview { display: flex; }
   }
   @container (max-width: 100rem) { .op-grid { grid-template-columns: minmax(0, 1fr) 23rem; } }
 
@@ -30,7 +30,7 @@
   .find { display: flex; gap: var(--s-2); }
   .find .field { flex: 1; }
   .find .hint { font-size: var(--t-xs); color: var(--tx-4); white-space: nowrap; }
-  .lumen .transcript { flex: 1; min-height: 0; }
+  .lushly .transcript { flex: 1; min-height: 0; }
   .engine-strip { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-4); border-bottom: 1px solid var(--ln-1); font-size: var(--t-xs); color: var(--tx-3); flex-wrap: wrap; }
   .engine-strip .eng { display: inline-flex; align-items: center; gap: 0.45em; }
   .engine-strip .eng b { color: var(--tx-1); font-weight: 600; }
@@ -41,8 +41,8 @@
   .feed .old { color: var(--tx-3); }
   .feed .live-words { color: var(--tx-1); }
   .feed .interim { color: var(--tx-4); font-style: italic; }
-  .found { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.05em 0.5em; margin: 0 0.15em; border-radius: var(--r-xs); background: var(--lu-soft);
-    color: var(--lu-text); font: 600 0.82em/1.6 var(--f-ui); vertical-align: 0.08em; }
+  .found { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.05em 0.5em; margin: 0 0.15em; border-radius: var(--r-xs); background: var(--accent-soft);
+    color: var(--accent-text); font: 600 0.82em/1.6 var(--f-ui); vertical-align: 0.08em; }
   .sysline { display: flex; align-items: center; gap: 0.5em; margin: 0 0 var(--s-3); font: 500 var(--t-xs)/1.4 var(--f-ui); color: var(--tx-3); }
   .sysline .ic { width: 0.95rem; height: 0.95rem; }
   .suggest { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--s-3); }
@@ -53,10 +53,10 @@
 
   /* program column */
   .program { grid-area: program; display: flex; flex-direction: column; gap: var(--s-3); min-height: 0; }
-  .onair { position: relative; overflow: hidden; padding: var(--s-4) var(--s-5) var(--s-5); border-color: var(--lu-line); }
-  .onair::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--lu) 18%, var(--lu-strong) 50%, var(--lu) 82%, transparent); }
+  .onair { position: relative; overflow: hidden; padding: var(--s-4) var(--s-5) var(--s-5); border-color: var(--accent-line); }
+  .onair::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent) 18%, var(--accent-strong) 50%, var(--accent) 82%, transparent); }
   .onair-head { display: flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); }
-  .onair-head .eyebrow { color: var(--lu-text); }
+  .onair-head .eyebrow { color: var(--accent-text); }
   .onair-ref { display: flex; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-2); }
   .onair-ref h2 { font-size: var(--t-2xl); font-weight: 650; letter-spacing: -0.02em; }
   .onair .scripture { font-size: 1.14rem; }
@@ -70,12 +70,12 @@
   .note-air { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
   .note-air .t { flex: 1; min-width: 0; }
   .note-air .t div { color: var(--tx-1); font-weight: 600; font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .lumen .queue { flex: 1; min-height: 0; }
+  .lushly .queue { flex: 1; min-height: 0; }
   .qitem { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); padding: var(--s-3) var(--s-4); border-radius: var(--r-md);
     border: 1px solid transparent; cursor: pointer; transition: background var(--m-quick) var(--ease), border-color var(--m-quick) var(--ease); }
   .qitem + .qitem { margin-top: 2px; }
   .qitem:hover { background: var(--ln-1); }
-  .qitem[aria-selected="true"] { background: var(--vellum-raised); border-color: var(--lu-line); box-shadow: var(--e1); }
+  .qitem[aria-selected="true"] { background: var(--vellum-raised); border-color: var(--accent-line); box-shadow: var(--e1); }
   .qitem .ref { color: var(--tx-1); font-weight: 650; font-size: var(--t-md); }
   .qitem .ref small { color: var(--tx-3); font-weight: 600; font-size: var(--t-2xs); letter-spacing: 0.06em; margin-left: 0.4em; }
   .qitem .txt { grid-column: 1 / -1; font-family: var(--f-scripture); color: var(--tx-2); font-size: var(--t-sm); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -98,17 +98,17 @@
   .page-title { display: flex; align-items: center; gap: var(--s-2); color: var(--tx-1); font-weight: 600; font-size: var(--t-md); white-space: nowrap; }
   .tsel { display: inline-flex; align-items: center; gap: 0.4em; }
   /* the command bar sits outside the .op container: narrow windows use a viewport query */
-  @media (max-width: 1700px) { .lumen .cmd-hide-narrow { display: none !important; } .lumen .search-trigger.compact-search { width: 2.1rem; padding: 0; justify-content: center; } .lumen .search-trigger.compact-search .grow, .lumen .search-trigger.compact-search .kbd { display: none; } }
+  @media (max-width: 1700px) { .lushly .cmd-hide-narrow { display: none !important; } .lushly .search-trigger.compact-search { width: 2.1rem; padding: 0; justify-content: center; } .lushly .search-trigger.compact-search .grow, .lushly .search-trigger.compact-search .kbd { display: none; } }
   .appearance { position: fixed; top: 3.9rem; right: 1rem; z-index: 30; display: none; padding: var(--s-4); border-radius: var(--r-lg); width: 19rem; }
   .appearance.open { display: block; }
   .appearance .row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-top: var(--s-3); font-size: var(--t-sm); color: var(--tx-2); }
 </style>
 </head>
-<body class="lumen">
+<body class="lushly">
 <div class="app" id="app">
   <!-- Adaptive sidebar: glass, collapses to an icon rail (⌘\) -->
   <nav class="sidebar glass" aria-label="Sections">
-    <div class="brand"><svg class="brand-mark"><use href="/design/icons-lumen.svg#l-mark"/></svg><span class="brand-name">Di<i>.</i>Verse</span></div>
+    <div class="brand"><svg class="brand-mark"><use href="/design/icons-lushly.svg#l-mark"/></svg><span class="brand-name">Di<i>.</i>Verse</span></div>
     <button class="nav-item" aria-current="page" title="Live (Alt+1)"><svg class="ic"><use href="/assets/icons.svg#i-live"/></svg><span class="lbl">Live</span></button>
     <button class="nav-item" title="Scripture (Alt+2)"><svg class="ic"><use href="/assets/icons.svg#i-book"/></svg><span class="lbl">Scripture</span></button>
     <button class="nav-item" title="Sermon Notes (Alt+3)"><svg class="ic"><use href="/assets/icons.svg#i-notes"/></svg><span class="lbl">Sermon Notes</span><span class="count">3</span></button>
@@ -116,12 +116,12 @@
     <button class="nav-item" title="Virtual Set (Alt+5)"><svg class="ic"><use href="/assets/icons.svg#i-layers"/></svg><span class="lbl">Virtual Set</span></button>
     <button class="nav-item" title="History (Alt+6)"><svg class="ic"><use href="/assets/icons.svg#i-history"/></svg><span class="lbl">History</span></button>
     <div class="side-group eyebrow">Library</div>
-    <a class="nav-item" href="library.html"><svg class="ic"><use href="/design/icons-lumen.svg#l-library"/></svg><span class="lbl">Bibles</span><span class="count">6</span></a>
-    <button class="nav-item"><svg class="ic"><use href="/design/icons-lumen.svg#l-cast"/></svg><span class="lbl">Screens</span><span class="count">2</span></button>
+    <a class="nav-item" href="library.html"><svg class="ic"><use href="/design/icons-lushly.svg#l-library"/></svg><span class="lbl">Bibles</span><span class="count">6</span></a>
+    <button class="nav-item"><svg class="ic"><use href="/design/icons-lushly.svg#l-cast"/></svg><span class="lbl">Screens</span><span class="count">2</span></button>
     <div class="side-foot">
-      <a class="nav-item" href="diagnostics.html"><svg class="ic"><use href="/design/icons-lumen.svg#l-gauge"/></svg><span class="lbl">Health &amp; Reports</span></a>
+      <a class="nav-item" href="diagnostics.html"><svg class="ic"><use href="/design/icons-lushly.svg#l-gauge"/></svg><span class="lbl">Health &amp; Reports</span></a>
       <button class="nav-item" title="Settings (Alt+7)"><svg class="ic"><use href="/assets/icons.svg#i-settings"/></svg><span class="lbl">Settings</span></button>
-      <button class="nav-item" id="sideToggle" title="Collapse sidebar (⌘\)"><svg class="ic"><use href="/design/icons-lumen.svg#l-sidebar"/></svg><span class="lbl">Collapse</span></button>
+      <button class="nav-item" id="sideToggle" title="Collapse sidebar (⌘\)"><svg class="ic"><use href="/design/icons-lushly.svg#l-sidebar"/></svg><span class="lbl">Collapse</span></button>
     </div>
   </nav>
 
@@ -130,18 +130,18 @@
     <div class="page-title">Live</div>
     <div class="aperture" role="group" aria-label="Service state">
       <button title="Listening on Focusrite USB · level good"><span class="pt ok breathe"></span><b>Listening</b><span class="muted cmd-hide-narrow">Focusrite USB</span></button>
-      <button title="Chrome live captions are writing the transcript"><svg class="ic"><use href="/design/icons-lumen.svg#l-captions"/></svg>Captions</button>
+      <button title="Chrome live captions are writing the transcript"><svg class="ic"><use href="/design/icons-lushly.svg#l-captions"/></svg>Captions</button>
       <button title="Whisper is ready to cover if captions stop"><span class="pt standby"></span>Whisper standby</button>
-      <button title="2 screens connected: Projector, vMix"><svg class="ic"><use href="/design/icons-lumen.svg#l-cast"/></svg><b class="num">2</b> screens</button>
+      <button title="2 screens connected: Projector, vMix"><svg class="ic"><use href="/design/icons-lushly.svg#l-cast"/></svg><b class="num">2</b> screens</button>
     </div>
     <div class="spacer"></div>
     <button class="search-trigger compact-search" id="openPalette" title="Search scripture, songs, commands (⌘K)"><svg class="ic"><use href="/assets/icons.svg#i-search"/></svg><span class="grow">Search scripture, songs, commands</span><span class="kbd">⌘</span><span class="kbd">K</span></button>
-    <div class="field tsel" style="width:auto;height:2.1rem;" title="Bible translation"><svg class="ic"><use href="/design/icons-lumen.svg#l-globe"/></svg><select aria-label="Translation" style="font-weight:600;"><option>KJV</option><option>ASV</option><option>BSB</option><option>WEB</option><option>YLT</option><option>BBE</option></select></div>
+    <div class="field tsel" style="width:auto;height:2.1rem;" title="Bible translation"><svg class="ic"><use href="/design/icons-lushly.svg#l-globe"/></svg><select aria-label="Translation" style="font-weight:600;"><option>KJV</option><option>ASV</option><option>BSB</option><option>WEB</option><option>YLT</option><option>BBE</option></select></div>
     <div class="seg" role="group" aria-label="Display mode" title="Display mode (M)">
       <button aria-pressed="true">Lower third</button><button aria-pressed="false" class="cmd-hide-narrow">Squeeze</button><button aria-pressed="false" class="cmd-hide-narrow">Full</button><button aria-pressed="false" class="cmd-hide-narrow">Split</button>
     </div>
     <button class="btn" title="Clear the screens (Esc)"><svg class="ic"><use href="/assets/icons.svg#i-x"/></svg>Clear<span class="kbd">esc</span></button>
-    <button class="btn quiet icon-only" id="appearanceBtn" title="Appearance"><svg class="ic"><use href="/design/icons-lumen.svg#l-sun"/></svg></button>
+    <button class="btn quiet icon-only" id="appearanceBtn" title="Appearance"><svg class="ic"><use href="/design/icons-lushly.svg#l-sun"/></svg></button>
   </header>
 
   <main class="app-main op">
@@ -149,13 +149,13 @@
       <section class="listen" aria-label="Listening">
         <div class="find">
           <label class="field lg"><svg class="ic"><use href="/assets/icons.svg#i-search"/></svg><input placeholder="A reference or the words of a verse: rom 8 28 · jn 3:16-18 · all things work together" aria-label="Find scripture"><span class="hint">/ to jump · ⏎ to show</span></label>
-          <button class="btn lg lumen-btn"><svg class="ic"><use href="/assets/icons.svg#i-play"/></svg>Show</button>
+          <button class="btn lg accent"><svg class="ic"><use href="/assets/icons.svg#i-play"/></svg>Show</button>
         </div>
 
         <div class="panel vellum transcript">
           <div class="panel-head"><h3>Live transcript</h3><span class="spacer"></span>
-            <button class="btn quiet" title="Audio input"><svg class="ic"><use href="/assets/icons.svg#i-mic"/></svg>Focusrite USB<svg class="ic"><use href="/design/icons-lumen.svg#l-chevron"/></svg></button>
-            <button class="btn quiet icon-only" title="More"><svg class="ic"><use href="/design/icons-lumen.svg#l-more"/></svg></button>
+            <button class="btn quiet" title="Audio input"><svg class="ic"><use href="/assets/icons.svg#i-mic"/></svg>Focusrite USB<svg class="ic"><use href="/design/icons-lushly.svg#l-chevron"/></svg></button>
+            <button class="btn quiet icon-only" title="More"><svg class="ic"><use href="/design/icons-lushly.svg#l-more"/></svg></button>
           </div>
           <div class="engine-strip">
             <span class="eng"><span class="level"><i style="height:5px"></i><i style="height:9px"></i><i style="height:13px"></i><i style="height:10px"></i><i style="height:6px"></i><i style="height:11px"></i><i style="height:7px"></i></span>Level <b>good</b></span>
@@ -178,7 +178,7 @@
         <div>
           <div style="display:flex;align-items:center;gap:var(--s-2);margin:0 0 var(--s-2);"><span class="eyebrow">Sermon suggestions</span><span class="muted" style="font-size:var(--t-xs)">approve, or show straight away</span><span style="flex:1"></span><button class="btn quiet">All notes</button></div>
           <div class="suggest">
-            <div class="vellum sugg"><span class="chip lu">Title</span><div class="t">When the Enemy Comes In Like a Flood</div><div class="row"><button class="btn">Approve</button><button class="btn quiet">Show now</button></div></div>
+            <div class="vellum sugg"><span class="chip accent">Title</span><div class="t">When the Enemy Comes In Like a Flood</div><div class="row"><button class="btn">Approve</button><button class="btn quiet">Show now</button></div></div>
             <div class="vellum sugg"><span class="chip">Point 1</span><div class="t">God works all things for good, not some things</div><div class="row"><button class="btn">Approve</button><button class="btn quiet">Show now</button></div></div>
           </div>
         </div>
@@ -192,8 +192,8 @@
 
       <aside class="program" aria-label="Program">
         <div class="vellum onair">
-          <div class="onair-head"><span class="pt lu"></span><span class="eyebrow">On screen now</span><span style="flex:1"></span><span class="chip">Lower third</span></div>
-          <div class="onair-ref"><h2 class="ref">Romans 8:28</h2><span class="chip lu">KJV</span></div>
+          <div class="onair-head"><span class="pt accent"></span><span class="eyebrow">On screen now</span><span style="flex:1"></span><span class="chip">Lower third</span></div>
+          <div class="onair-ref"><h2 class="ref">Romans 8:28</h2><span class="chip accent">KJV</span></div>
           <p class="scripture">And we know that all things work together for good to them that love God, to them who are the called according to his purpose.</p>
           <div class="onair-foot"><span class="screens"><span><span class="pt ok"></span>Projector</span><span><span class="pt ok"></span>vMix</span></span><span style="flex:1"></span><span class="num">painted 26 ms</span></div>
         </div>
@@ -203,7 +203,7 @@
           <button class="btn primary" title="Next verse (→)">Verse 29<svg class="ic"><use href="/assets/icons.svg#i-next"/></svg></button>
           <button class="btn" title="Next chapter (Shift+→)"><svg class="ic"><use href="/assets/icons.svg#i-last"/></svg></button>
         </div>
-        <div class="vellum note-air"><span class="chip lu">Note on air</span><div class="t"><div>When the Enemy Comes In Like a Flood</div></div><button class="btn quiet" title="Hide the note (H)"><svg class="ic"><use href="/assets/icons.svg#i-hide"/></svg>Hide<span class="kbd">H</span></button></div>
+        <div class="vellum note-air"><span class="chip accent">Note on air</span><div class="t"><div>When the Enemy Comes In Like a Flood</div></div><button class="btn quiet" title="Hide the note (H)"><svg class="ic"><use href="/assets/icons.svg#i-hide"/></svg>Hide<span class="kbd">H</span></button></div>
         <div class="panel vellum queue queue-in-program">
           <div class="panel-head"><h3>Queue</h3><span class="chip num">4</span><span class="spacer"></span><button class="btn quiet">Clear all</button></div>
           <div class="panel-body queue-list" style="padding:var(--s-2);"></div>
@@ -211,7 +211,7 @@
         <div class="act">
           <label class="switch"><input type="checkbox" checked> Auto-push confident references <span class="muted">(93 % and up)</span></label>
           <div class="act-row">
-            <button class="btn lg lumen-btn">Show selected<span class="kbd">space</span></button>
+            <button class="btn lg accent">Show selected<span class="kbd">space</span></button>
             <button class="btn lg listen-btn on"><span class="pt ok breathe"></span>Listening</button>
           </div>
         </div>
@@ -220,7 +220,7 @@
       <!-- Program output preview: ultrawide only -->
       <section class="op-preview" aria-label="Program output">
         <div class="panel vellum"><div class="panel-head"><h3>Program output</h3><span class="spacer"></span><span class="chip ok">Projector · vMix</span></div>
-          <div class="panel-body"><div class="pgm"><span class="chip lu tag">Live</span><div class="lt"><b>ROMANS 8:28 · KJV</b><p>And we know that all things work together for good to them that love God…</p></div></div></div></div>
+          <div class="panel-body"><div class="pgm"><span class="chip accent tag">Live</span><div class="lt"><b>ROMANS 8:28 · KJV</b><p>And we know that all things work together for good to them that love God…</p></div></div></div></div>
         <div class="panel vellum" style="flex:1;"><div class="panel-head"><h3>Up next in the sermon</h3></div>
           <div class="panel-body" style="display:flex;flex-direction:column;gap:var(--s-3);">
             <div class="sugg vellum-sunk"><span class="chip">Point 2</span><div class="t">The Spirit lifts a standard</div></div>
@@ -248,11 +248,11 @@
     <div class="palette-list">
       <div class="palette-sec eyebrow">Scripture</div>
       <div class="palette-item" aria-selected="true"><svg class="ic"><use href="/assets/icons.svg#i-book"/></svg><span class="grow"><b class="ref">Romans 8</b> <span class="muted">· whole chapter, KJV</span></span><span class="hint">⏎ show · ⇧⏎ queue</span></div>
-      <div class="palette-item"><svg class="ic"><use href="/assets/icons.svg#i-book"/></svg><span class="grow"><b class="ref">Romans 8:28</b> <span class="muted">· And we know that all things work together…</span></span><span class="chip lu">On screen</span></div>
+      <div class="palette-item"><svg class="ic"><use href="/assets/icons.svg#i-book"/></svg><span class="grow"><b class="ref">Romans 8:28</b> <span class="muted">· And we know that all things work together…</span></span><span class="chip accent">On screen</span></div>
       <div class="palette-item"><svg class="ic"><use href="/assets/icons.svg#i-book"/></svg><span class="grow"><b class="ref">Romans 8:1</b> <span class="muted">· There is therefore now no condemnation…</span></span></div>
       <div class="palette-sec eyebrow">Commands</div>
-      <div class="palette-item"><svg class="ic"><use href="/design/icons-lumen.svg#l-layout"/></svg><span class="grow">Display mode: Squeeze</span><span class="kbd">M</span></div>
-      <div class="palette-item"><svg class="ic"><use href="/design/icons-lumen.svg#l-globe"/></svg><span class="grow">Show this passage in ASV</span></div>
+      <div class="palette-item"><svg class="ic"><use href="/design/icons-lushly.svg#l-layout"/></svg><span class="grow">Display mode: Squeeze</span><span class="kbd">M</span></div>
+      <div class="palette-item"><svg class="ic"><use href="/design/icons-lushly.svg#l-globe"/></svg><span class="grow">Show this passage in ASV</span></div>
       <div class="palette-item"><svg class="ic"><use href="/assets/icons.svg#i-x"/></svg><span class="grow">Clear the screens</span><span class="kbd">esc</span></div>
     </div>
   </div>
