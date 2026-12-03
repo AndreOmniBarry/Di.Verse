@@ -111,3 +111,39 @@ test('short cues wait for the end of the sentence; ordinary preaching never navi
     'The next chapter of your life begins today.', 'He showed it again and again.'])
     assert.notStrictEqual((await detectLive(t, here)).type, 'navigate', t);
 });
+
+
+test('late recognition cannot replace a newer pending book reference', async () => {
+  const here = { book: 'Romans', chapter: 8, verse: 28, translation: 'KJV' };
+  const heard = Date.now() + 100;
+  const book = await detectLive('Turn with me to Hebrews.', here, { heardAt: heard });
+  assert.strictEqual(book.type, 'none');
+
+  const late = await detectLive('Turn with me to Romans.', here, { heardAt: heard - 100 });
+  assert.strictEqual(late.stale, true, 'the delayed result is marked stale');
+
+  const numbers = await detectLive('Chapter twelve verse seven.', here, { heardAt: heard + 100 });
+  assert.strictEqual(numbers.type, 'explicit');
+  assert.strictEqual(numbers.verseData.reference, 'Hebrews 12:7',
+    'the later chapter and verse must join to Hebrews, not the older Romans result');
+});
+
+test('late navigation is marked stale, and rolling AI cannot issue translation commands', async () => {
+  const here = { book: 'Romans', chapter: 8, verse: 28, translation: 'KJV' };
+  const heard = Date.now() + 100;
+  const fresh = await detectLive('John 3:16.', here, { heardAt: heard });
+  assert.strictEqual(fresh.type, 'explicit');
+
+  const lateCue = await detectLive('Next verse.', here, { heardAt: heard - 100 });
+  assert.strictEqual(lateCue.type, 'navigate');
+  assert.strictEqual(lateCue.stale, true,
+    'the operator must treat this late navigation result as queue-only/ignored');
+
+  const ai = await fetch(base + '/api/detect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'switch to YLT', activeTranslation: 'KJV', ai: true, cues: false, fast: true })
+  }).then(r => r.json());
+  assert.strictEqual(ai.type, 'none',
+    'the rolling paraphrase-analysis window must not issue direct translation commands');
+});
