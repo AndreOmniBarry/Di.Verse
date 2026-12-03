@@ -459,7 +459,7 @@
     largest(el, minPx, Math.max(minPx, maxPx), function() { return el.scrollHeight <= room && wide(); });
   }
 
-  window.addEventListener('resize', function() { if (!OVERLAY) updateSqueezeClip(); applyFontSize(); });
+  window.addEventListener('resize', function() { if (!OVERLAY) updateSqueezeClip(); applyFontSize(); layoutNote(); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function() { applyFontSize(); }); // refit once the font has loaded
 
   // Display modes. split-left / split-right (scripture on that side, camera
@@ -502,6 +502,7 @@
       el.textContent = visibleText;
       if (!parseFloat(getComputedStyle(el).fontSize)) el.style.fontSize = '5vh';
     }
+    layoutNote(); // a note already up keeps its own space above the new scripture
   }
 
   function showLyrics(lyrics, theme, fontSize) {
@@ -520,6 +521,7 @@
     document.getElementById('squeeze').classList.remove('show');
     document.getElementById('refNote').classList.remove('show');
     for (var k in renderers) renderers[k].stop(); // nothing on screen: no GPU work
+    layoutNote();
   }
 
   // Reference only, for note-takers: the passage itself isn't shown
@@ -551,7 +553,7 @@
     document.getElementById('vbName').textContent = m.name || '';
     document.getElementById('vbTag').textContent = m.tagline || '';
     if (m.showBrand && m.name) root.setAttribute('data-vs-brand', '1'); else root.removeAttribute('data-vs-brand');
-    try { applyFontSize(); } catch (e) {}
+    try { applyFontSize(); layoutNote(); } catch (e) {}
   }
 
   // ── Sermon notes: a layer of their own (never clears scripture or lyrics) ──
@@ -565,11 +567,56 @@
     el.className = n.kind === 'title' ? 'title show' : 'show';
     clearTimeout(noteTimer);
     if (msg.durationMs > 0) noteTimer = setTimeout(hideNote, msg.durationMs);
+    layoutNote();
   }
   function hideNote() {
     clearTimeout(noteTimer);
     var el = document.getElementById('noteLayer');
     el.className = el.className.replace(/\bshow\b/, '').replace(/\s+$/, '');
+    layoutNote();
+  }
+
+  // A note and the scripture never share space. Lower third: the note sits at
+  // the top, the verse at the bottom. Full screen / cinematic: the note keeps
+  // the top and the scripture is fitted below it. Squeeze / split: the note
+  // sits at the top of the scripture panel's column (never over the camera
+  // window, which must not move: vMix places the camera there) and the panel
+  // starts below it. A very long note gets smaller type so its card stays
+  // within NOTE_MAX_SHARE of the screen height.
+  var NOTE_MAX_SHARE = 0.3;
+  function noteShowing() { return /\bshow\b/.test(document.getElementById('noteLayer').className); }
+  function scriptureBox() {
+    var ids = ['fullScreen', 'squeeze', 'lowerThird'];
+    for (var i = 0; i < ids.length; i++) if (document.getElementById(ids[i]).classList.contains('show')) return ids[i];
+    return null;
+  }
+  function layoutNote() {
+    var layer = document.getElementById('noteLayer'), card = layer.querySelector('.nl-card'), txt = document.getElementById('nlText');
+    var fs = document.getElementById('fullScreen'), panel = document.querySelector('.sq-panel'), H = window.innerHeight;
+    // undo what the previous note set
+    fs.style.paddingTop = ''; panel.style.top = '';
+    layer.style.top = ''; layer.style.left = ''; layer.style.width = ''; layer.style.marginLeft = '';
+    txt.style.fontSize = ''; txt.style.display = ''; txt.style.overflow = ''; txt.style.webkitLineClamp = ''; txt.style.webkitBoxOrient = '';
+    if (noteShowing()) {
+      var box = scriptureBox();
+      if (box === 'squeeze') {
+        var pr = panel.getBoundingClientRect();
+        layer.style.top = pr.top + 'px'; layer.style.left = pr.left + 'px'; layer.style.width = pr.width + 'px'; layer.style.marginLeft = '0';
+      }
+      var size = parseFloat(getComputedStyle(txt).fontSize), min = H * 0.022;
+      while (card.offsetHeight > H * NOTE_MAX_SHARE && size > min) { size = Math.max(min, size * 0.92); txt.style.fontSize = size + 'px'; }
+      if (card.offsetHeight > H * NOTE_MAX_SHARE) {
+        // still too long at the smallest readable size: as many whole lines as fit, then an ellipsis
+        // (the full wording stays on the Operator page)
+        var lines = Math.max(2, Math.floor((H * NOTE_MAX_SHARE - (card.offsetHeight - txt.offsetHeight)) / (size * 1.25)));
+        txt.style.display = '-webkit-box'; txt.style.webkitBoxOrient = 'vertical'; txt.style.webkitLineClamp = String(lines); txt.style.overflow = 'hidden';
+      }
+      // the card's bottom without its fade/slide transform
+      var room = layer.offsetTop + card.offsetTop + card.offsetHeight + H * 0.02;
+      if (box === 'fullScreen' && room > parseFloat(getComputedStyle(fs).paddingTop)) fs.style.paddingTop = room + 'px';
+      if (box === 'squeeze') panel.style.top = room + 'px';
+    }
+    if (fitted.text != null) try { fit(fitted.box, fitted.text); } catch (err) { report('layout: ' + err.message); }
   }
 
   // Preview (Operator -> Virtual Set): shows the live screen with a draft profile
@@ -620,8 +667,10 @@
       checkVersion();
     };
     ws.onmessage = function(e) {
+      var receivedAt = performance.now();
       try {
         var msg = JSON.parse(e.data);
+        if (msg.trace && msg.trace.id) ackWhenPainted(String(msg.trace.id).slice(0, 40), receivedAt);
         if (msg.action === 'SHOW_VERSE')   showVerse(msg.verse, msg.theme, msg.fontSize);
         else if (msg.action === 'SHOW_REFERENCE') showReference(msg);
         else if (msg.action === 'SHOW_LYRICS') showLyrics(msg.lyrics, msg.theme, msg.fontSize);
@@ -634,12 +683,25 @@
         else if (msg.action === 'APPLY_PROFILE' && !PREVIEW) applyProfile(msg.profile);
       } catch (err) { report((msg && msg.action || 'message') + ': ' + err.message); }
     };
+    // End-to-end trace: once the update is painted (two animation frames after
+    // it was handled), tell the server how long receiving to painting took on
+    // this screen. Only the id and a duration: no wording, no reference.
+    function ackWhenPainted(id, receivedAt) {
+      var socket = ws;
+      requestAnimationFrame(function() { requestAnimationFrame(function() {
+        var renderMs = Math.round((performance.now() - receivedAt) * 10) / 10;
+        renderLog.push({ id: id, renderMs: renderMs }); if (renderLog.length > 50) renderLog.shift();
+        try { if (socket.readyState === 1) socket.send(JSON.stringify({ action: 'RENDER_ACK', id: id, renderMs: renderMs })); } catch (err) {}
+      }); });
+    }
     ws.onclose = function() {
       document.getElementById('reconnect').style.display = 'block';
       reconnectTimer = setTimeout(connect, 2000);
     };
     ws.onerror = function() { ws.close(); };
   }
+  var renderLog = [];
+  window.DiVerseRenderLog = function() { return renderLog.slice(); };
   connect();
 </script>
 </body>

@@ -257,12 +257,14 @@ let screenState = {};
 app.locals.screen = () => screenState.screen; // what's on screen now (routes/detect.js: the preacher's cues)
 try {
   screenState = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-  if (!screenState.savedAt || Date.now() - screenState.savedAt > 30 * 60000) delete screenState.screen;
+  // after a long break (e.g. the next day) nothing comes back on its own: not the verse, and not a sermon note
+  if (!screenState.savedAt || Date.now() - screenState.savedAt > 30 * 60000) { delete screenState.screen; delete screenState.note; }
 } catch (e) { screenState = {}; }
 
 function rememberScreen(payload) {
   switch (payload.action) {
-    case 'SHOW_VERSE': case 'SHOW_LYRICS': case 'SHOW_REFERENCE': screenState.screen = payload; break;
+    // the trace id belongs to that one push: a screen that reconnects later must not acknowledge it again
+    case 'SHOW_VERSE': case 'SHOW_LYRICS': case 'SHOW_REFERENCE': { const { trace, ...shown } = payload; screenState.screen = shown; break; }
     case 'CLEAR': delete screenState.screen; delete screenState.note; break;
     case 'APPLY_THEME': screenState.theme = payload; break;
     case 'APPLY_BACKGROUND': screenState.background = payload; break;
@@ -278,6 +280,16 @@ function rememberScreen(payload) {
   // comes back showing that push
   try { fs.writeFileSync(STATE_FILE, JSON.stringify(screenState)); }
   catch (err) { console.error('[State] save failed:', err.message); }
+}
+
+// What the Operator pages show as "note on air": the server's own state, so a
+// reloaded or second Operator page agrees with the projection
+function noteState() {
+  const n = screenState.note;
+  if (!n) return null;
+  const left = n.durationMs > 0 ? n.durationMs - (Date.now() - n.shownAt) : 0;
+  if (n.durationMs > 0 && left <= 500) return null;
+  return { note: n.note, durationMs: n.durationMs > 0 ? left : 0 };
 }
 
 function replayScreen(ws) {
@@ -366,6 +378,7 @@ wss.on('connection', (ws, req) => {
   console.log(`[WS] Client connected: ${type} (total: ${clients.size})`);
   if (type === 'operator') {
     ws.send(JSON.stringify({ action: 'STATE', state: screenState }));
+    ws.send(JSON.stringify({ action: 'NOTE_STATE', state: noteState() }));
     for (const c of clients) if (c.stale) ws.send(JSON.stringify({ action: 'NOTICE', message: staleMessage(c) }));
     const bridge = [...clients].find(c => c.clientType === 'audio-bridge' && c.readyState === 1 && c.audioInputLabel);
     if (bridge) ws.send(JSON.stringify({ action: 'AUDIO_BRIDGE_STATUS', connected: true, inputLabel: bridge.audioInputLabel, sampleRate: bridge.audioSampleRate }));
@@ -402,6 +415,9 @@ wss.on('connection', (ws, req) => {
     if (msg.action === 'CLIENT_INFO') {
       ws.info = describeScreen(msg, req);
       console.log(`[Screen] ${ws.info.where}: ${ws.info.browser}, ${ws.info.size}${ws.info.overlay ? ', overlay' : ''}${ws.info.webgl ? '' : ', no WebGL'}`);
+    } else if (msg.action === 'RENDER_ACK' && typeof msg.id === 'string' && msg.id.length <= 40 && Number.isFinite(Number(msg.renderMs))) {
+      // end-to-end trace: this screen painted the traced update (id and duration only)
+      alertOperator({ action: 'RENDER_ACK', id: msg.id, renderMs: Math.max(0, Math.min(60000, Number(msg.renderMs))), screen: ws.info ? ws.info.where : 'screen' });
     } else if (msg.action === 'CLIENT_ERROR' && typeof msg.message === 'string') {
       const where = ws.info ? `${ws.info.where} (${ws.info.browser})` : 'projection page';
       console.error(`[Screen] Error on ${where}: ${msg.message}`);
@@ -492,6 +508,7 @@ function recordPresentation(p) {
 
 function broadcast(payload) {
   rememberScreen(payload);
+  if (payload.action === 'SHOW_NOTE' || payload.action === 'HIDE_NOTE' || payload.action === 'CLEAR') alertOperator({ action: 'NOTE_STATE', state: noteState() });
   recordPresentation(payload);
   vmix.onScreen(payload, message => alertOperator({ action: 'NOTICE', message }), () => screenState);
   const message = JSON.stringify(payload);
