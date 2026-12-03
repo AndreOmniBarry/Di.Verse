@@ -1417,7 +1417,9 @@ var handledInUtt = {}; // sentence number → verses already shown or queued fro
 async function handleDetection(detection, meta) {
   meta = meta || {};
   if (!detection) return;
-  if (detection.listenAgain) listenAgain(sessionId);
+  // A stale result may still be retained as a reference suggestion, but it
+  // must not restart listening or change any live-service state.
+  if (detection.listenAgain && !detection.stale) listenAgain(sessionId);
   if (detection.error) reportProblem('AI detection unavailable: ' + detection.error);
   if (detection.warning) noteOnce(detection.warning);
   if (detection.type === 'none' && !(detection.stories && detection.stories.length)) return; // stories ride on any answer
@@ -1503,8 +1505,12 @@ async function handleDetection(detection, meta) {
     }
   }
 
-  // The verse on screen is being read aloud: nothing else replaces it meanwhile
-  if (detection.type === 'reading') { readingUntil = Date.now() + 12000; return; }
+  // The verse on screen is being read aloud: nothing else replaces it meanwhile.
+  // A late reading result must not lock out a newer, current instruction.
+  if (detection.type === 'reading') {
+    if (!detection.stale) readingUntil = Date.now() + 12000;
+    return;
+  }
 
   // The preacher moving through the passage: "next verse", "take it back", "verse 17",
   // or simply reading on into the next verse (follow)
