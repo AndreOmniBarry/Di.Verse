@@ -155,6 +155,68 @@ const expect = [];
   });
   cueCheck('the rolling AI window does not replace the newer verse with an older one', aiRes.screen === 'Ephesians 2:8' && aiRes.pushes === 0,
     `screen ${aiRes.screen}, pushes ${aiRes.pushes}, queue ${JSON.stringify(aiRes.queue)}`);
+
+  // A second listen (Whisper re-hearing the sentence the captions garbled) is
+  // the same spoken sentence: it may correct it on screen. Audio from an older
+  // sentence, or an answer that arrives after a newer sentence, must never
+  // replace newer scripture. Whisper is simulated; every request carries the
+  // page's own heardAt to the real /api/detect.
+  console.log('— Second listen: corrects its own sentence, never a newer one —');
+  let whisperText = '', whisperDelay = 0, whisperCalls = 0;
+  await op.route('**/api/transcribe', async route => { whisperCalls++; if (whisperDelay) await new Promise(r => setTimeout(r, whisperDelay));
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: whisperText, provider: 'groq' }) }); });
+  // a caption final as onCaptionFinal sends it: its sentence began at saidFrom
+  const caption = (t, saidFrom) => op.evaluate(([t, u, from]) => { appendTranscription(t); transcriptionContext.push(t); if (transcriptionContext.length > 3) transcriptionContext.shift();
+    return detectScripture(t, transcriptionContext.slice(0, -1).join(' '), activeTranslation, sessionId, true, { utt: u, via: 'captions', saidFrom: from }); }, [t, cueUtt++, saidFrom]);
+  const focusState = () => op.evaluate(() => ({ screen: currentVerse && currentVerse.reference, queue: queue.map(q => q.reference),
+    again: [...document.querySelectorAll('#transcriptionFeed .sys')].filter(e => /listened again/.test(e.textContent)).length }));
+  const resetFocus = () => op.evaluate(() => { whisperReady = true; focusUntil = 0; lastChunk = null; shownAt = {}; readingUntil = 0; recentlyQueued = {}; queue.length = 0; renderQueue(); });
+
+  // 1. The same sentence: its audio ended after it began (and before its caption final)
+  await onAir('ephesians 2 8'); await resetFocus();
+  whisperText = 'turn with me to Romans 8:28'; whisperDelay = 0; whisperCalls = 0;
+  let before = (await focusState()).again;
+  let saidFrom = await op.evaluate(() => { var from = Date.now() - 2000; lastChunk = { pcm: new Int16Array(16000), rate: 16000, at: Date.now() - 300, sent: false }; return from; });
+  await caption('turn with me to Romans ate twenty ate', saidFrom);
+  await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Romans 8:28', null, { timeout: 5000 }).catch(() => {});
+  let fs2 = await focusState();
+  cueCheck('second listen of the same sentence corrects it on screen', fs2.screen === 'Romans 8:28' && fs2.again === before + 1 && whisperCalls === 1,
+    `screen ${fs2.screen}, second listens ${fs2.again - before}, Whisper calls ${whisperCalls}`);
+
+  // 2. The last chunk is an older sentence (it ended before the garbled one
+  //    began); newer scripture went up in between. It keeps its own time.
+  await onAir('ephesians 2 8'); await resetFocus();
+  whisperText = 'turn with me to Isaiah 59:19'; whisperCalls = 0;
+  before = (await focusState()).again;
+  await op.evaluate(() => { lastChunk = { pcm: new Int16Array(16000), rate: 16000, at: Date.now() - 50, sent: false }; });
+  await op.waitForTimeout(150);
+  saidFrom = await op.evaluate(() => Date.now());
+  await caption('turn with me to Philippians 4:13', saidFrom - 20);   // newer scripture, said after that chunk
+  await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Philippians 4:13', null, { timeout: 3000 }).catch(() => {});
+  await op.evaluate(() => { lastChunk.sent = false; });                 // still unsent: the next garbled sentence would pick it up
+  await caption('and Romans ate twenty ate', saidFrom + 50);
+  await op.waitForFunction(n => [...document.querySelectorAll('#transcriptionFeed .sys')].filter(e => /listened again/.test(e.textContent)).length > n, before, { timeout: 5000 }).catch(() => {});
+  await op.waitForTimeout(500);
+  fs2 = await focusState();
+  cueCheck('second listen of an older sentence does not replace newer scripture', fs2.screen === 'Philippians 4:13' && fs2.again === before + 1 && whisperCalls === 1,
+    `screen ${fs2.screen}, second listens ${fs2.again - before}, queue ${JSON.stringify(fs2.queue)}`);
+
+  // 3. The same sentence, but its second listen answers after a newer
+  //    sentence put other scripture up: the newer one stays.
+  await onAir('ephesians 2 8'); await resetFocus();
+  whisperText = 'turn with me to Romans 8:28'; whisperDelay = 1200; whisperCalls = 0;
+  before = (await focusState()).again;
+  saidFrom = await op.evaluate(() => { var from = Date.now() - 2000; lastChunk = { pcm: new Int16Array(16000), rate: 16000, at: Date.now() - 300, sent: false }; return from; });
+  await caption('turn with me to Romans ate twenty ate', saidFrom);
+  await op.waitForTimeout(200);
+  await op.evaluate(() => { focusUntil = 0; });                         // the next sentence is the captions' alone
+  await caption('now turn with me to Philippians 4:13', await op.evaluate(() => Date.now() - 1000));
+  await op.waitForFunction(n => [...document.querySelectorAll('#transcriptionFeed .sys')].filter(e => /listened again/.test(e.textContent)).length > n, before, { timeout: 5000 }).catch(() => {});
+  await op.waitForTimeout(500);
+  fs2 = await focusState();
+  cueCheck('a late second listen does not replace scripture said after it', fs2.screen === 'Philippians 4:13' && fs2.again === before + 1,
+    `screen ${fs2.screen}, second listens ${fs2.again - before}, queue ${JSON.stringify(fs2.queue)}`);
+  whisperDelay = 0;
   await b.close();
   const want = {
     'final of that whole sentence arrives': '(none)',          // the quote waits in the queue (checked below)

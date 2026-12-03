@@ -1461,7 +1461,7 @@ async function handleDetection(detection, meta) {
   if (!detection) return;
   // A stale result may still be retained as a reference suggestion, but it
   // must not restart listening or change any live-service state.
-  if (detection.listenAgain && !detection.stale) listenAgain(sessionId);
+  if (detection.listenAgain && !detection.stale) listenAgain(sessionId, meta);
   if (detection.error) reportProblem('AI detection unavailable: ' + detection.error);
   if (detection.warning) noteOnce(detection.warning);
   if (detection.type === 'none' && !(detection.stories && detection.stories.length)) return; // stories ride on any answer
@@ -1932,6 +1932,7 @@ function setApiStatus(state, message) {
       captionsBlocked = false;   // a refusal is retried each time listening starts (the operator may have allowed it)
       captionGap = { open: false, since: 0, until: 0 };
       captionsLastResult = 0;    // captions from a previous session never count as covering this one's speech
+      captionSaidFrom = 0;
       if (!activeUsesCustomAudioInput) startCaptions(mySession);
 
       isListening = true;
@@ -2167,7 +2168,7 @@ var base64 = btoa(binary);
       if (!detection.error) setApiStatus('ok');
       // registered only if this result is pushed (pushVerse gives it its id)
       var trace = { origin: 'speech', t: { heard: opts.heardAt || sentAt, transcribed: opts.transcribedAt || sentAt, detectSent: sentAt, detected: Date.now() }, screens: [] };
-      await handleDetection(detection, { utt: opts.utt, heardAt: opts.heardAt || sentAt, trace: trace });
+      await handleDetection(detection, { utt: opts.utt, heardAt: opts.heardAt || sentAt, saidFrom: opts.saidFrom || 0, trace: trace });
     } catch (err) {
       console.error('[Detect Error]', err);
       setApiStatus(String(err.message).includes('fetch') ? 'offline' : 'fail');
@@ -2224,6 +2225,10 @@ var base64 = btoa(binary);
   var recognition = null;
   var captionLang = 'en-NG';
   var captionsLastResult = 0;
+  // When the caption sentence now being written began (its first caption
+  // result). A second listen uses it to tell whether the last audio chunk is
+  // this sentence (same speech time) or an older one (its own, older time).
+  var captionSaidFrom = 0;
   var captionsBlocked = false;
   // When the live captions were not listening (Chrome ending and restarting
   // recognition, or a rebuild): audio from then is not covered by captions.
@@ -2242,25 +2247,28 @@ var base64 = btoa(binary);
   var heldCaption = null; // { text, session, timer }
   function captionFinal(text, mySession) {
     var heardAt = Date.now();
+    var saidFrom = captionSaidFrom || heardAt;
+    captionSaidFrom = 0;   // the next caption result starts the next sentence
     if (heldCaption && heldCaption.session === mySession) {
       text = heldCaption.text + ' ' + text;
       heardAt = heldCaption.heardAt || heardAt;
+      saidFrom = heldCaption.saidFrom || saidFrom;
       audioStats.fragmentsJoined++;
     }
     dropHeldCaption();
     if (text.split(/\s+/).length <= CAPTION_FRAGMENT_WORDS) {
-      heldCaption = { text: text, session: mySession, heardAt: heardAt, timer: setTimeout(releaseHeldCaption, CAPTION_JOIN_MS) };
+      heldCaption = { text: text, session: mySession, heardAt: heardAt, saidFrom: saidFrom, timer: setTimeout(releaseHeldCaption, CAPTION_JOIN_MS) };
       audioStats.fragmentsHeld++;
       showInterim(text);
-      detectScripture(text, '', activeTranslation, mySession, true, { interim: true, utt: captionUtt, heardAt: heardAt });
+      detectScripture(text, '', activeTranslation, mySession, true, { interim: true, utt: captionUtt, heardAt: heardAt, saidFrom: saidFrom });
       return;
     }
-    onCaptionFinal(text, mySession, heardAt);
+    onCaptionFinal(text, mySession, heardAt, saidFrom);
   }
   function releaseHeldCaption() {
     var h = heldCaption;
     dropHeldCaption();
-    if (h && h.session === sessionId && isListening) onCaptionFinal(h.text, h.session, h.heardAt);
+    if (h && h.session === sessionId && isListening) onCaptionFinal(h.text, h.session, h.heardAt, h.saidFrom);
   }
   function dropHeldCaption() { if (heldCaption) clearTimeout(heldCaption.timer); heldCaption = null; }
   var interimTimer = null;
@@ -2269,14 +2277,26 @@ var base64 = btoa(binary);
   // Listening harder: the last sentence's audio, and until when every
   // sentence also goes to Whisper (after something sounded unclear)
   var lastChunk = null, focusUntil = 0, whisperReady = false;
-  function listenAgain(mySession) {
+  // trigger: the detection that asked for it ({ heardAt, saidFrom } of its sentence)
+  function listenAgain(mySession, trigger) {
     if (!isListening || !whisperReady) return;
     focusUntil = Date.now() + 8000;
     // the unclear sentence itself, if it ended moments ago and Whisper hasn't heard it
     if (lastChunk && !lastChunk.sent && Date.now() - lastChunk.at < 6000) {
       var c = lastChunk; c.sent = true;
-      whisperEnqueue({ pcm: c.pcm, rate: c.rate, session: mySession, primary: false, heardAt: c.at, focus: true, gap: false, redundant: true });
+      whisperEnqueue({ pcm: c.pcm, rate: c.rate, session: mySession, primary: false, heardAt: focusHeardAt(c, trigger), focus: true, gap: false, redundant: true });
     }
+  }
+  // A second listen re-hears the sentence that sounded unclear, so its answer
+  // carries that sentence's speech time: the server and the screen guard then
+  // treat it as that sentence (it may correct it), and anything said after it
+  // still wins. The chunk is that sentence only if its audio ended after the
+  // sentence began (its first caption result). A chunk that ended before then
+  // is an older sentence and keeps its own, older time: it can be queued, but
+  // never replaces newer scripture.
+  function focusHeardAt(chunk, trigger) {
+    if (trigger && trigger.saidFrom && trigger.heardAt && chunk.at >= trigger.saidFrom) return Math.max(chunk.at, trigger.heardAt);
+    return chunk.at;
   }
 
   function captionsHealthy() {
@@ -2342,6 +2362,7 @@ var base64 = btoa(binary);
       captionsLastResult = Date.now();
       speechSinceCaption = 0;
       captionsUp();
+      if (!captionSaidFrom) captionSaidFrom = captionsLastResult;
       var interim = '';
       for (var i = e.resultIndex; i < e.results.length; i++) {
         var t = e.results[i][0].transcript.trim();
@@ -2350,6 +2371,7 @@ var base64 = btoa(binary);
         else interim += t + ' ';
       }
       interim = interim.trim();
+      if (interim && !captionSaidFrom) captionSaidFrom = captionsLastResult;   // a new sentence began in this result
       var heldText = heldCaption && heldCaption.session === mySession ? heldCaption.text : '';
       // the sentence continues after a held fragment: wait for its end, and read them together
       if (interim && heldCaption && heldCaption.session === mySession) {
@@ -2408,7 +2430,7 @@ var base64 = btoa(binary);
     showInterim('');
   }
 
-  function onCaptionFinal(text, mySession, heardAt) {
+  function onCaptionFinal(text, mySession, heardAt, saidFrom) {
     heardAt = heardAt || Date.now();
     followLyrics(text);
     showInterim('');
@@ -2421,7 +2443,7 @@ var base64 = btoa(binary);
     // Finished sentence: parser + quotes + (for longer sentences) AI.
     // Preserve the time the words were heard, not this request's completion time.
     detectScripture(text, transcriptionContext.slice(0, -1).join(' '), activeTranslation, mySession, true,
-      { utt: captionUtt, via: 'captions', heardAt: heardAt });
+      { utt: captionUtt, via: 'captions', heardAt: heardAt, saidFrom: saidFrom || 0 });
     captionUtt++;
     queueForAI(text, mySession); // implicit / paraphrased verses: checked over the last few sentences
   }

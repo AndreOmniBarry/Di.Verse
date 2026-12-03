@@ -1,0 +1,190 @@
+TAP version 13
+# Subtest: explicit references in natural speech
+ok 1 - explicit references in natural speech
+  ---
+  duration_ms: 120.653127
+  type: 'test'
+  ...
+# Subtest: spelled-out hundreds are read in full, not truncated
+ok 2 - spelled-out hundreds are read in full, not truncated
+  ---
+  duration_ms: 0.444831
+  type: 'test'
+  ...
+# Subtest: ordinary speech is not turned into a reference
+ok 3 - ordinary speech is not turned into a reference
+  ---
+  duration_ms: 1.567895
+  type: 'test'
+  ...
+# Subtest: translation requests
+ok 4 - translation requests
+  ---
+  duration_ms: 2.119978
+  type: 'test'
+  ...
+# Subtest: installed catalogue aliases recognise full names and spaced spoken codes
+ok 5 - installed catalogue aliases recognise full names and spaced spoken codes
+  ---
+  duration_ms: 23.369898
+  type: 'test'
+  ...
+# Subtest: recognises common audio-caption variants of Zephaniah and Ephesians
+ok 6 - recognises common audio-caption variants of Zephaniah and Ephesians
+  ---
+  duration_ms: 0.669439
+  type: 'test'
+  ...
+# Subtest: recognises Whisper phonetic variants of Proverbs and other sermon book names
+ok 7 - recognises Whisper phonetic variants of Proverbs and other sermon book names
+  ---
+  duration_ms: 0.574998
+  type: 'test'
+  ...
+# Subtest: MSG and PHILLIPS are recognised in spoken translation requests
+ok 8 - MSG and PHILLIPS are recognised in spoken translation requests
+  ---
+  duration_ms: 2.093689
+  type: 'test'
+  ...
+# Subtest: long sentences without numbers return instantly (old pattern froze the server)
+ok 9 - long sentences without numbers return instantly (old pattern froze the server)
+  ---
+  duration_ms: 2.365518
+  type: 'test'
+  ...
+# Subtest: verse ranges
+ok 10 - verse ranges
+  ---
+  duration_ms: 0.572578
+  type: 'test'
+  ...
+# Subtest: everyday sermon words do not switch the translation
+ok 11 - everyday sermon words do not switch the translation
+  ---
+  duration_ms: 1.679233
+  type: 'test'
+  ...
+# Subtest: the many ways a reference is said (live testing, Nov 2026)
+ok 12 - the many ways a reference is said (live testing, Nov 2026)
+  ---
+  duration_ms: 2.089061
+  type: 'test'
+  ...
+# Subtest: every reference in a sentence, in order
+ok 13 - every reference in a sentence, in order
+  ---
+  duration_ms: 0.434091
+  type: 'test'
+  ...
+# Subtest: book names that are everyday words need a cue when they come with one number
+ok 14 - book names that are everyday words need a cue when they come with one number
+  ---
+  duration_ms: 0.903545
+  type: 'test'
+  ...
+# Subtest: sentence punctuation does not change the verse
+not ok 15 - sentence punctuation does not change the verse
+  ---
+  duration_ms: 0.872647
+  type: 'test'
+  location: '/tmp/claude-0/-home-user/bca67839-d6d2-5b53-bfc4-7bb72ef93d4f/scratchpad/baseline-fa7e2ae/test/parser.test.js:185:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'John 3:1'
+    - 'John 3:16'
+               ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'John 3:16'
+  actual: 'John 3:1'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/tmp/claude-0/-home-user/bca67839-d6d2-5b53-bfc4-7bb72ef93d4f/scratchpad/baseline-fa7e2ae/test/parser.test.js:186:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: punctuation still separates two numbers
+not ok 16 - punctuation still separates two numbers
+  ---
+  duration_ms: 0.318151
+  type: 'test'
+  location: '/tmp/claude-0/-home-user/bca67839-d6d2-5b53-bfc4-7bb72ef93d4f/scratchpad/baseline-fa7e2ae/test/parser.test.js:198:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'Hebrews 12:1'
+    - 'Hebrews 12:7'
+                  ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'Hebrews 12:7'
+  actual: 'Hebrews 12:1'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/tmp/claude-0/-home-user/bca67839-d6d2-5b53-bfc4-7bb72ef93d4f/scratchpad/baseline-fa7e2ae/test/parser.test.js:199:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: numeric references keep their punctuation-sensitive forms
+ok 17 - numeric references keep their punctuation-sensitive forms
+  ---
+  duration_ms: 0.26365
+  type: 'test'
+  ...
+# Subtest: punctuated and hyphenated speech is not turned into a reference
+ok 18 - punctuated and hyphenated speech is not turned into a reference
+  ---
+  duration_ms: 0.561792
+  type: 'test'
+  ...
+# Subtest: a number pair without "verse" stays below the auto-push level
+not ok 19 - a number pair without "verse" stays below the auto-push level
+  ---
+  duration_ms: 7.716811
+  type: 'test'
+  location: '/tmp/claude-0/-home-user/bca67839-d6d2-5b53-bfc4-7bb72ef93d4f/scratchpad/baseline-fa7e2ae/test/parser.test.js:225:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(parse('Romans chapter eight, verse twenty-eight.').confidence >= 0.93)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/tmp/claude-0/-home-user/bca67839-d6d2-5b53-bfc4-7bb72ef93d4f/scratchpad/baseline-fa7e2ae/test/parser.test.js:232:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..19
+# tests 19
+# suites 0
+# pass 16
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 236.946579

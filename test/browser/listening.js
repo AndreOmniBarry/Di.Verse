@@ -31,8 +31,9 @@ const results = [];
   await op.goto('http://localhost:3983/operator'); await op.waitForTimeout(800);
   await op.evaluate(() => { isListening = true; whisperReady = true; autoPush = true; }); // auto-push is opt-in since v1.11.1
   let utt = 100;
-  const final = t => op.evaluate(([t, u]) => { appendTranscription(t); transcriptionContext.push(t); if (transcriptionContext.length > 3) transcriptionContext.shift();
-    return detectScripture(t, transcriptionContext.slice(0, -1).join(' '), activeTranslation, sessionId, true, { utt: u, via: 'captions' }); }, [t, utt++]);
+  // saidFrom: when the caption sentence began (its first caption result), as onCaptionFinal sends it
+  const final = (t, saidFrom) => op.evaluate(([t, u, from]) => { appendTranscription(t); transcriptionContext.push(t); if (transcriptionContext.length > 3) transcriptionContext.shift();
+    return detectScripture(t, transcriptionContext.slice(0, -1).join(' '), activeTranslation, sessionId, true, { utt: u, via: 'captions', saidFrom: from || 0 }); }, [t, utt++, saidFrom || 0]);
   const interim = t => op.evaluate(([t, u]) => detectScripture(t.split(/\s+/).slice(-14).join(' '), '', activeTranslation, sessionId, true, { interim: true, utt: u }), [t, utt]);
   const step = async (label, want) => { await op.waitForTimeout(700); const now = shown[shown.length - 1] || '(none)'; console.log(label.padEnd(60), '→', now); results.push([label, now, want]); };
 
@@ -55,9 +56,12 @@ const results = [];
   await op.evaluate(async () => { await clearScreen(); });
   await op.waitForTimeout(300);
   // the unclear sentence's audio, just finished (after the screen was cleared)
+  // Real order: the sentence begins (first caption result), its audio chunk
+  // ends, then the caption final is sent.
+  const saidFrom = await op.evaluate(() => Date.now() - 2000);
   await op.evaluate(() => { shownAt = {}; readingUntil = 0; lastChunk = { pcm: new Int16Array(16000), rate: 16000, at: Date.now(), sent: false }; });
   await scr.evaluate(() => { window.__l = ''; }); shown.length = 0;
-  await final('turn with me to Romans ate twenty ate');
+  await final('turn with me to Romans ate twenty ate', saidFrom);
   // The second transcription is asynchronous: wait for the focus pass and its
   // verse lookup/push, rather than assuming it completes inside the 700 ms
   // caption-check window used by the other steps.
