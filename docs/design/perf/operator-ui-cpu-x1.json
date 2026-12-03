@@ -1,0 +1,39 @@
+{
+  "browser": "Chromium 157.0.8103.78",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 4,
+  "platform": "linux 6.18.44-fc-v1157",
+  "viewport": "1920x1080",
+  "cpuThrottle": 1,
+  "runs": 5,
+  "median": {
+    "classic": {
+      "loadMs": 55,
+      "fcpMs": null,
+      "idleBusyMsPerSec": 0.11,
+      "runningAnimations": 0,
+      "backdropFilterElements": 0,
+      "stepMedianMs": 44.8,
+      "stepMaxMs": 61.5,
+      "stepStyleLayoutMs": 0.44,
+      "longFrames": 0,
+      "frames": 243,
+      "sectionsStyleLayoutMs": 27.72,
+      "heapMB": 3.78
+    },
+    "lushly": {
+      "loadMs": 109,
+      "fcpMs": 76,
+      "idleBusyMsPerSec": 0.13,
+      "runningAnimations": 0,
+      "backdropFilterElements": 0,
+      "stepMedianMs": 44.9,
+      "stepMaxMs": 62.1,
+      "stepStyleLayoutMs": 0.76,
+      "longFrames": 0,
+      "frames": 244,
+      "sectionsStyleLayoutMs": 34.38,
+      "heapMB": 3.83
+    }
+  }
+}

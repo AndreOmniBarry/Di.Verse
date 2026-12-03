@@ -14,7 +14,7 @@
 // measures, median of the runs:
 //   load            navigation to the load event, and first contentful paint
 //   idle            main-thread busy time per second with nothing happening,
-//                   running animations, elements with backdrop-filter
+//                   running animations, rendered elements with backdrop-filter
 //   verse step      → to the next verse until the On Screen card has painted
 //                   (includes the verse lookup), and the style + layout time
 //                   each step costs
@@ -64,7 +64,7 @@ async function measure(browser, base, ui) {
   const i0 = await metrics(cdp); await wait(5000); const i1 = await metrics(cdp);
   const idle = await page.evaluate(() => ({
     animations: document.getAnimations().filter(a => a.playState === 'running').length,
-    backdrop: [...document.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e); return (s.backdropFilter && s.backdropFilter !== 'none') || (s.webkitBackdropFilter && s.webkitBackdropFilter !== 'none'); }).length,
+    backdrop: [...document.querySelectorAll('*')].filter(e => e.getClientRects().length).filter(e => { const s = getComputedStyle(e); return (s.backdropFilter && s.backdropFilter !== 'none') || (s.webkitBackdropFilter && s.webkitBackdropFilter !== 'none'); }).length,
   }));
   idle.busyMsPerSec = (i1.TaskDuration - i0.TaskDuration) * 1000 / 5;
 
@@ -121,7 +121,7 @@ async function measure(browser, base, ui) {
     const keys = Object.keys(runs.classic[0]);
     const result = { browser: (CHROME ? 'Google Chrome ' : 'Chromium ') + browser.version(), cpu: os.cpus()[0].model, cores: os.cpus().length, platform: os.platform() + ' ' + os.release(),
       viewport: W + 'x' + H, cpuThrottle: THROTTLE, runs: RUNS, median: {} };
-    for (const ui of ['classic', 'lushly']) { result.median[ui] = {}; for (const k of keys) result.median[ui][k] = +median(runs[ui].map(x => x[k])).toFixed(2); }
+    for (const ui of ['classic', 'lushly']) { result.median[ui] = {}; for (const k of keys) { const v = runs[ui].map(x => x[k]).filter(x => typeof x === 'number'); result.median[ui][k] = v.length ? +median(v).toFixed(2) : null; } }
     console.log(result.browser + ' · ' + result.cpu + ' (' + result.cores + ' cores) · ' + result.viewport + ' · CPU ×' + THROTTLE + ' · median of ' + RUNS);
     console.log('\n| Measure | Classic | Lushly |\n|---|---:|---:|');
     for (const k of keys) console.log('| ' + k + ' | ' + result.median.classic[k] + ' | ' + result.median.lushly[k] + ' |');

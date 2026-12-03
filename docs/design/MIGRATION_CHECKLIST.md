@@ -16,7 +16,7 @@ reviewed and deliberately left as it is.
 | Songs library | `/admin` | Migrated | 39824ee |
 | Bibles | `/admin/bibles.html` | Migrated | 39824ee |
 | About | `/about` | Migrated | ba4e907 |
-| Windows audio bridge | `/audio-bridge?token=…` | Migrated | (this step) |
+| Windows audio bridge | `/audio-bridge?token=…` | Migrated | 8b113cb |
 | Preacher monitor | `/preacher` | Unchanged by decision | — |
 | Projection canvas | `/projection` | Unchanged by design | — |
 
@@ -108,4 +108,10 @@ Rendered by vMix's browser (Chrome 86, ES5). It never loads Lushly
       on every Operator section and every supporting page (tested).
 - [x] Visible focus on every control; keyboard reach; reduced motion stops
       the remaining animations; Push and the transport are at least 24 px.
-- [x] Performance: see `docs/design/DESIGN_SYSTEM.md` §12.
+- [x] Performance measured (`docs/design/DESIGN_SYSTEM.md` §12): same verse
+      latency and frame pacing as Classic, no idle animation, no blur except
+      the open palette; about 50–90 ms more on the one-time page load.
+- [x] Before / after screenshots of every page:
+      `docs/design/screenshots/migration/` (`before-*`, `after-*`).
+- [ ] Workstation measurement and full rehearsal (Operator default stays
+      Classic until both are done).

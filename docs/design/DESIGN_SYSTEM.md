@@ -369,12 +369,55 @@ suite (`npm run test:browser`) drives the pages through them.
 
 The projection page is never part of any step.
 
+**Status (branch `design/lushly-migration`):** steps 1–6 done. Supporting
+pages are on Lushly by default; the Operator's Lushly interface is a
+preview behind the switch. Step 7 waits for the rehearsal on the church
+workstation. Page-by-page: `docs/design/MIGRATION_CHECKLIST.md`.
+
 ## 12. Verification so far
 
-- `test/design-system.test.js`: 21 checks (contrast in four modes, chip and
-  button contrast, hint contrast, high contrast monotonic, reduced motion,
-  glass fallback, projection isolation, selector scoping).
-- 24 after-screenshots, all without horizontal overflow or page errors:
-  Operator at 1280×800, 1440×900 @2×, 1920×1080, 2560×1440, 3440×1440,
-  3840×2160, plus light, high contrast, compact, palette and appearance
-  variants; Library and Health & Reports at all five sizes and in light.
+- `npm test`: 268 tests, 265 pass, 3 skipped (unchanged count of skips).
+- `npm run test:browser`: 9 suites pass, including the Classic Operator
+  suites unchanged (listening, mic lifecycle, regression, screen guard,
+  sermon and virtual set, setup database, translations) and two new ones:
+  `lushly-pages` (78 checks) and `operator-lushly` (55 checks).
+- `test/design-system.test.js`: 21 token checks (contrast in four modes,
+  reduced motion, glass fallback, projection isolation, scoping).
+- Contrast measured in the real pages (`test/browser/contrast.js`): every
+  visible text node meets WCAG 2.2 AA in dark, light and both high-contrast
+  modes, on all seven Operator sections and every supporting page. The scan
+  found and fixed eight failures (key hints, timeline times, wordmark dot,
+  search placeholder, amber aperture segment).
+- Layout: no sideways or page scrolling at 1024×640, 1280×720 @1.25,
+  1366×768 (@1.5 for supporting pages), 1440×900 @2, 1920×1080,
+  2560×1440 @1.5 and 125 % text; Push and transport at least 24 px.
+- Screenshots of the real pages, before and after:
+  `docs/design/screenshots/migration/` (44 images: every page at 1366×768
+  and 1920×1080, the Operator also at 1024×640, 1440×900 @2 and 2560×1440;
+  light and high-contrast variants).
+
+### Performance: Operator, Classic vs Lushly
+
+`scripts/measure-operator-ui.js`, median of 5 runs, 1920×1080, Chromium
+157 on a 4-core 2.1 GHz Xeon (a cloud machine, not the church workstation).
+Raw results: `docs/design/perf/`.
+
+| Measure | Classic | Lushly | Classic, CPU ×4 | Lushly, CPU ×4 |
+|---|---:|---:|---:|---:|
+| Page load (once per service) | 55 ms | 109 ms | 244 ms | 335 ms |
+| Busy time at idle | 0.11 ms/s | 0.13 ms/s | 0.25 ms/s | 0.35 ms/s |
+| Running animations at idle | 0 | 0 | 0 | 0 |
+| Rendered elements with blur | 0 | 0 | 0 | 0 |
+| → next verse until painted (median) | 44.8 ms | 44.9 ms | 58.6 ms | 58.5 ms |
+| → next verse, worst of 20 | 61.5 ms | 62.1 ms | 64.4 ms | 64.7 ms |
+| Style + layout per verse step | 0.44 ms | 0.76 ms | 1.82 ms | 3.53 ms |
+| Frames over 50 ms while stepping | 0 | 0 | 0 | 0 |
+| Style + layout, all 7 sections | 28 ms | 34 ms | 92 ms | 117 ms |
+| JS heap | 3.78 MB | 3.83 MB | 3.78 MB | 3.82 MB |
+
+Reading: Lushly costs about 50–90 ms once, when the page opens (two more
+stylesheets), and well under one frame per verse step. Verse latency, frame
+pacing, idle cost and memory are the same. Blur appears only while the
+command palette is open. Re-run on the workstation with
+`node scripts/measure-operator-ui.js --chrome --runs=5` (add
+`--throttle=4` to see headroom) before Lushly can become the default.
