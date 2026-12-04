@@ -6,6 +6,8 @@
 //
 // Usage: npm run test:browser
 //        npm run test:browser -- screen-guard
+//        npm run test:browser -- --ui=lushly   every Operator suite with the
+//          Operator in its Lushly interface (evidence: qa-output/browser-lushly)
 //
 // Logs, screenshots and result files go to qa-output/browser/ for CI upload.
 // CI seeds four public-domain starter editions. The owner's 57-edition check
@@ -16,10 +18,16 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const OUT = path.join(ROOT, 'qa-output', 'browser');
+const uiArg = process.argv.find(a => a.startsWith('--ui='));
+const UI = uiArg ? uiArg.slice(5) : '';
+if (UI && UI !== 'lushly' && UI !== 'classic') throw new Error('--ui must be lushly or classic');
+const OUT = path.join(ROOT, 'qa-output', UI ? 'browser-' + UI : 'browser');
+// Suites that already cover both interfaces themselves, or no Operator page
+const BOTH_INTERFACES = ['operator-lushly', 'lushly-pages', 'lushly-live-safety'];
 const SUITES = [
   { name: 'listening' },
   { name: 'lushly-pages' },
+  { name: 'lushly-live-safety' },
   { name: 'operator-lushly' },
   { name: 'mic-lifecycle', evidence: dir => [path.join(dir, 'results.json')] },
   { name: 'regression', evidence: dir => [dir] },
@@ -82,7 +90,8 @@ function runSuite(suite) {
   return new Promise(resolve => {
     const child = spawn(process.execPath, args, {
       cwd: ROOT,
-      env: process.env,
+      env: UI ? { ...process.env, DIVERSE_TEST_OPERATOR_UI: UI,
+        NODE_OPTIONS: ((process.env.NODE_OPTIONS || '') + ' --require ' + JSON.stringify(path.join(ROOT, 'test', 'browser', 'operator-ui.js'))).trim() } : process.env,
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: !IS_WINDOWS,
       windowsHide: true
@@ -138,19 +147,20 @@ process.on('SIGINT', () => handleSignal('SIGINT'));
 process.on('SIGTERM', () => handleSignal('SIGTERM'));
 
 async function main() {
-  const wanted = process.argv.slice(2);
+  const wanted = process.argv.slice(2).filter(a => !a.startsWith('--'));
   const unknown = wanted.filter(name => !SUITES.some(suite => suite.name === name));
   if (unknown.length) throw new Error('Unknown suite(s): ' + unknown.join(', '));
 
   const selected = wanted.length
-    ? SUITES.filter(suite => wanted.includes(suite.name)) : SUITES;
+    ? SUITES.filter(suite => wanted.includes(suite.name))
+    : SUITES.filter(suite => !UI || !BOTH_INTERFACES.includes(suite.name));
   if (!fs.existsSync(path.join(ROOT, 'db', 'bible.db'))) {
     throw new Error('db/bible.db is missing. Run npm run seed first.');
   }
 
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
-  console.log('[browser tests] ' + selected.length + ' suite(s), sequential.');
+  console.log('[browser tests] ' + selected.length + ' suite(s), sequential.' + (UI ? ' Operator interface: ' + UI + '.' : ''));
   console.log('[browser tests] Per-suite timeout: ' + Math.round(TIMEOUT_MS / 1000) + ' s.');
   console.log('[browser tests] Evidence: ' + path.relative(ROOT, OUT));
   console.log('[browser tests] Starter editions only; full-library QA remains an owner Mac check.');
@@ -169,6 +179,7 @@ async function main() {
   const failed = results.filter(result => !result.ok);
   const summary = {
     at: new Date().toISOString(),
+    operatorInterface: UI || 'default',
     node: process.version,
     interruptedBy,
     requested: selected.map(suite => suite.name),

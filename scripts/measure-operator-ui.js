@@ -7,10 +7,13 @@
 //   node scripts/measure-operator-ui.js            Playwright's Chromium
 //   node scripts/measure-operator-ui.js --chrome   the installed Google Chrome
 //   options: --runs=5  --throttle=4 (CPU slowed 4x)  --size=1920x1080
-//            --out=report.json
+//            --out=report.json  --from=<Di.Verse data folder>
 //
-// Starts its own Di.Verse on a free port with a throwaway copy of
-// db/bible.db (never the installed app's data). For each interface it
+// Starts its own Di.Verse on a free port with a throwaway copy of the Bibles:
+// db/bible.db in this checkout if there is one, otherwise a read-only snapshot
+// of the installed app's data folder (or --from), made the same way as
+// scripts/rehearsal.js: the installed files are copied, never opened or
+// written, and are checked unchanged afterwards. For each interface it
 // measures, median of the runs:
 //   load            navigation to the load event, and first contentful paint
 //   idle            main-thread busy time per second with nothing happening,
@@ -25,6 +28,7 @@
 const { spawn } = require('node:child_process');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), net = require('node:net');
 const { chromium } = require('playwright');
+const { installedDataFolder, fingerprints, snapshotDb } = require('./data-snapshot');
 
 const ROOT = path.resolve(__dirname, '..');
 const arg = (name, def) => { const a = process.argv.find(x => x.startsWith('--' + name + '=')); return a ? a.split('=')[1] : def; };
@@ -104,11 +108,21 @@ async function measure(browser, base, ui) {
 }
 
 (async () => {
-  const src = path.join(ROOT, 'db', 'bible.db');
-  if (!fs.existsSync(src)) throw new Error('db/bible.db not found');
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-measure-'));
-  fs.mkdirSync(path.join(data, 'db'));
-  fs.copyFileSync(src, path.join(data, 'db', 'bible.db'));
+  const local = path.join(ROOT, 'db', 'bible.db');
+  const from = arg('from', '') ? path.resolve(arg('from', '')) : fs.existsSync(local) ? null : installedDataFolder();
+  let source, untouched = () => true;
+  if (from) {
+    if (!fs.existsSync(path.join(from, 'db', 'bible.db'))) throw new Error('no db/bible.db in this checkout and none at ' + from + ' (use --from=<Di.Verse data folder>)');
+    const before = fingerprints(from);
+    snapshotDb(from, 'bible.db', data);
+    untouched = () => fingerprints(from) === before;
+    source = 'snapshot of ' + from;
+  } else {
+    fs.mkdirSync(path.join(data, 'db'));
+    fs.copyFileSync(local, path.join(data, 'db', 'bible.db'));
+    source = local;
+  }
   const PORT = await freePort(), base = 'http://localhost:' + PORT;
   const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, PORT: String(PORT), DIVERSE_DATA: data, DIVERSE_NO_BROWSER: '1', NODE_NO_WARNINGS: '1',
     OPENAI_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '', ANTHROPIC_API_KEY: '', APIBIBLE_KEY: '' }, stdio: 'ignore' });
@@ -119,10 +133,11 @@ async function measure(browser, base, ui) {
     await measure(browser, base, 'classic'); // warm the server's caches; not counted
     for (let r = 0; r < RUNS; r++) for (const ui of r % 2 ? ['lushly', 'classic'] : ['classic', 'lushly']) runs[ui].push(await measure(browser, base, ui));
     const keys = Object.keys(runs.classic[0]);
-    const result = { browser: (CHROME ? 'Google Chrome ' : 'Chromium ') + browser.version(), cpu: os.cpus()[0].model, cores: os.cpus().length, platform: os.platform() + ' ' + os.release(),
+    const result = { bibles: source, browser: (CHROME ? 'Google Chrome ' : 'Chromium ') + browser.version(), cpu: os.cpus()[0].model, cores: os.cpus().length, platform: os.platform() + ' ' + os.release(),
       viewport: W + 'x' + H, cpuThrottle: THROTTLE, runs: RUNS, median: {} };
     for (const ui of ['classic', 'lushly']) { result.median[ui] = {}; for (const k of keys) { const v = runs[ui].map(x => x[k]).filter(x => typeof x === 'number'); result.median[ui][k] = v.length ? +median(v).toFixed(2) : null; } }
     console.log(result.browser + ' · ' + result.cpu + ' (' + result.cores + ' cores) · ' + result.viewport + ' · CPU ×' + THROTTLE + ' · median of ' + RUNS);
+    console.log('Bibles: ' + source + (from ? (untouched() ? ' (installed files unchanged)' : ' (NOTE: the installed files changed meanwhile: the installed Di.Verse was running; this script never writes to them)') : ''));
     console.log('\n| Measure | Classic | Lushly |\n|---|---:|---:|');
     for (const k of keys) console.log('| ' + k + ' | ' + result.median.classic[k] + ' | ' + result.median.lushly[k] + ' |');
     if (OUT) fs.writeFileSync(OUT, JSON.stringify(result, null, 2) + '\n');
