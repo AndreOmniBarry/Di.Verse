@@ -8,6 +8,8 @@
 //        npm run test:browser -- screen-guard
 //        npm run test:browser -- --ui=lushly   every Operator suite with the
 //          Operator in its Lushly interface (evidence: qa-output/browser-lushly)
+//        npm run test:browser -- --ui=lushly --size=1.5   the same, at the
+//          Lushly interface size 150 % (Appearance)
 //
 // Logs, screenshots and result files go to qa-output/browser/ for CI upload.
 // CI seeds four public-domain starter editions. The owner's 57-edition check
@@ -21,7 +23,10 @@ const ROOT = path.resolve(__dirname, '..');
 const uiArg = process.argv.find(a => a.startsWith('--ui='));
 const UI = uiArg ? uiArg.slice(5) : '';
 if (UI && UI !== 'lushly' && UI !== 'classic') throw new Error('--ui must be lushly or classic');
-const OUT = path.join(ROOT, 'qa-output', UI ? 'browser-' + UI : 'browser');
+const sizeArg = process.argv.find(a => a.startsWith('--size='));
+const SIZE = sizeArg ? sizeArg.slice(7) : '';
+if (SIZE && (UI !== 'lushly' || !['1', '1.1', '1.25', '1.5', '1.75', '2'].includes(SIZE))) throw new Error('--size needs --ui=lushly and one of 1, 1.1, 1.25, 1.5, 1.75, 2');
+const OUT = path.join(ROOT, 'qa-output', UI ? 'browser-' + UI + (SIZE ? '-' + SIZE : '') : 'browser');
 // Suites that already cover both interfaces themselves, or no Operator page
 const BOTH_INTERFACES = ['operator-lushly', 'lushly-pages', 'lushly-live-safety', 'lushly-displays'];
 const SUITES = [
@@ -91,7 +96,7 @@ function runSuite(suite) {
   return new Promise(resolve => {
     const child = spawn(process.execPath, args, {
       cwd: ROOT,
-      env: UI ? { ...process.env, DIVERSE_TEST_OPERATOR_UI: UI,
+      env: UI ? { ...process.env, DIVERSE_TEST_OPERATOR_UI: UI, DIVERSE_TEST_OPERATOR_SIZE: SIZE,
         NODE_OPTIONS: ((process.env.NODE_OPTIONS || '') + ' --require ' + JSON.stringify(path.join(ROOT, 'test', 'browser', 'operator-ui.js'))).trim() } : process.env,
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: !IS_WINDOWS,
@@ -161,7 +166,7 @@ async function main() {
 
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
-  console.log('[browser tests] ' + selected.length + ' suite(s), sequential.' + (UI ? ' Operator interface: ' + UI + '.' : ''));
+  console.log('[browser tests] ' + selected.length + ' suite(s), sequential.' + (UI ? ' Operator interface: ' + UI + (SIZE ? ', interface size ' + SIZE : '') + '.' : ''));
   console.log('[browser tests] Per-suite timeout: ' + Math.round(TIMEOUT_MS / 1000) + ' s.');
   console.log('[browser tests] Evidence: ' + path.relative(ROOT, OUT));
   console.log('[browser tests] Starter editions only; full-library QA remains an owner Mac check.');
@@ -180,7 +185,7 @@ async function main() {
   const failed = results.filter(result => !result.ok);
   const summary = {
     at: new Date().toISOString(),
-    operatorInterface: UI || 'default',
+    operatorInterface: UI || 'default', operatorInterfaceSize: SIZE || null,
     node: process.version,
     interruptedBy,
     requested: selected.map(suite => suite.name),

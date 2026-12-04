@@ -1,5 +1,5 @@
 {
-  "passed": 336,
+  "passed": 406,
   "failures": [],
   "rows": [
     {
@@ -15,7 +15,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 16,
-      "minFont": 9.6
+      "minFont": 9.6,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          1565,
+          1024,
+          1804,
+          1066
+        ],
+        "#nowPlaying": [
+          1565,
+          88,
+          1904,
+          204.59375
+        ],
+        "#queueContainer": [
+          1565,
+          297.59375,
+          1904,
+          807.484375
+        ],
+        "nav.rail": [
+          0,
+          53,
+          76,
+          1080
+        ],
+        "header": [
+          0,
+          0,
+          1920,
+          53
+        ],
+        "#quickRef": [
+          98,
+          71,
+          1432.984375,
+          115
+        ]
+      }
     },
     {
       "display": "1920x1080",
@@ -30,7 +71,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 15,
-      "minFont": 9.3
+      "minFont": 9.3,
+      "band": "wide",
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          1537.5,
+          1020,
+          1803.484375,
+          1065
+        ],
+        "#nowPlaying": [
+          1537.5,
+          89.5,
+          1903.484375,
+          215.46875
+        ],
+        "#queueContainer": [
+          1157.5,
+          87.25,
+          1503.5,
+          588.390625
+        ],
+        "nav.rail": [
+          0,
+          52.5,
+          78.75,
+          1080
+        ],
+        "header": [
+          0,
+          0,
+          1920,
+          52.5
+        ],
+        "#quickRef": [
+          101.25,
+          71.25,
+          1019.90625,
+          112.5
+        ]
+      }
     },
     {
       "display": "1920x1080",
@@ -45,7 +127,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080",
@@ -60,7 +146,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 9.9
+      "minFont": 9.9,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080",
@@ -75,7 +165,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080",
@@ -90,7 +184,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080",
@@ -105,7 +203,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "2560x1440",
@@ -120,7 +222,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 16,
-      "minFont": 9.6
+      "minFont": 9.6,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          2205,
+          1384,
+          2444,
+          1426
+        ],
+        "#nowPlaying": [
+          2205,
+          88,
+          2544,
+          204.59375
+        ],
+        "#queueContainer": [
+          2205,
+          297.59375,
+          2544,
+          807.484375
+        ],
+        "nav.rail": [
+          0,
+          53,
+          76,
+          1440
+        ],
+        "header": [
+          0,
+          0,
+          2560,
+          53
+        ],
+        "#quickRef": [
+          98,
+          71,
+          2072.984375,
+          115
+        ]
+      }
     },
     {
       "display": "2560x1440",
@@ -135,7 +278,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 17,
-      "minFont": 10.54
+      "minFont": 10.54,
+      "band": "wide",
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          2126.40625,
+          1372,
+          2441.3125,
+          1423
+        ],
+        "#nowPlaying": [
+          2126.40625,
+          100.5,
+          2541.3125,
+          241.296875
+        ],
+        "#queueContainer": [
+          1695.6875,
+          97.9375,
+          2088.03125,
+          657.15625
+        ],
+        "nav.rail": [
+          0,
+          59.5,
+          89.25,
+          1440
+        ],
+        "header": [
+          0,
+          0,
+          2560,
+          59.5
+        ],
+        "#quickRef": [
+          114.75,
+          80.75,
+          1542.078125,
+          127.5
+        ]
+      }
     },
     {
       "display": "2560x1440",
@@ -150,7 +334,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.6875
+      "minFont": 11.6875,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "2560x1440",
@@ -165,7 +353,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.22
+      "minFont": 11.22,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "2560x1440",
@@ -180,7 +372,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.6875
+      "minFont": 11.6875,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "2560x1440",
@@ -195,7 +391,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.6875
+      "minFont": 11.6875,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "2560x1440",
@@ -210,7 +410,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.6875
+      "minFont": 11.6875,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160",
@@ -225,7 +429,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 16,
-      "minFont": 9.6
+      "minFont": 9.6,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          3485,
+          2104,
+          3724,
+          2146
+        ],
+        "#nowPlaying": [
+          3485,
+          88,
+          3824,
+          204.59375
+        ],
+        "#queueContainer": [
+          3485,
+          297.59375,
+          3824,
+          807.484375
+        ],
+        "nav.rail": [
+          0,
+          53,
+          76,
+          2160
+        ],
+        "header": [
+          0,
+          0,
+          3840,
+          53
+        ],
+        "#quickRef": [
+          98,
+          71,
+          3352.984375,
+          115
+        ]
+      }
     },
     {
       "display": "3840x2160",
@@ -240,7 +485,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 22,
-      "minFont": 13.64
+      "minFont": 13.64,
+      "band": "wide",
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          3278.734375,
+          2072,
+          3715.8125,
+          2138
+        ],
+        "#nowPlaying": [
+          3278.734375,
+          128,
+          3815.8125,
+          308.453125
+        ],
+        "#queueContainer": [
+          2721.1875,
+          124.6875,
+          3229.359375,
+          817.765625
+        ],
+        "nav.rail": [
+          0,
+          77,
+          115.5,
+          2160
+        ],
+        "header": [
+          0,
+          0,
+          3840,
+          77
+        ],
+        "#quickRef": [
+          148.5,
+          104.5,
+          2527.390625,
+          165
+        ]
+      }
     },
     {
       "display": "3840x2160",
@@ -255,7 +541,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 22,
-      "minFont": 14.52
+      "minFont": 14.52,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160",
@@ -270,7 +560,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 22,
-      "minFont": 14.52
+      "minFont": 14.52,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160",
@@ -285,7 +579,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 22,
-      "minFont": 15.125
+      "minFont": 15.125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160",
@@ -300,7 +598,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 22,
-      "minFont": 15.125
+      "minFont": 15.125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160",
@@ -315,7 +617,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 22,
-      "minFont": 15.125
+      "minFont": 15.125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160 at 150 % scaling",
@@ -330,7 +636,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 16,
-      "minFont": 9.6
+      "minFont": 9.6,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          2205,
+          1384,
+          2444,
+          1426
+        ],
+        "#nowPlaying": [
+          2205,
+          88,
+          2544,
+          204.59375
+        ],
+        "#queueContainer": [
+          2205,
+          297.59375,
+          2544,
+          807.484375
+        ],
+        "nav.rail": [
+          0,
+          53,
+          76,
+          1440
+        ],
+        "header": [
+          0,
+          0,
+          2560,
+          53
+        ],
+        "#quickRef": [
+          98,
+          71,
+          2072.984375,
+          115
+        ]
+      }
     },
     {
       "display": "3840x2160 at 150 % scaling",
@@ -345,7 +692,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 17,
-      "minFont": 10.54
+      "minFont": 10.54,
+      "band": "wide",
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          2126.40625,
+          1372,
+          2441.3125,
+          1423
+        ],
+        "#nowPlaying": [
+          2126.40625,
+          100.5,
+          2541.3125,
+          241.296875
+        ],
+        "#queueContainer": [
+          1695.6875,
+          97.9375,
+          2088.03125,
+          657.15625
+        ],
+        "nav.rail": [
+          0,
+          59.5,
+          89.25,
+          1440
+        ],
+        "header": [
+          0,
+          0,
+          2560,
+          59.5
+        ],
+        "#quickRef": [
+          114.75,
+          80.75,
+          1542.078125,
+          127.5
+        ]
+      }
     },
     {
       "display": "3840x2160 at 150 % scaling",
@@ -360,7 +748,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.6875
+      "minFont": 11.6875,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160 at 150 % scaling",
@@ -375,7 +767,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.22
+      "minFont": 11.22,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160 at 150 % scaling",
@@ -390,7 +786,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.6875
+      "minFont": 11.6875,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160 at 150 % scaling",
@@ -405,7 +805,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.6875
+      "minFont": 11.6875,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160 at 150 % scaling",
@@ -420,7 +824,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.6875
+      "minFont": 11.6875,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160 at 200 % scaling",
@@ -435,7 +843,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 16,
-      "minFont": 9.6
+      "minFont": 9.6,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          1565,
+          1024,
+          1804,
+          1066
+        ],
+        "#nowPlaying": [
+          1565,
+          88,
+          1904,
+          204.59375
+        ],
+        "#queueContainer": [
+          1565,
+          297.59375,
+          1904,
+          807.484375
+        ],
+        "nav.rail": [
+          0,
+          53,
+          76,
+          1080
+        ],
+        "header": [
+          0,
+          0,
+          1920,
+          53
+        ],
+        "#quickRef": [
+          98,
+          71,
+          1432.984375,
+          115
+        ]
+      }
     },
     {
       "display": "3840x2160 at 200 % scaling",
@@ -450,7 +899,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 15,
-      "minFont": 9.3
+      "minFont": 9.3,
+      "band": "wide",
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          1537.5,
+          1020,
+          1803.484375,
+          1065
+        ],
+        "#nowPlaying": [
+          1537.5,
+          89.5,
+          1903.484375,
+          215.46875
+        ],
+        "#queueContainer": [
+          1157.5,
+          87.25,
+          1503.5,
+          588.390625
+        ],
+        "nav.rail": [
+          0,
+          52.5,
+          78.75,
+          1080
+        ],
+        "header": [
+          0,
+          0,
+          1920,
+          52.5
+        ],
+        "#quickRef": [
+          101.25,
+          71.25,
+          1019.90625,
+          112.5
+        ]
+      }
     },
     {
       "display": "3840x2160 at 200 % scaling",
@@ -465,7 +955,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160 at 200 % scaling",
@@ -480,7 +974,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 9.9
+      "minFont": 9.9,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160 at 200 % scaling",
@@ -495,7 +993,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160 at 200 % scaling",
@@ -510,7 +1012,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3840x2160 at 200 % scaling",
@@ -525,7 +1031,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3440x1440 ultrawide",
@@ -540,7 +1050,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 16,
-      "minFont": 9.6
+      "minFont": 9.6,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          3085,
+          1384,
+          3324,
+          1426
+        ],
+        "#nowPlaying": [
+          3085,
+          88,
+          3424,
+          204.59375
+        ],
+        "#queueContainer": [
+          3085,
+          297.59375,
+          3424,
+          807.484375
+        ],
+        "nav.rail": [
+          0,
+          53,
+          76,
+          1440
+        ],
+        "header": [
+          0,
+          0,
+          3440,
+          53
+        ],
+        "#quickRef": [
+          98,
+          71,
+          2952.984375,
+          115
+        ]
+      }
     },
     {
       "display": "3440x1440 ultrawide",
@@ -555,7 +1106,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 17,
-      "minFont": 10.54
+      "minFont": 10.54,
+      "band": "wide",
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          3006.40625,
+          1372,
+          3321.3125,
+          1423
+        ],
+        "#nowPlaying": [
+          3006.40625,
+          100.5,
+          3421.3125,
+          241.296875
+        ],
+        "#queueContainer": [
+          2575.6875,
+          97.9375,
+          2968.03125,
+          657.15625
+        ],
+        "nav.rail": [
+          0,
+          59.5,
+          89.25,
+          1440
+        ],
+        "header": [
+          0,
+          0,
+          3440,
+          59.5
+        ],
+        "#quickRef": [
+          114.75,
+          80.75,
+          2422.078125,
+          127.5
+        ]
+      }
     },
     {
       "display": "3440x1440 ultrawide",
@@ -570,7 +1162,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.6875
+      "minFont": 11.6875,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3440x1440 ultrawide",
@@ -585,7 +1181,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.22
+      "minFont": 11.22,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3440x1440 ultrawide",
@@ -600,7 +1200,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.6875
+      "minFont": 11.6875,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3440x1440 ultrawide",
@@ -615,7 +1219,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.6875
+      "minFont": 11.6875,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "3440x1440 ultrawide",
@@ -630,7 +1238,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 17,
-      "minFont": 11.6875
+      "minFont": 11.6875,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1440x900 high-DPI laptop",
@@ -645,7 +1257,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 16,
-      "minFont": 9.6
+      "minFont": 9.6,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          1085,
+          844,
+          1324,
+          886
+        ],
+        "#nowPlaying": [
+          1085,
+          88,
+          1424,
+          204.59375
+        ],
+        "#queueContainer": [
+          1085,
+          297.59375,
+          1424,
+          807.484375
+        ],
+        "nav.rail": [
+          0,
+          53,
+          76,
+          900
+        ],
+        "header": [
+          0,
+          0,
+          1440,
+          53
+        ],
+        "#quickRef": [
+          98,
+          71,
+          952.984375,
+          115
+        ]
+      }
     },
     {
       "display": "1440x900 high-DPI laptop",
@@ -660,7 +1313,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 15,
-      "minFont": 9.3
+      "minFont": 9.3,
+      "band": "mid",
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          1082.5,
+          840,
+          1323.5,
+          885
+        ],
+        "#nowPlaying": [
+          1082.5,
+          89.5,
+          1423.5,
+          206.75
+        ],
+        "#queueContainer": [
+          1082.5,
+          301.25,
+          1423.5,
+          802.390625
+        ],
+        "nav.rail": [
+          0,
+          52.5,
+          78.75,
+          900
+        ],
+        "header": [
+          0,
+          0,
+          1440,
+          52.5
+        ],
+        "#quickRef": [
+          101.25,
+          71.25,
+          944.90625,
+          112.5
+        ]
+      }
     },
     {
       "display": "1440x900 high-DPI laptop",
@@ -675,7 +1369,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1440x900 high-DPI laptop",
@@ -690,7 +1388,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1440x900 high-DPI laptop",
@@ -705,7 +1407,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1440x900 high-DPI laptop",
@@ -720,7 +1426,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1440x900 high-DPI laptop",
@@ -735,7 +1445,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 125 %",
@@ -750,7 +1464,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 16,
-      "minFont": 9.6
+      "minFont": 9.6,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          1181,
+          808,
+          1420,
+          850
+        ],
+        "#nowPlaying": [
+          1181,
+          88,
+          1520,
+          204.59375
+        ],
+        "#queueContainer": [
+          1181,
+          297.59375,
+          1520,
+          807.484375
+        ],
+        "nav.rail": [
+          0,
+          53,
+          76,
+          864
+        ],
+        "header": [
+          0,
+          0,
+          1536,
+          53
+        ],
+        "#quickRef": [
+          98,
+          71,
+          1048.984375,
+          115
+        ]
+      }
     },
     {
       "display": "1920x1080, Chrome zoom 125 %",
@@ -765,7 +1520,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 15,
-      "minFont": 9.3
+      "minFont": 9.3,
+      "band": "mid",
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          1178.5,
+          804,
+          1419.5,
+          849
+        ],
+        "#nowPlaying": [
+          1178.5,
+          89.5,
+          1519.5,
+          206.75
+        ],
+        "#queueContainer": [
+          1178.5,
+          301.25,
+          1519.5,
+          802.390625
+        ],
+        "nav.rail": [
+          0,
+          52.5,
+          78.75,
+          864
+        ],
+        "header": [
+          0,
+          0,
+          1536,
+          52.5
+        ],
+        "#quickRef": [
+          101.25,
+          71.25,
+          1040.90625,
+          112.5
+        ]
+      }
     },
     {
       "display": "1920x1080, Chrome zoom 125 %",
@@ -780,7 +1576,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 125 %",
@@ -795,7 +1595,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 125 %",
@@ -810,7 +1614,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 125 %",
@@ -825,7 +1633,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 125 %",
@@ -840,7 +1652,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 150 %",
@@ -855,7 +1671,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 16,
-      "minFont": 9.6
+      "minFont": 9.6,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          925,
+          664,
+          1164,
+          706
+        ],
+        "#nowPlaying": [
+          925,
+          88,
+          1264,
+          204.59375
+        ],
+        "#queueContainer": [
+          925,
+          297.59375,
+          1264,
+          807.484375
+        ],
+        "nav.rail": [
+          0,
+          53,
+          76,
+          720
+        ],
+        "header": [
+          0,
+          0,
+          1280,
+          53
+        ],
+        "#quickRef": [
+          98,
+          71,
+          792.984375,
+          115
+        ]
+      }
     },
     {
       "display": "1920x1080, Chrome zoom 150 %",
@@ -870,7 +1727,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 15,
-      "minFont": 9.3
+      "minFont": 9.3,
+      "band": "mid",
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          922.5,
+          660,
+          1163.5,
+          705
+        ],
+        "#nowPlaying": [
+          922.5,
+          89.5,
+          1263.5,
+          206.75
+        ],
+        "#queueContainer": [
+          922.5,
+          301.25,
+          1263.5,
+          802.390625
+        ],
+        "nav.rail": [
+          0,
+          52.5,
+          78.75,
+          720
+        ],
+        "header": [
+          0,
+          0,
+          1280,
+          52.5
+        ],
+        "#quickRef": [
+          101.25,
+          71.25,
+          784.90625,
+          112.5
+        ]
+      }
     },
     {
       "display": "1920x1080, Chrome zoom 150 %",
@@ -885,7 +1783,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 150 %",
@@ -900,7 +1802,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 150 %",
@@ -915,7 +1821,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 150 %",
@@ -930,7 +1840,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 150 %",
@@ -945,7 +1859,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 200 %",
@@ -960,7 +1878,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 16,
-      "minFont": 8.8
+      "minFont": 8.8,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          657,
+          484,
+          844,
+          526
+        ],
+        "#nowPlaying": [
+          657,
+          112,
+          944,
+          252.125
+        ],
+        "#queueContainer": [
+          657,
+          343.5,
+          944,
+          873.375
+        ],
+        "nav.rail": [
+          0,
+          77,
+          64,
+          540
+        ],
+        "header": [
+          0,
+          0,
+          960,
+          77
+        ],
+        "#quickRef": [
+          86,
+          95,
+          524.984375,
+          139
+        ]
+      }
     },
     {
       "display": "1920x1080, Chrome zoom 200 %",
@@ -975,7 +1934,48 @@
       "transport": true,
       "queue": true,
       "rootPx": 15,
-      "minFont": 9.3
+      "minFont": 9.3,
+      "band": "narrow",
+      "scale": "1",
+      "capped": null,
+      "rects": {
+        "button.push": [
+          647.5,
+          480,
+          843.5,
+          525
+        ],
+        "#nowPlaying": [
+          647.5,
+          89.5,
+          943.5,
+          230
+        ],
+        "#queueContainer": [
+          647.5,
+          324.5,
+          943.5,
+          825.640625
+        ],
+        "nav.rail": [
+          0,
+          52.5,
+          67.5,
+          540
+        ],
+        "header": [
+          0,
+          0,
+          960,
+          52.5
+        ],
+        "#quickRef": [
+          90,
+          71.25,
+          509.90625,
+          112.5
+        ]
+      }
     },
     {
       "display": "1920x1080, Chrome zoom 200 %",
@@ -990,7 +1990,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 200 %",
@@ -1005,7 +2009,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 200 %",
@@ -1020,7 +2028,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 200 %",
@@ -1035,7 +2047,11 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
     },
     {
       "display": "1920x1080, Chrome zoom 200 %",
@@ -1050,7 +2066,191 @@
       "transport": null,
       "queue": null,
       "rootPx": 15,
-      "minFont": 10.3125
+      "minFont": 10.3125,
+      "band": null,
+      "scale": "1",
+      "capped": null,
+      "rects": null
+    },
+    {
+      "display": "3840x2160 at 100 %, interface 150 %",
+      "viewport": "3840x2160@1",
+      "page": "operator-lushly, size 1.5",
+      "ui": "lushly",
+      "overflowX": false,
+      "cut": 0,
+      "pageScrolls": false,
+      "push": true,
+      "onScreen": true,
+      "transport": true,
+      "queue": true,
+      "rootPx": 17,
+      "minFont": 10.54,
+      "band": "wide",
+      "scale": "1.5",
+      "capped": null
+    },
+    {
+      "display": "3840x2160 at 100 %, interface 175 %",
+      "viewport": "3840x2160@1",
+      "page": "operator-lushly, size 1.75",
+      "ui": "lushly",
+      "overflowX": false,
+      "cut": 0,
+      "pageScrolls": false,
+      "push": true,
+      "onScreen": true,
+      "transport": true,
+      "queue": true,
+      "rootPx": 15,
+      "minFont": 9.3,
+      "band": "wide",
+      "scale": "1.75",
+      "capped": null
+    },
+    {
+      "display": "3840x2160 at 100 %, interface 200 %",
+      "viewport": "3840x2160@1",
+      "page": "operator-lushly, size 2",
+      "ui": "lushly",
+      "overflowX": false,
+      "cut": 0,
+      "pageScrolls": false,
+      "push": true,
+      "onScreen": true,
+      "transport": true,
+      "queue": true,
+      "rootPx": 15,
+      "minFont": 9.3,
+      "band": "wide",
+      "scale": "2",
+      "capped": null
+    },
+    {
+      "display": "3440x1440 ultrawide, interface 125 %",
+      "viewport": "3440x1440@1",
+      "page": "operator-lushly, size 1.25",
+      "ui": "lushly",
+      "overflowX": false,
+      "cut": 0,
+      "pageScrolls": false,
+      "push": true,
+      "onScreen": true,
+      "transport": true,
+      "queue": true,
+      "rootPx": 15,
+      "minFont": 9.3,
+      "band": "wide",
+      "scale": "1.25",
+      "capped": null
+    },
+    {
+      "display": "2560x1440, interface 125 %",
+      "viewport": "2560x1440@1",
+      "page": "operator-lushly, size 1.25",
+      "ui": "lushly",
+      "overflowX": false,
+      "cut": 0,
+      "pageScrolls": false,
+      "push": true,
+      "onScreen": true,
+      "transport": true,
+      "queue": true,
+      "rootPx": 15,
+      "minFont": 9.3,
+      "band": "wide",
+      "scale": "1.25",
+      "capped": null
+    },
+    {
+      "display": "1920x1080, interface 110 %",
+      "viewport": "1920x1080@1",
+      "page": "operator-lushly, size 1.1",
+      "ui": "lushly",
+      "overflowX": false,
+      "cut": 0,
+      "pageScrolls": false,
+      "push": true,
+      "onScreen": true,
+      "transport": true,
+      "queue": true,
+      "rootPx": 15,
+      "minFont": 9.3,
+      "band": "mid",
+      "scale": "1.1",
+      "capped": null
+    },
+    {
+      "display": "1920x1080, interface 125 %",
+      "viewport": "1920x1080@1",
+      "page": "operator-lushly, size 1.25",
+      "ui": "lushly",
+      "overflowX": false,
+      "cut": 0,
+      "pageScrolls": false,
+      "push": true,
+      "onScreen": true,
+      "transport": true,
+      "queue": true,
+      "rootPx": 15,
+      "minFont": 9.3,
+      "band": "mid",
+      "scale": "1.25",
+      "capped": null
+    },
+    {
+      "display": "1920x1080, interface 150 %",
+      "viewport": "1920x1080@1",
+      "page": "operator-lushly, size 1.5",
+      "ui": "lushly",
+      "overflowX": false,
+      "cut": 0,
+      "pageScrolls": false,
+      "push": true,
+      "onScreen": true,
+      "transport": true,
+      "queue": true,
+      "rootPx": 15,
+      "minFont": 9.3,
+      "band": "mid",
+      "scale": "1.5",
+      "capped": null
+    },
+    {
+      "display": "1920x1080, interface 200 % (too large: 175 % used)",
+      "viewport": "1920x1080@1",
+      "page": "operator-lushly, size 1.75",
+      "ui": "lushly",
+      "overflowX": false,
+      "cut": 0,
+      "pageScrolls": false,
+      "push": true,
+      "onScreen": true,
+      "transport": true,
+      "queue": true,
+      "rootPx": 15,
+      "minFont": 9.3,
+      "band": "narrow",
+      "scale": "1.75",
+      "capped": "2"
+    },
+    {
+      "display": "1440x900, interface 150 % (too large: 125 % used)",
+      "viewport": "1440x900@1",
+      "page": "operator-lushly, size 1.25",
+      "ui": "lushly",
+      "overflowX": false,
+      "cut": 0,
+      "pageScrolls": false,
+      "push": true,
+      "onScreen": true,
+      "transport": true,
+      "queue": true,
+      "rootPx": 15,
+      "minFont": 9.3,
+      "band": "narrow",
+      "scale": "1.25",
+      "capped": "1.5"
     }
   ]
 }

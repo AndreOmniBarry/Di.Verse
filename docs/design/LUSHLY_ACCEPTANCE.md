@@ -11,8 +11,8 @@ default. `integration/v1.12.1-rc` (691d653) and `design/lushly-migration`
 |---|---|
 | 1. Workstation measurement | **Pending, needs the church workstation.** The kit is ready: `scripts/rehearsal.js`, `scripts/measure-operator-ui.js` and the step-by-step guide `WORKSTATION_REHEARSAL.md`. The reference figures below come from the cloud test machine. |
 | 2. Operational rehearsal | **Passed in automation**, in both interfaces. All Operator browser suites pass with the Operator in Lushly. A new listening-safety test passes all of its checks. The hands-on rehearsal with the real microphone and screens is part of the workstation checklist. |
-| 3. Display validation | **Passed:** 336 of 336 checks, on 10 display set-ups × 7 real pages. Two text-size issues were found and fixed. Screenshots are in `screenshots/displays/`. |
-| 4. Outstanding polish | **Proposed only.** The About page corrections are in `ABOUT_PROPOSAL.md` and await your approval. The component names stay pending. |
+| 3. Display validation | **Passed:** 406 of 406 checks, on 10 display set-ups × 7 real pages, plus 10 interface-size set-ups. Two text-size issues were found and fixed. The 4K readability issue is resolved by the new Interface size control (§3a). Screenshots are in `screenshots/displays/`. |
+| 4. Outstanding polish | **Verified, not applied.** Every About fact is checked against the code or a primary source (`ABOUT_PROPOSAL.md`); three items need your confirmation. The component names stay pending. |
 | 5. Release protection | **Held.** Classic is the default; nothing is merged or installed. |
 
 ## 1. Workstation measurement
@@ -176,9 +176,8 @@ queue starts in view.
 - **4K at 100 % scaling.** The type grows to 22 px, but on a 27–32" screen the
   Operator is still small, with a lot of empty transcription space. Most 4K
   screens run at 150 % or 200 % system scaling, and both of those pass. If the
-  booth uses 4K at 100 %, Chrome zoom at 150 % gives the 150 % layout, which
-  passes. The Operator's Appearance panel has no text-size control; the
-  supporting pages do (90–125 %).
+  booth uses 4K at 100 %, the new Interface size control (§3a) at 150 % gives
+  the 1440p layout.
 - **Chrome zoom 200 % on a 1080p screen** leaves 960×540 CSS px. That is below
   the Operator's design minimum of 1024×600, so the Operator page scrolls, in
   Classic as well. Nothing is cut off.
@@ -190,6 +189,61 @@ shown in both interfaces on every display; the other pages on four
 representative displays. The results are in `results.json` in the same
 folder.
 
+## 3a. Interface size (added before the workstation rehearsal)
+
+**What it is.** The Lushly Operator's Appearance panel (the sun button)
+now has an **Interface size** setting: 100, 110, 125, 150, 175 or 200 %, for
+this computer only. Changing it resizes the Operator in place, with no
+reload. It can also be set from the palette ("Larger interface", "Smaller
+interface", "Interface size: 100 %").
+
+**How it works.**
+
+- It scales the whole Operator, Classic's own pixel sizes included, the way
+  Chrome zoom does.
+- Lushly's layout bands and type sizes are worked out from the effective size
+  (window ÷ interface size) rather than from media queries.
+- `vh`/`vw` are divided by it, so the Operator still fits the window exactly.
+- Classic is untouched: none of this runs in Classic.
+
+**Consistent layouts, tested.** For every size, the Operator lays out
+exactly as Chrome zoom does at the same factor: the same layout band, the
+same type size, and Push, On Screen, the queue, the rail, the command bar and
+the search field in the same place, to within 3 px. This is checked on 10
+set-ups: 4K at 150/175/200 %, ultrawide and 1440p at 125 %, 1080p at
+110/125/150 %, and two fallback cases.
+
+**Fallback.** A size that would leave less than 1024 × 600 for the Operator
+(its design minimum) is greyed out. A saved size that doesn't fit, for
+example after moving to a smaller screen, falls back to the largest that
+fits, and the panel says so.
+
+**Removed: 90 %.** The smallest visible text would have been 8.4 px, so the
+setting starts at 100 %.
+
+**Safety.** The listening-safety test now changes the interface size four
+times from the panel and twice from the palette while listening. Listening
+continued on the same session each time, and the projection kept its verse
+(29 of 29 checks).
+
+**All Operator suites at a size.** These ran with the preload confirming
+every Operator page really ran at that size:
+
+- `npm run test:browser -- --ui=lushly --size=1.25` passes 7 of 7;
+- mic-lifecycle also passes at 110 %, its window being too small for 125 %.
+
+**Workstation.** The rehearsal guide now asks you to choose the size from the
+operator's seat and to rehearse at it (checklist step S9). To measure Lushly
+at that size:
+
+```sh
+node scripts/measure-operator-ui.js --chrome --runs=5 --lushly-size=1.5
+```
+
+Screenshots: `operator-lushly-3840x2160-size150.jpg`, `-size200.jpg`,
+`operator-lushly-3440x1440-size125.jpg` and
+`operator-lushly-1920x1080-size125.jpg`.
+
 ## 4. Outstanding polish (for approval)
 
 - **About page.** `ABOUT_PROPOSAL.md` covers:
@@ -199,9 +253,15 @@ folder.
   - Whisper (Groq or OpenAI);
   - Chrome captions and API.Bible added.
 
-  Flagged for your decision: the past pilot date, the "real-time translation"
-  wording, macOS 11 support in Chrome (unconfirmed), and a possible e-mail
-  spelling difference. **Not applied.**
+  Now verified with sources:
+  - **macOS 12+:** Chrome 138 was the last version for macOS 11, and the
+    Operator's captions need Chrome. Node 22 itself supports macOS 11+.
+  - **Windows 10+:** supported by Node 22 and, at present, by Chrome.
+  - **Version:** the release-candidate branch is named v1.12.1, but its
+    `package.json` reads 1.12.0. "v1.12" is right either way.
+
+  For your confirmation: the pilot card (the date has passed), the e-mail
+  spelling, and the "Bible-translation switching" wording. **Not applied.**
 - **Design-system name.** Lushly is approved and used throughout.
 - **Component names pending approval:** Nave, Vellum, Glass, Accent, Status
   Aperture. None appears in user-facing text; they exist only as internal CSS
@@ -215,8 +275,7 @@ folder.
    This is the remaining condition before Lushly can become the default.
 2. Lushly opens 45–90 ms slower (measured on the cloud machine). Steps, pushes
    and idle cost are unchanged.
-3. 4K at 100 % scaling looks small (see §3). This is a recommendation, not a
-   defect.
+3. ~~4K at 100 % scaling looks small~~: resolved by Interface size (§3a).
 4. About-page corrections, component names and the gold tally: awaiting your
    approval.
 
@@ -228,5 +287,6 @@ folder.
 | Browser gate, default (11 suites, Operator in Classic; the Lushly suites set their own interface) | 11 of 11 pass. In the first run lushly-live-safety failed on a race in the test itself: the screen check read hidden text. It was fixed, and the suite then passed 5 times in a row. |
 | Browser gate with `--ui=lushly` (7 Operator suites) | 7 of 7 pass |
 | Contrast (WCAG 2.2 AA, dark, light and both high-contrast modes), run inside lushly-pages (78 checks) and operator-lushly (55 checks) | pass |
-| Display matrix | 336 of 336 |
-| Listening safety | 25 of 25 |
+| Display matrix, with interface sizes | 406 of 406 |
+| Listening safety | 29 of 29 |
+| Operator suites at interface size 125 % (`--ui=lushly --size=1.25`) | 7 of 7 (mic-lifecycle also at 110 %) |

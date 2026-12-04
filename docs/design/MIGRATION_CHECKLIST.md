@@ -38,6 +38,10 @@ unless marked *visual*.
 - [x] Shortcuts unchanged: `/`, Enter, Space, Esc, M, ←/→, Alt+1…7 (tested);
       R, O, PageUp/PageDown, Shift+←/→, ↑/↓, +/−, H use the same Classic
       handlers, which Lushly does not touch.
+- [x] Interface size 100–200 % in Appearance (this computer): the same
+      layout as Chrome zoom at that size, never below 1024 × 600, no reload
+      (tested in `lushly-displays`, `lushly-live-safety`, and every Operator
+      suite with `--size=1.25`).
 - [x] Added in Lushly only: Ctrl/⌘+K palette, Ctrl/⌘+\ rail fold. With the
       palette open, Esc closes it and does not clear the screens (tested).
 - [x] Stage a: command bar, Status Aperture (WS, API, listening, Screens

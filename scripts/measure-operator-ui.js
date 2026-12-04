@@ -8,6 +8,7 @@
 //   node scripts/measure-operator-ui.js --chrome   the installed Google Chrome
 //   options: --runs=5  --throttle=4 (CPU slowed 4x)  --size=1920x1080
 //            --out=report.json  --from=<Di.Verse data folder>
+//            --lushly-size=1.5 (Lushly at an interface size from Appearance)
 //
 // Starts its own Di.Verse on a free port with a throwaway copy of the Bibles:
 // db/bible.db in this checkout if there is one, otherwise a read-only snapshot
@@ -35,6 +36,8 @@ const arg = (name, def) => { const a = process.argv.find(x => x.startsWith('--' 
 const RUNS = +arg('runs', 3), THROTTLE = +arg('throttle', 1), OUT = arg('out', '');
 const [W, H] = arg('size', '1920x1080').split('x').map(Number);
 const CHROME = process.argv.includes('--chrome');
+const LUSHLY_SIZE = arg('lushly-size', '1');
+if (!['1', '1.1', '1.25', '1.5', '1.75', '2'].includes(LUSHLY_SIZE)) throw new Error('--lushly-size must be 1, 1.1, 1.25, 1.5, 1.75 or 2');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
 const freePort = () => new Promise((resolve, reject) => {
@@ -49,7 +52,7 @@ async function metrics(cdp) {
 
 async function measure(browser, base, ui) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H } });
-  await ctx.addInitScript(u => { try { localStorage.setItem('diverse.operatorUi', u); localStorage.setItem('diverse.appearance', '{}'); } catch (e) { /* ignore */ } }, ui);
+  await ctx.addInitScript(([u, size]) => { try { localStorage.setItem('diverse.operatorUi', u); localStorage.setItem('diverse.appearance', '{}'); localStorage.setItem('diverse.operatorScale', size); } catch (e) { /* ignore */ } }, [ui, LUSHLY_SIZE]);
   const page = await ctx.newPage();
   const cdp = await ctx.newCDPSession(page);
   await cdp.send('Performance.enable');
@@ -134,9 +137,9 @@ async function measure(browser, base, ui) {
     for (let r = 0; r < RUNS; r++) for (const ui of r % 2 ? ['lushly', 'classic'] : ['classic', 'lushly']) runs[ui].push(await measure(browser, base, ui));
     const keys = Object.keys(runs.classic[0]);
     const result = { bibles: source, browser: (CHROME ? 'Google Chrome ' : 'Chromium ') + browser.version(), cpu: os.cpus()[0].model, cores: os.cpus().length, platform: os.platform() + ' ' + os.release(),
-      viewport: W + 'x' + H, cpuThrottle: THROTTLE, runs: RUNS, median: {} };
+      viewport: W + 'x' + H, lushlyInterfaceSize: +LUSHLY_SIZE, cpuThrottle: THROTTLE, runs: RUNS, median: {} };
     for (const ui of ['classic', 'lushly']) { result.median[ui] = {}; for (const k of keys) { const v = runs[ui].map(x => x[k]).filter(x => typeof x === 'number'); result.median[ui][k] = v.length ? +median(v).toFixed(2) : null; } }
-    console.log(result.browser + ' · ' + result.cpu + ' (' + result.cores + ' cores) · ' + result.viewport + ' · CPU ×' + THROTTLE + ' · median of ' + RUNS);
+    console.log(result.browser + ' · ' + result.cpu + ' (' + result.cores + ' cores) · ' + result.viewport + ' · CPU ×' + THROTTLE + (LUSHLY_SIZE !== '1' ? ' · Lushly interface size ' + Math.round(LUSHLY_SIZE * 100) + ' %' : '') + ' · median of ' + RUNS);
     console.log('Bibles: ' + source + (from ? (untouched() ? ' (installed files unchanged)' : ' (NOTE: the installed files changed meanwhile: the installed Di.Verse was running; this script never writes to them)') : ''));
     console.log('\n| Measure | Classic | Lushly |\n|---|---:|---:|');
     for (const k of keys) console.log('| ' + k + ' | ' + result.median.classic[k] + ' | ' + result.median.lushly[k] + ' |');

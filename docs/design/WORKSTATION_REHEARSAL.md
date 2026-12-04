@@ -70,6 +70,13 @@ for example:
 node scripts/measure-operator-ui.js --chrome --runs=5 --size=2560x1440 --out=workstation-2560.json
 ```
 
+If the Operator will run at an interface size other than 100 % (for example
+150 % on a 4K screen, see section 4), measure Lushly at that size too:
+
+```sh
+node scripts/measure-operator-ui.js --chrome --runs=5 --size=3840x2160 --lushly-size=1.5 --out=workstation-4k-150.json
+```
+
 Each run takes about 2 minutes, and the script prints a table at the end:
 
 | Measure | What it is |
@@ -182,6 +189,7 @@ Projection.
 | S6 | Settings, then Interface: choose Classic | It must **not** reload; a notice says it takes effect next time |
 | S7 | Appearance, then "Back to Classic" | The same: no reload while listening |
 | S8 | Change the theme on the About page in another tab | The Operator follows, still listening |
+| S9 | Appearance → Interface size: 125 %, then 150 %, then back | The Operator resizes in place; no reload, still listening |
 
 Then Stop listening, and switch to Classic in Settings. The Operator reloads,
 and the Projection keeps its verse.
@@ -195,6 +203,18 @@ open the Lushly Operator full screen on it and check the following:
 - text is readable from the operator's seat.
 
 Also try Chrome zoom at 125 % and 150 % (Ctrl/⌘ and +, then Ctrl/⌘ 0 to reset).
+
+**Interface size (Lushly).** Use Appearance, the sun button in the command
+bar, then Interface size (100–200 %). It sets the size of the whole Lushly
+Operator on this computer, and lays it out exactly as Chrome zoom would at
+that size. Sizes too large for the window are greyed out.
+
+1. From the operator's seat, find the smallest size at which the queue and
+   the On Screen card read comfortably. On a 4K screen at 100 % system
+   scaling, start at 150 %.
+2. Run steps 1–16 at that size, or at least steps 4, 6, 7 and 10.
+3. Note the chosen size in the checklist. It is the size to measure with
+   `--lushly-size` (section 2).
 
 ## 5. Send back
 

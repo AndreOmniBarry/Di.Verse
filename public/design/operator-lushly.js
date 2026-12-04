@@ -90,6 +90,18 @@
   setInterval(pollStatus, 10000);
   document.addEventListener('visibilitychange', pollStatus);
 
+  // ── interface size: the head script applies it (zoom and layout bands) ──
+  var SIZE_KEY = 'diverse.operatorScale';
+  var SIZES = ['1', '1.1', '1.25', '1.5', '1.75', '2'];
+  function setSize(v) {
+    if (SIZES.indexOf(v) < 0 || (+v > 1 && !fits(v))) return;
+    try { localStorage.setItem(SIZE_KEY, v); } catch (e) { /* private window: not kept */ }
+    if (typeof window.__lushlyLayout === 'function') window.__lushlyLayout();
+    syncAppearance();
+  }
+  function stepSize(d) { var i = SIZES.indexOf(root.getAttribute('data-ly-scale') || '1') + d; if (i >= 0 && i < SIZES.length) setSize(SIZES[i]); }
+  window.addEventListener('storage', function (e) { if (e.key === SIZE_KEY) { if (typeof window.__lushlyLayout === 'function') window.__lushlyLayout(); syncAppearance(); } });
+
   // ── Appearance popover ──
   var CHOICES = [
     ['theme', 'Theme', [['dark', 'Dark'], ['light', 'Light'], ['system', 'System']]],
@@ -103,11 +115,25 @@
     return '<div class="pref-row"><span id="lyPref-' + c[0] + '">' + c[1] + '</span><div class="seg" role="group" aria-labelledby="lyPref-' + c[0] + '">' +
       c[2].map(function (o) { return '<button type="button" data-pref="' + c[0] + '" data-value="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
   }).join('') +
+    '<div class="pref-row pref-size"><span id="lyPref-size">Interface size</span><div class="seg" role="group" aria-labelledby="lyPref-size">' +
+      SIZES.map(function (v) { return '<button type="button" data-size="' + v + '" aria-label="' + Math.round(v * 100) + ' percent">' + Math.round(v * 100) + '</button>'; }).join('') + '</div></div>' +
+    '<p class="pref-note" id="lySizeNote" aria-live="polite"></p>' +
     '<div class="pref-row"><span>Interface</span><button type="button" class="btn quiet" id="lyBackToClassic">Back to Classic</button></div>';
   host.appendChild(pop);
   function syncAppearance() {
     [].forEach.call(pop.querySelectorAll('button[data-pref]'), function (b) { b.setAttribute('aria-pressed', String(prefs[b.dataset.pref] === b.dataset.value)); });
+    var used = root.getAttribute('data-ly-scale') || '1', capped = root.getAttribute('data-ly-size-capped');
+    [].forEach.call(pop.querySelectorAll('button[data-size]'), function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.size === used));
+      var tooBig = +b.dataset.size > 1 && !fits(b.dataset.size);
+      b.disabled = tooBig; b.title = tooBig ? 'Too large for this window' : '';
+    });
+    var note = $('lySizeNote');
+    if (note) note.textContent = capped ? Math.round(capped * 100) + ' % is chosen, but it does not fit this window: ' + Math.round(used * 100) + ' % is used until the window is larger.'
+      : 'Sizes are in percent, for this computer only. On a 4K screen at 100 % system scaling, 150 % reads like a 1440p screen.';
   }
+  function fits(v) { return window.innerWidth / +v >= 1024 && window.innerHeight / +v >= 600; }
+  window.addEventListener('resize', function () { if (!pop.hidden) syncAppearance(); });
   syncAppearance();
   var appearBtn = $('lyAppearanceOpen');
   function setAppearance(open) {
@@ -115,6 +141,7 @@
     if (open) { var f = pop.querySelector('[aria-pressed="true"]'); if (f) f.focus(); }
   }
   pop.addEventListener('click', function (e) {
+    var z = e.target.closest('button[data-size]'); if (z) { setSize(z.dataset.size); return; }
     var b = e.target.closest('button[data-pref]'); if (!b) return;
     prefs[b.dataset.pref] = b.dataset.value; savePrefs();
   });
@@ -169,6 +196,9 @@
     { label: 'Theme: dark', hint: 'Appearance', icon: 'l-moon', run: function () { prefs.theme = 'dark'; savePrefs(); } },
     { label: 'Theme: light', hint: 'Appearance', icon: 'l-sun', run: function () { prefs.theme = 'light'; savePrefs(); } },
     { label: 'High contrast on / off', hint: 'Appearance', icon: 'l-sun', run: function () { prefs.contrast = prefs.contrast === 'high' ? 'normal' : 'high'; savePrefs(); } },
+    { label: 'Larger interface', hint: 'Interface size', icon: 'l-sun', run: function () { stepSize(1); } },
+    { label: 'Smaller interface', hint: 'Interface size', icon: 'l-sun', run: function () { stepSize(-1); } },
+    { label: 'Interface size: 100 %', hint: 'Interface size', icon: 'l-sun', run: function () { setSize('1'); } },
     { label: 'Fold or unfold the section rail', hint: mod + ' \\', icon: 'l-sidebar', run: toggleRail },
     { label: 'Back to the Classic interface', hint: 'Interface', icon: 'l-return', run: function () { setInterface('classic'); } },
   ]);

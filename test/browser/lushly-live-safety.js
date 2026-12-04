@@ -5,8 +5,9 @@
 // pipeline, scripted Chrome captions, Whisper answered by a stand-in) with a
 // verse on a projection page. While it runs, every Lushly-only control is
 // used: the command palette (open, type, Esc, scrim, keys pressed inside
-// it, commands run), Appearance (theme, contrast, motion), the rail fold,
-// an appearance change from another tab, and the Interface switch. After
+// it, commands run), Appearance (theme, contrast, motion, interface size),
+// the rail fold, an appearance change from another tab, and the Interface
+// switch. After
 // each one: the same audio stream, AudioContext and caption recogniser are
 // still live, and the projection still shows the verse. Then captions and
 // detection still work, an explicit palette Clear does clear, Stop releases
@@ -173,6 +174,15 @@ function instrument() {
     }
     await op.keyboard.press('Escape');
     await intact('Appearance: theme, contrast and motion changed, closed with Esc');
+    await op.click('#lyAppearanceOpen');
+    for (const size of ['1.25', '1.5', '1.1', '1.25']) await op.click(`#lyAppearance button[data-size="${size}"]`);
+    await op.keyboard.press('Escape');
+    ok(await op.evaluate(() => document.documentElement.getAttribute('data-ly-scale') === '1.25' && document.scrollingElement.scrollHeight <= innerHeight + 1), 'Interface size 125 % applied, the Operator still fits the window');
+    await intact('Interface size changed four times (125, 150, 110, 125 %)');
+    await op.keyboard.press('Control+k'); await op.keyboard.type('larger interface'); await op.keyboard.press('Enter');
+    await op.keyboard.press('Control+k'); await op.keyboard.type('interface size: 100'); await op.keyboard.press('Enter');
+    ok(await op.evaluate(() => !document.documentElement.getAttribute('data-ly-scale') && !document.documentElement.style.zoom), 'palette "Larger interface", then "Interface size: 100 %"');
+    await intact('Interface size changed from the palette');
     const about = await ctx.newPage(); await about.goto(base + '/about'); await about.waitForTimeout(600);
     await about.click('#lyAppearanceOpen'); await about.click('#lyAppearance button[data-pref="theme"][data-value="light"]');
     await op.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'light', null, { timeout: 4000 });

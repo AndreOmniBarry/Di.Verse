@@ -212,6 +212,34 @@ below 95 rem. **Health & Reports**: readiness hero, check grid
 (`auto-fill, minmax(21rem, 1fr)`), six-figure report strip (three columns
 below 90 rem), timeline.
 
+**Migrated Operator: layout bands and interface size**
+
+The migrated Operator, `public/design/operator-lushly.css` on top of the
+Classic page, has three layout bands:
+
+- narrow, up to 1180 CSS px;
+- mid;
+- wide, from 1800 CSS px, with the queue in its own column.
+
+It also takes the root type sizes above. Its head script works out the bands
+from the effective size, meaning the window size divided by the **interface
+size**, and sets them as `data-ly-w` and `data-ly-type`. They are not media
+queries.
+
+The interface size is chosen in Appearance on this computer (100, 110, 125,
+150, 175 or 200 %, saved under `diverse.operatorScale`). It scales the whole
+Operator with CSS `zoom`, and `vh`/`vw` are divided by it.
+
+The result is that an interface size of s lays the Operator out exactly as
+Chrome zoom at s does: the same band, the same type size, and the main
+controls in the same place. `test/browser/lushly-displays.js` checks this to
+within 3 px on 10 display set-ups.
+
+A size that would leave less than 1024 × 600 for the Operator is greyed out.
+If a saved size no longer fits, for example on a smaller screen, the largest
+size that fits is used, and the panel says so. On a 4K screen at 100 %
+system scaling, 150 % gives the 1440p layout.
+
 ## 6. App frame and components
 
 **Frame** (`.app`): glass sidebar · glass command bar · main area.

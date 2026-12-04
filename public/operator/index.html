@@ -261,6 +261,28 @@
         if (p.motion === 'reduced') html.setAttribute('data-motion', 'reduced');
         if (localStorage.getItem('diverse.operatorRail') === 'compact') html.setAttribute('data-rail', 'compact');
       } catch (e) { /* defaults */ }
+      // Interface size (Appearance, this computer): the whole Operator is scaled
+      // like Chrome zoom, and its layout bands are taken from the size it then
+      // has (window ÷ scale), so 150 % lays out exactly as Chrome zoom at 150 %.
+      // A size that would leave less than 1024 × 600 for the Operator (its design
+      // minimum) is not used on this window: the largest size that fits is.
+      var SIZES = ['1', '1.1', '1.25', '1.5', '1.75', '2'];
+      window.__lushlyLayout = function () {
+        var want = '1';
+        try { want = localStorage.getItem('diverse.operatorScale') || '1'; } catch (e) { /* private window */ }
+        var i = SIZES.indexOf(want); if (i < 0) i = 0;
+        while (i > 0 && (window.innerWidth / +SIZES[i] < 1024 || window.innerHeight / +SIZES[i] < 600)) i--;
+        var s = SIZES[i];
+        if (s !== want && SIZES.indexOf(want) >= 0) html.setAttribute('data-ly-size-capped', want); else html.removeAttribute('data-ly-size-capped');
+        html.style.zoom = s === '1' ? '' : s;
+        html.style.setProperty('--ly-z', s);   // vh and vw are not scaled by zoom: divide by it
+        if (s === '1') html.removeAttribute('data-ly-scale'); else html.setAttribute('data-ly-scale', s);
+        var w = window.innerWidth / +s, h = window.innerHeight / +s;
+        html.setAttribute('data-ly-w', w <= 1180 ? 'narrow' : w >= 1800 ? 'wide' : 'mid');
+        html.setAttribute('data-ly-type', w >= 3000 && h >= 1900 ? '22' : w >= 2200 && h >= 1300 ? '17' : '15');
+      };
+      window.__lushlyLayout();
+      window.addEventListener('resize', window.__lushlyLayout);
       document.write('<link rel="stylesheet" href="/design/lushly.css"><link rel="stylesheet" href="/design/operator-lushly.css">');
     })();
   </script>

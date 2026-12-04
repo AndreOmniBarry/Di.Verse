@@ -1,47 +1,73 @@
-# About page: proposed corrections (for approval)
+# About page: verified corrections (for approval)
 
-Status: **proposal only. `public/about/index.html` has not been changed.**
-Each line below shows the current text, the proposed text, and the evidence
-in the code. Approve, change or reject each line, and the approved text will
-be applied in one commit.
+Status: **not applied.** `public/about/index.html` is unchanged. Each fact
+below was checked against the code or a primary source on 4 December 2026.
+Three items only you can confirm (marked **Owner**). Nothing changes until
+you approve.
 
-## Corrections
+## Proposed text, card by card
 
-| # | Where | Current | Proposed | Evidence |
-|---|---|---|---|---|
-| 1 | Product, version | v1.0 | **v1.12** | `package.json` version 1.12.0; the integration release candidate is v1.12.1 |
-| 2 | Technology stack | Node.js v20 | **Node.js 22** | The Mac and Windows apps bundle Node 22 LTS (`scripts/build-apps.js`, `NODE_MAJOR = '22'`) |
-| 3 | Technology stack | Claude AI (Haiku) | **Claude AI (Haiku 4.5)** | `services/claude.js` and `services/aiVerse.js`: `claude-haiku-4-5` |
-| 4 | Technology stack | Whisper (OpenAI) | **Whisper (Groq or OpenAI)** | `routes/transcribe.js`: Groq `whisper-large-v3`, or OpenAI `whisper-1` |
-| 5 | Technology stack | *(not listed)* | Add **Chrome live captions** | Captions come from Chrome's speech recognition, with Whisper as the double-check |
-| 6 | Technology stack | *(not listed)* | Add **API.Bible** (licensed translations) | `services/apiBible.js` |
+Only the lines marked *changed* differ from the page today.
 
-Two further options:
+**Product**
 
-- **Groq and Gemini.** Both are also used: Groq as the free fallback for
-  scripture detection, and Gemini in the beta cross-check for translations
-  without licensed text. I suggest leaving them off the About page, since that
-  path is marked beta. Your call.
-- **A version that cannot go stale.** Instead of typing "v1.12", the page
-  could show the running version from `/api/version`, as the Operator's
-  command bar already does. That is a small code change, so it needs your
-  approval separately.
+> Di.Verse — Church Media Intelligence **v1.12** *(changed)*
+>
+> AI-powered scripture and lyric display for live church services.
+> Automatic scripture detection, **instant Bible-translation switching**
+> *(changed, Owner: wording)*, preacher mobile monitor, and lower-third
+> broadcast overlay.
 
-## Lines that need your decision
+**Technology Stack** (pills)
 
-| # | Current text | Why it is flagged | Suggestion |
-|---|---|---|---|
-| 7 | Pilot: **July 13, 2026**, "Live service pilot. Running alongside Bible Show as fallback." | The date has passed. | Replace it with the current status (for example "In live use since July 2026"), or remove the Pilot card. Wording is yours. |
-| 8 | "…real-time translation…" in the product description | Could be read as translating speech into another language. The feature switches between Bible translations. | "instant Bible-translation switching" |
-| 9 | Compatibility: **macOS 11+ Big Sur** | Node 22 supports macOS 11. As far as I know, current Google Chrome no longer updates on macOS 11 (Chrome 138 was the last version), and the Operator relies on Chrome for captions. **I have not confirmed this**: please check it before the line changes. | "macOS 12+ (Monterey)", once confirmed |
-| 10 | Developer e-mail **courageaganwonyi@…** under the name **Aganmwonyi-Barry** | The spelling differs ("aganwonyi" against "Aganmwonyi"). This may be the real address. | Confirm the address. Unchanged until you do. |
+> **Node.js 22** *(changed)* · **Claude AI (Haiku 4.5)** *(changed)* ·
+> **Whisper (Groq or OpenAI)** *(changed)* · **Chrome live captions** *(new)* ·
+> **API.Bible** *(new)* · Express · WebSocket · SQLite · Chrome · HTML / CSS / JS
 
-## Not changed
+**Compatibility** (pills)
+
+> **macOS 12+ Monterey** *(changed)* · Windows 10+ · Single laptop ·
+> Multi-display · Any mixer
+
+**Pilot.** The date has passed, so the card needs new wording from you
+(**Owner**). Some options:
+
+- "In live use since 13 July 2026", if the pilot went ahead and Di.Verse is
+  now in use;
+- "Pilot completed July 2026";
+- remove the card.
+
+**Developer.** Unchanged unless you correct the address (**Owner**, see the
+evidence table).
+
+**Company, tagline, ©.** Unchanged.
+
+## Evidence
+
+| Fact | Status | Source |
+|---|---|---|
+| Version 1.12 | Verified | `package.json` `"version": "1.12.0"` on `design/lushly-validation` and on `integration/v1.12.1-rc`; `/api/version` reports the same. The release candidate's branch is called v1.12.1, but its `package.json` still reads 1.12.0. "v1.12" is correct for both. If the release will be published as 1.12.1, the version in `package.json` should be raised in that branch first. |
+| Node.js 22 | Verified | The packaged apps bundle the current Node 22 LTS (`scripts/build-apps.js`: `NODE_MAJOR = '22'`, the same on the release candidate). `package.json` allows Node 20 or later when run from source. |
+| Claude Haiku 4.5 | Verified | `services/claude.js`: scripture detection uses `claude-haiku-4-5`, with Groq as the fallback when there is no Anthropic key. `services/aiVerse.js` uses the same model. |
+| Whisper via Groq or OpenAI | Verified | `routes/transcribe.js`: Groq `whisper-large-v3` when a Groq key is set, otherwise OpenAI `whisper-1` (or as chosen with `TRANSCRIBE_PROVIDER`). |
+| Chrome live captions | Verified | The Operator uses Chrome's speech recognition (`webkitSpeechRecognition`) for live captions, with Whisper as the double-check. |
+| API.Bible | Verified | `services/apiBible.js`: licensed translations when an API.Bible key is set. |
+| Express, WebSocket, SQLite | Verified | `package.json`: `express` 5, `ws` 8. SQLite through Node's built-in `node:sqlite` (`services/sqlite.js`). |
+| macOS 12+ | Verified | Node 22 itself runs on macOS 11 or later ([Node.js v22 BUILDING.md](https://github.com/nodejs/node/blob/v22.x/BUILDING.md), Supported platforms). The Operator's live captions, however, need Google Chrome, and Chrome 138 was the last version for macOS 11; from Chrome 139, macOS 12 or later is required ([Chromium announcement](https://groups.google.com/a/chromium.org/g/embedder-dev/c/SiZ-erHY-G0), [MacRumors](https://www.macrumors.com/2025/07/16/google-chrome-138-last-version-support-mac-big-sur/)). On Big Sur, Chrome still runs but no longer gets security updates. |
+| Windows 10+ | Verified, with a note | Node 22 supports Windows 10 or later ([BUILDING.md](https://github.com/nodejs/node/blob/v22.x/BUILDING.md)). Chrome still supports Windows 10; Google has committed to October 2028 for enterprises on Microsoft's extended security updates, and no end date is announced for other users ([Chrome Enterprise community](https://support.google.com/chrome/a/thread/332420301/support-for-chrome-and-windows-10-update)). Windows 10 itself left Microsoft's standard support in October 2025. |
+| Single laptop, Multi-display, Any mixer | Reasonable | Everything runs on one laptop. The projection page goes full screen on a second display, or into any mixer that takes a browser source or a screen input. The automatic squeeze and camera features are vMix only. Wording unchanged. |
+| Pilot, 13 July 2026 | **Owner** | The date has passed. Only you know the outcome. |
+| Developer e-mail | **Owner** | Shown as `courageaganwonyi@…`, under the name "Aganmwonyi-Barry" (an extra "m"). It may be correct as it is; please confirm. |
+| "real-time translation" | **Owner** | The feature switches Bible translations; the current wording could be read as translating speech. The proposed wording is a suggestion. |
+
+## Not affected
 
 - **Lushly.** It is the approved design-system name. The About page does not
-  name the design system, and nothing here adds it.
+  name the design system, and this proposal adds nothing about it.
 - **Component names.** The working names (Nave, Vellum, Glass, Accent,
-  Status Aperture) stay internal and pending your approval. They do not
-  appear in any user-facing text.
-- **Unchanged text.** The Company card, the tagline "The Word, on cue." and
-  the © line.
+  Status Aperture) remain internal and pending your approval. They appear in
+  no user-facing text.
+
+On approval, the text above is applied to `public/about/index.html` in one
+commit, with the `lushly-pages` test updated to check the new version and
+Node.js lines.
