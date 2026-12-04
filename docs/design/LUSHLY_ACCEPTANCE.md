@@ -334,7 +334,7 @@ Screenshots: `operator-lushly-3840x2160-size150.jpg`, `-size200.jpg`,
 | Run | Result |
 |---|---|
 | `npm test` | 268 tests: 265 pass, 3 skipped, 0 fail |
-| Browser gate, default (11 suites, Operator in Classic; the Lushly suites set their own interface) | 11 of 11 pass. In the first run lushly-live-safety failed on a race in the test itself: the screen check read hidden text. It was fixed, and the suite then passed 5 times in a row. |
+| Browser gate, default (12 suites, Operator in Classic; the Lushly suites and the preload self-test set their own interface) | 12 of 12 pass (re-run 4 December 2026, with the preload self-test added). In an earlier round lushly-live-safety failed on a race in the test itself: the screen check read hidden text. It was fixed, and the suite then passed 5 times in a row. |
 | Browser gate with `--ui=lushly` (7 Operator suites) | 7 of 7 pass |
 | Contrast (WCAG 2.2 AA, dark, light and both high-contrast modes), run inside lushly-pages (78 checks) and operator-lushly (55 checks) | pass |
 | Display matrix, with interface sizes | 406 of 406 |
