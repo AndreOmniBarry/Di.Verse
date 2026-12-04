@@ -261,7 +261,7 @@
         if (p.motion === 'reduced') html.setAttribute('data-motion', 'reduced');
         if (localStorage.getItem('diverse.operatorRail') === 'compact') html.setAttribute('data-rail', 'compact');
       } catch (e) { /* defaults */ }
-      // Interface size (Appearance, this computer): the whole Operator is scaled
+      // Interface size (Appearance; saved in localStorage, so per browser profile and origin): the whole Operator is scaled
       // like Chrome zoom, and its layout bands are taken from the size it then
       // has (window ÷ scale), so 150 % lays out exactly as Chrome zoom at 150 %.
       // A size that would leave less than 1024 × 600 for the Operator (its design

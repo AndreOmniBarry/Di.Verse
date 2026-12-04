@@ -28,12 +28,13 @@ const SIZE = sizeArg ? sizeArg.slice(7) : '';
 if (SIZE && (UI !== 'lushly' || !['1', '1.1', '1.25', '1.5', '1.75', '2'].includes(SIZE))) throw new Error('--size needs --ui=lushly and one of 1, 1.1, 1.25, 1.5, 1.75, 2');
 const OUT = path.join(ROOT, 'qa-output', UI ? 'browser-' + UI + (SIZE ? '-' + SIZE : '') : 'browser');
 // Suites that already cover both interfaces themselves, or no Operator page
-const BOTH_INTERFACES = ['operator-lushly', 'lushly-pages', 'lushly-live-safety', 'lushly-displays'];
+const BOTH_INTERFACES = ['operator-lushly', 'lushly-pages', 'lushly-live-safety', 'lushly-displays', 'operator-ui-preload'];
 const SUITES = [
   { name: 'listening' },
   { name: 'lushly-pages' },
   { name: 'lushly-live-safety' },
   { name: 'lushly-displays' },
+  { name: 'operator-ui-preload' },
   { name: 'operator-lushly' },
   { name: 'mic-lifecycle', evidence: dir => [path.join(dir, 'results.json')] },
   { name: 'regression', evidence: dir => [dir] },

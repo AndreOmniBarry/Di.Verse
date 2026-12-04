@@ -178,7 +178,7 @@
   var pop = document.createElement('div');
   pop.className = 'popover glass'; pop.id = 'lyAppearance'; pop.hidden = true;
   pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Appearance');
-  pop.innerHTML = '<div class="popover-head">Appearance<span class="muted">this computer</span></div>' + CHOICES.map(function (c) {
+  pop.innerHTML = '<div class="popover-head">Appearance<span class="muted" title="Saved in this browser profile for this Di.Verse address, not system-wide">this browser</span></div>' + CHOICES.map(function (c) {
     return '<div class="pref-row"><span id="lyPref-' + c[0] + '">' + c[1] + '</span><div class="seg" role="group" aria-labelledby="lyPref-' + c[0] + '">' +
       c[2].map(function (o) { return '<button type="button" data-pref="' + c[0] + '" data-value="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
   }).join('');

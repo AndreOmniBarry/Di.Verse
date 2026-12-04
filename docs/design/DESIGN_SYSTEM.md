@@ -226,8 +226,12 @@ from the effective size, meaning the window size divided by the **interface
 size**, and sets them as `data-ly-w` and `data-ly-type`. They are not media
 queries.
 
-The interface size is chosen in Appearance on this computer (100, 110, 125,
-150, 175 or 200 %, saved under `diverse.operatorScale`). It scales the whole
+The interface size is chosen in Appearance (100, 110, 125, 150, 175 or
+200 %). It is saved in the browser's `localStorage` under
+`diverse.operatorScale`, so it belongs to one browser profile and one
+Di.Verse address (origin: scheme, host and port). It is not system-wide:
+another browser, another profile, or another address such as the rehearsal
+on port 3100 keeps its own size. It scales the whole
 Operator with CSS `zoom`, and `vh`/`vw` are divided by it.
 
 The result is that an interface size of s lays the Operator out exactly as

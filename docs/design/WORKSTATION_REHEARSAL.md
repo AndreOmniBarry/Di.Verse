@@ -206,8 +206,11 @@ Also try Chrome zoom at 125 % and 150 % (Ctrl/⌘ and +, then Ctrl/⌘ 0 to rese
 
 **Interface size (Lushly).** Use Appearance, the sun button in the command
 bar, then Interface size (100–200 %). It sets the size of the whole Lushly
-Operator on this computer, and lays it out exactly as Chrome zoom would at
-that size. Sizes too large for the window are greyed out.
+Operator and lays it out exactly as Chrome zoom would at that size. It is
+saved in this Chrome profile for this address only: a size chosen in the
+rehearsal (port 3100) does not carry over to the installed Operator (port
+3000), or to another browser or profile. Choose it again there when Lushly
+is adopted. Sizes too large for the window are greyed out.
 
 1. From the operator's seat, find the smallest size at which the queue and
    the On Screen card read comfortably. On a 4K screen at 100 % system

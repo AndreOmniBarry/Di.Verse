@@ -87,7 +87,7 @@ interface.
 Every Operator page in the Lushly run carried the Lushly stylesheet, counted
 per suite.
 
-**New: listening safety** (`test/browser/lushly-live-safety.js`, 25 checks,
+**New: listening safety** (`test/browser/lushly-live-safety.js`, 30 checks,
 passing). The test runs:
 
 - a real listening session, with Chromium's fake microphone through the real
@@ -192,8 +192,11 @@ folder.
 ## 3a. Interface size (added before the workstation rehearsal)
 
 **What it is.** The Lushly Operator's Appearance panel (the sun button)
-now has an **Interface size** setting: 100, 110, 125, 150, 175 or 200 %, for
-this computer only. Changing it resizes the Operator in place, with no
+now has an **Interface size** setting: 100, 110, 125, 150, 175 or 200 %.
+It is saved in the browser (`localStorage`), so it applies to that browser
+profile and that Di.Verse address (scheme, host and port) only, not to the
+whole computer: another browser or profile, or the rehearsal on port 3100,
+keeps its own size. Changing it resizes the Operator in place, with no
 reload. It can also be set from the palette ("Larger interface", "Smaller
 interface", "Interface size: 100 %").
 
@@ -223,14 +226,46 @@ setting starts at 100 %.
 
 **Safety.** The listening-safety test now changes the interface size four
 times from the panel and twice from the palette while listening. Listening
-continued on the same session each time, and the projection kept its verse
-(29 of 29 checks).
+continued on the same session each time, and the projection kept its verse.
+It also checks that the panel says where the size is saved (30 of 30
+checks).
 
-**All Operator suites at a size.** These ran with the preload confirming
-every Operator page really ran at that size:
+**Where it is saved.** The size is kept in the browser's `localStorage`. It
+belongs to one browser profile and one Di.Verse address (scheme, host and
+port), not to the computer. The panel says so ("Saved in this browser profile
+for localhost:3000 only, not system-wide"), and the Appearance heading reads
+"this browser". So a size chosen in the rehearsal on port 3100 does not reach
+the installed Operator on port 3000, nor another browser or profile.
 
-- `npm run test:browser -- --ui=lushly --size=1.25` passes 7 of 7;
-- mic-lifecycle also passes at 110 %, its window being too small for 125 %.
+**All Operator suites at a size, strictly checked.** With `--size`, the
+test-only preload (`test/browser/operator-ui.js`) has every Operator page
+report, from inside the page, the size it actually runs at. It works out the
+expected size for each window itself: the requested size if it leaves at
+least 1024 × 600, otherwise the largest smaller one. The suite **fails** if
+any Operator page:
+
+- runs at another size, or ignores the size;
+- is marked at a size that is not applied (zoom and `--ly-z`);
+- falls back without marking the requested size as capped, or is marked
+  capped at the requested size;
+- does not report at all, or opens in Classic.
+
+Each fallback is asserted and listed, for example
+`fallback ✓ 1440×900 window: 2 does not fit, 1.25 used, as expected`.
+
+A self-test (`test/browser/operator-ui-preload.js`, 7 cases, part of the
+browser gate) proves the checks work: it passes for a size that fits, for a
+`browser.newPage()` context, and for two expected fallbacks, and it **fails**
+when a page runs at another size, at 100 %, or in Classic.
+
+- `npm run test:browser -- --ui=lushly --size=1.25`: 7 of 7, all 9 Operator
+  page loads at 125 %, 0 fallbacks.
+- `--size=2` (6 suites): 6 of 6, all 9 page loads fell back as expected,
+  each asserted (1.25 in 1440 × 900 windows, 1.5 in 1600 × 950).
+
+While making it strict, a defect in the preload itself turned up: a suite
+that used `browser.newPage()` set up its context twice. It is fixed, and the
+self-test covers it.
 
 **Workstation.** The rehearsal guide now asks you to choose the size from the
 operator's seat and to rehearse at it (checklist step S9). To measure Lushly
@@ -253,10 +288,25 @@ Screenshots: `operator-lushly-3840x2160-size150.jpg`, `-size200.jpg`,
   - Whisper (Groq or OpenAI);
   - Chrome captions and API.Bible added.
 
-  Now verified with sources:
-  - **macOS 12+:** Chrome 138 was the last version for macOS 11, and the
-    Operator's captions need Chrome. Node 22 itself supports macOS 11+.
-  - **Windows 10+:** supported by Node 22 and, at present, by Chrome.
+  Compatibility, revised and verified with sources (4 December 2026). The
+  card now separates what runs from what is recommended:
+  - **Runs on macOS 13 Ventura or later.** My earlier "macOS 12+" is
+    superseded: Chrome 150 was the last version for macOS 12, and Chrome 151
+    (28 July 2026) needs macOS 13. The Operator's captions need Chrome.
+  - **Recommended: macOS 15 Sequoia or later.** Apple's 2026 security updates
+    cover macOS 27, 26 and 15 only; macOS 13 and 14 run Di.Verse but are no
+    longer patched, and only the latest macOS gets every fix. macOS 27 needs
+    Apple silicon, so an Intel Mac stops at 26.
+  - **Windows 10 (22H2) runs, but only with ESU.** Its support ended on
+    14 October 2025. It now gets security updates only through Extended
+    Security Updates (free for consumers to 12 October 2027, paid for
+    organisations to 10 October 2028). **Recommended: Windows 11.**
+  - Apple's and Microsoft's own pages were unreachable from the test
+    machine; those rows rely on dated reporting and should be re-checked on
+    the vendors' pages before publishing.
+  - Note, no change proposed: Node 22 gets security fixes until 30 April
+    2027. The packaged apps should move to Node 24 before then (a separate
+    decision).
   - **Version:** the release-candidate branch is named v1.12.1, but its
     `package.json` reads 1.12.0. "v1.12" is right either way.
 
@@ -288,5 +338,7 @@ Screenshots: `operator-lushly-3840x2160-size150.jpg`, `-size200.jpg`,
 | Browser gate with `--ui=lushly` (7 Operator suites) | 7 of 7 pass |
 | Contrast (WCAG 2.2 AA, dark, light and both high-contrast modes), run inside lushly-pages (78 checks) and operator-lushly (55 checks) | pass |
 | Display matrix, with interface sizes | 406 of 406 |
-| Listening safety | 29 of 29 |
-| Operator suites at interface size 125 % (`--ui=lushly --size=1.25`) | 7 of 7 (mic-lifecycle also at 110 %) |
+| Listening safety | 30 of 30 |
+| Operator suites at interface size 125 % (`--ui=lushly --size=1.25`), strict preload | 7 of 7; 9 of 9 page loads at 125 % |
+| Operator suites at interface size 200 % (6 suites, all windows too small) | 6 of 6; 9 of 9 page loads fell back as expected, each asserted |
+| Interface-size preload self-test | 7 of 7 (3 cases must fail, and do) |

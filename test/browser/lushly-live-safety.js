@@ -175,6 +175,7 @@ function instrument() {
     await op.keyboard.press('Escape');
     await intact('Appearance: theme, contrast and motion changed, closed with Esc');
     await op.click('#lyAppearanceOpen');
+    ok(await op.evaluate(() => { const t = document.getElementById('lySizeNote').textContent; return t.includes('this browser profile for ' + location.host) && /not system-wide/.test(t) && !/this computer/.test(t); }), 'Interface-size note says it is saved per browser profile and address, not system-wide');
     for (const size of ['1.25', '1.5', '1.1', '1.25']) await op.click(`#lyAppearance button[data-size="${size}"]`);
     await op.keyboard.press('Escape');
     ok(await op.evaluate(() => document.documentElement.getAttribute('data-ly-scale') === '1.25' && document.scrollingElement.scrollHeight <= innerHeight + 1), 'Interface size 125 % applied, the Operator still fits the window');
