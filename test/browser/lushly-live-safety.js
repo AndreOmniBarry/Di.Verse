@@ -93,7 +93,10 @@ function instrument() {
     // the screen: what the audience would see
     const scr = await ctx.newPage();
     await scr.goto(base + '/projection'); await scr.waitForTimeout(500);
-    const onScreen = () => scr.evaluate(() => ['ltRef', 'sqRef', 'fsRef'].map(id => (document.getElementById(id) || {}).textContent || '').find(t => t.trim()) || '');
+    // the reference in the layer that is showing (a cleared screen keeps its text, hidden)
+    const onScreen = () => scr.evaluate(() => [['lowerThird', 'ltRef'], ['squeeze', 'sqRef'], ['fullScreen', 'fsRef']]
+      .filter(([layer]) => { const e = document.getElementById(layer); return e && e.classList.contains('show'); })
+      .map(([, ref]) => (document.getElementById(ref) || {}).textContent || '').find(t => t.trim()) || '');
 
     const op = await ctx.newPage();
     op.on('pageerror', e => errs.push(e.message));
@@ -191,8 +194,9 @@ function instrument() {
     await wait(1200);
     ok(await op.evaluate(() => queue.filter(q => /John 3:16/.test(q.reference)).length) === 1, 'a repeated reference does not add a second queue item');
     await op.keyboard.press('Control+k'); await op.keyboard.type('clear the'); await op.keyboard.press('Enter');
-    await scr.waitForFunction(() => !['ltRef', 'sqRef', 'fsRef'].some(id => /\d/.test((document.getElementById(id) || {}).textContent || '')) || document.body.className.indexOf('show') < 0, null, { timeout: 5000 }).catch(() => {});
-    ok(await op.evaluate(() => !currentVerse && isListening), 'an explicit palette "Clear the screens" clears, and listening carries on');
+    await op.waitForFunction(() => !currentVerse, null, { timeout: 5000 }).catch(() => {});
+    for (let i = 0; i < 40 && /John 3:16/.test(await onScreen()); i++) await wait(100);
+    ok(await op.evaluate(() => !currentVerse && isListening) && !/John 3:16/.test(await onScreen()), 'an explicit palette "Clear the screens" clears the projection, and listening carries on');
     await op.evaluate(() => clearInterval(window.__talk));
     await op.click('#listenBtn');
     await op.waitForFunction(() => !isListening && !__mic.tracks.some(t => t.readyState === 'live'), null, { timeout: 5000 });

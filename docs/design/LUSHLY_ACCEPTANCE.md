@@ -1,0 +1,232 @@
+# Lushly: final validation and acceptance report
+
+Branch `design/lushly-validation`, built on `design/lushly-migration` (36c7412).
+Nothing is merged, installed or published. Classic remains the Operator's
+default. `integration/v1.12.1-rc` (691d653) and `design/lushly-migration`
+(36c7412) are unchanged.
+
+## Summary
+
+| Area | Result |
+|---|---|
+| 1. Workstation measurement | **Pending, needs the church workstation.** The kit is ready: `scripts/rehearsal.js`, `scripts/measure-operator-ui.js` and the step-by-step guide `WORKSTATION_REHEARSAL.md`. The reference figures below come from the cloud test machine. |
+| 2. Operational rehearsal | **Passed in automation**, in both interfaces. All Operator browser suites pass with the Operator in Lushly. A new listening-safety test passes all of its checks. The hands-on rehearsal with the real microphone and screens is part of the workstation checklist. |
+| 3. Display validation | **Passed:** 336 of 336 checks, on 10 display set-ups × 7 real pages. Two text-size issues were found and fixed. Screenshots are in `screenshots/displays/`. |
+| 4. Outstanding polish | **Proposed only.** The About page corrections are in `ABOUT_PROPOSAL.md` and await your approval. The component names stay pending. |
+| 5. Release protection | **Held.** Classic is the default; nothing is merged or installed. |
+
+## 1. Workstation measurement
+
+The church workstation is not connected to this environment, so I could not
+take the measurements on it. They are **not** reported here as done. To take
+them:
+
+```sh
+node scripts/measure-operator-ui.js --chrome --runs=5 --out=workstation-1920.json
+```
+
+That is the requested command. It now works from a fresh checkout:
+
+- When the checkout has no `db/bible.db`, it takes a read-only snapshot of the
+  installed data folder.
+- It compares the installed files before and after the run, and prints
+  "installed files unchanged".
+- Both interfaces run in the same browser, with the same data and window size,
+  and the order alternates on each run.
+
+The full procedure is in `WORKSTATION_REHEARSAL.md`, sections 1–2.
+
+Reference figures from the cloud test machine (4-core Xeon 2.1 GHz,
+Chromium 157, 1920×1080, median of 5):
+
+| Measure | Classic | Lushly | Classic, CPU ×4 | Lushly, CPU ×4 |
+|---|---:|---:|---:|---:|
+| Opening the Operator (load) | 55 ms | 109 ms | 244 ms | 335 ms |
+| Verse step, median, until painted | 44.8 ms | 44.9 ms | 58.6 ms | 58.5 ms |
+| Rendering per verse step | 0.44 ms | 0.76 ms | 1.82 ms | 3.53 ms |
+| Switching all 7 sections | 28 ms | 34 ms | 92 ms | 117 ms |
+| Long frames (over 50 ms) | 0 | 0 | 0 | 0 |
+| Idle work | 0.11 ms/s | 0.13 ms/s | | |
+| Running animations at rest, blur | 0 | 0 | 0 | 0 |
+| Memory | 3.8 MB | 3.8 MB | | |
+
+A check run today with the new snapshot path gave the same picture:
+
+| Measure | Classic | Lushly |
+|---|---:|---:|
+| Load | 53.5 ms | 97.5 ms |
+| Verse step | 44.8 ms | 44.6 ms |
+| Long frames | 0 | 0 |
+
+**Reading:**
+
+- Verse pushing and stepping cost the same in both interfaces.
+- Lushly's extra cost is paid once, when the Operator opens: about 45–90 ms,
+  for two more stylesheets.
+- The CPU ×4 column stands in for a slower laptop. The workstation figures
+  will replace both columns.
+
+## 2. Operational rehearsal (automated)
+
+**All suites with the Operator in Lushly.**
+`npm run test:browser -- --ui=lushly` runs every existing Operator suite
+unchanged. A test-only preload saves the interface choice the way the Settings
+switch does, and fails a suite if any Operator page opened in the other
+interface.
+
+| Suite | Covers | Lushly | Classic |
+|---|---|---|---|
+| listening | live captions, detection, queue, auto-push, projection | PASS | PASS |
+| mic-lifecycle | Start/Stop, the microphone released, Whisper double-check, captions rebuilt after going deaf, blocked captions falling back to Whisper, the engine label (60 checks) | PASS | PASS |
+| regression | queue, repeated references, next/previous verse, push and clear, shortcuts | PASS | PASS |
+| screen-guard | screen connection, stale screens, recovery after reconnect | PASS | PASS |
+| sermon-virtualset | sermon notes on and off screen, virtual set | PASS | PASS |
+| translations | translation switching, spoken switching updating the projection | PASS | PASS |
+| setup-database | Setup, database health and backup (no Operator page) | PASS | PASS |
+
+Every Operator page in the Lushly run carried the Lushly stylesheet, counted
+per suite.
+
+**New: listening safety** (`test/browser/lushly-live-safety.js`, 25 checks,
+passing). The test runs:
+
+- a real listening session, with Chromium's fake microphone through the real
+  audio pipeline;
+- scripted Chrome captions, and Whisper answered by a stand-in;
+- John 3:16 on a connected projection page.
+
+It then uses each of the following:
+
+- the palette: opened, "clear" typed then Esc; Space, M, R, →, ↓, H and −
+  pressed inside it; closed by clicking outside; the "Theme: light" and
+  "Fold the rail" commands;
+- Ctrl+\;
+- Appearance: theme, contrast and motion;
+- an appearance change from another tab;
+- Settings → Interface → Classic while listening;
+- "Back to Classic" while listening.
+
+After every action, the test confirmed:
+
+- the same microphone stream, AudioContext and caption recogniser were still
+  live, with no restarts;
+- the label still read "Listening…";
+- the projection still showed John 3:16.
+
+Afterwards:
+
+- captions were still detected;
+- a repeated reference was not queued twice;
+- an explicit palette "Clear the screens" did clear;
+- Stop released the microphone;
+- switching interface when not listening reloaded the Operator and left the
+  projection untouched.
+
+Adjusting the test showed something worth knowing. Classic's own deaf-caption
+watchdog rebuilds the captions when speech is heard but no words arrive.
+That is correct behaviour and has nothing to do with Lushly. The test now
+feeds words while speech plays, so any restart caused by a Lushly control
+would show.
+
+**Still to do on the workstation:** steps 1–16 and S1–S8 of the rehearsal
+checklist, with the real microphone, Whisper key, projector and vMix machine.
+
+## 3. Display validation
+
+`test/browser/lushly-displays.js` runs the real migrated pages:
+
+- **Pages:** Operator in Classic, Operator in Lushly, Health, Settings, Songs,
+  Bibles and About.
+- **Operator set-up:** six queue items, one verse on screen.
+
+| Display | CSS viewport | Lushly root type | Result |
+|---|---|---:|---|
+| 1920×1080 | 1920×1080 @1 | 15 px | pass |
+| 2560×1440 | 2560×1440 @1 | 17 px | pass |
+| 3840×2160 at 100 % | 3840×2160 @1 | 22 px | pass (see note) |
+| 3840×2160 at 150 % | 2560×1440 @1.5 | 17 px | pass |
+| 3840×2160 at 200 % | 1920×1080 @2 | 15 px | pass |
+| 3440×1440 ultrawide | 3440×1440 @1 | 17 px, queue in its own column | pass |
+| 1440×900 high-DPI laptop | 1440×900 @2 | 15 px | pass |
+| Chrome zoom 125 % (on 1080p) | 1536×864 @1.25 | 15 px | pass |
+| Chrome zoom 150 % | 1280×720 @1.5 | 15 px | pass |
+| Chrome zoom 200 % | 960×540 @2 | 15 px | pass (page scrolls, see note) |
+
+Checked on every page:
+
+- no sideways scrolling, and no control cut off at the right;
+- no page errors;
+- no visible text smaller than 9 CSS px;
+- the root type size follows the display.
+
+On the Operator, it also checked that the page itself does not scroll, that
+Push, the On Screen card and the transport are fully in view, and that the
+queue starts in view.
+
+**Found and fixed:**
+
+- **Key hints.** The Ctrl K hints on the supporting pages were 8.8 px. They
+  now have a floor of 0.6875 rem (10.3 px).
+- **Rail labels.** Below 1180 px wide, Classic's rule shrank the Lushly rail
+  labels to 8.25 px. Lushly now keeps them at 0.625 rem; they wrap onto two
+  lines at 200 % zoom.
+
+**Notes:**
+
+- **4K at 100 % scaling.** The type grows to 22 px, but on a 27–32" screen the
+  Operator is still small, with a lot of empty transcription space. Most 4K
+  screens run at 150 % or 200 % system scaling, and both of those pass. If the
+  booth uses 4K at 100 %, Chrome zoom at 150 % gives the 150 % layout, which
+  passes. The Operator's Appearance panel has no text-size control; the
+  supporting pages do (90–125 %).
+- **Chrome zoom 200 % on a 1080p screen** leaves 960×540 CSS px. That is below
+  the Operator's design minimum of 1024×600, so the Operator page scrolls, in
+  Classic as well. Nothing is cut off.
+- **Short screens.** At 720 CSS px of height and below, the queue scrolls
+  inside its own panel, in both interfaces.
+
+40 screenshots are in `docs/design/screenshots/displays/`. The Operator is
+shown in both interfaces on every display; the other pages on four
+representative displays. The results are in `results.json` in the same
+folder.
+
+## 4. Outstanding polish (for approval)
+
+- **About page.** `ABOUT_PROPOSAL.md` covers:
+  - v1.0 → v1.12;
+  - Node.js v20 → Node.js 22;
+  - Claude Haiku 4.5;
+  - Whisper (Groq or OpenAI);
+  - Chrome captions and API.Bible added.
+
+  Flagged for your decision: the past pilot date, the "real-time translation"
+  wording, macOS 11 support in Chrome (unconfirmed), and a possible e-mail
+  spelling difference. **Not applied.**
+- **Design-system name.** Lushly is approved and used throughout.
+- **Component names pending approval:** Nave, Vellum, Glass, Accent, Status
+  Aperture. None appears in user-facing text; they exist only as internal CSS
+  names (for example `--vellum-sunk`), which can be renamed mechanically.
+- **Gold On Screen tally.** The change to a gold On Screen tally (from
+  Phase 2) is still awaiting your approval.
+
+## 5. Outstanding issues
+
+1. Workstation measurements and the hands-on rehearsal: not done (no access).
+   This is the remaining condition before Lushly can become the default.
+2. Lushly opens 45–90 ms slower (measured on the cloud machine). Steps, pushes
+   and idle cost are unchanged.
+3. 4K at 100 % scaling looks small (see §3). This is a recommendation, not a
+   defect.
+4. About-page corrections, component names and the gold tally: awaiting your
+   approval.
+
+## Test status on this branch
+
+| Run | Result |
+|---|---|
+| `npm test` | 268 tests: 265 pass, 3 skipped, 0 fail |
+| Browser gate, default (11 suites, Operator in Classic; the Lushly suites set their own interface) | 11 of 11 pass. In the first run lushly-live-safety failed on a race in the test itself: the screen check read hidden text. It was fixed, and the suite then passed 5 times in a row. |
+| Browser gate with `--ui=lushly` (7 Operator suites) | 7 of 7 pass |
+| Contrast (WCAG 2.2 AA, dark, light and both high-contrast modes), run inside lushly-pages (78 checks) and operator-lushly (55 checks) | pass |
+| Display matrix | 336 of 336 |
+| Listening safety | 25 of 25 |

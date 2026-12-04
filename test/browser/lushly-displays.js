@@ -1,0 +1,156 @@
+// Browser check: the migrated application on the displays the church may use.
+//
+// The real pages (the Operator in Classic and in Lushly, Health, Settings,
+// Songs, Bibles, About) at 1920×1080, 2560×1440, 3840×2160 (at 100 %, 150 %
+// and 200 % system scaling), 3440×1440 ultrawide, a high-DPI laptop
+// (1440×900 @2) and Chrome zoom at 125 %, 150 % and 200 % on 1920×1080.
+// System scaling and browser zoom both change the CSS viewport and the
+// device pixel ratio together, which is what is emulated here.
+//
+// On every page: no sideways scrolling and no control cut off at the right.
+// On the Operator, with three verses queued and one on screen: the page
+// itself does not scroll, Push, the On Screen card and the transport are
+// fully in view, and the queue starts in view (it scrolls in its own panel).
+// Lushly: the root type size follows the display (15 px, 17 px from
+// 2200×1300, 22 px from 3000×1900) and no visible text is smaller than 9 CSS
+// px. Every page also runs with no page errors.
+//
+//   node test/browser/lushly-displays.js [--shots=<folder>]
+//
+// Starts its own Di.Verse on a free port with a throwaway copy of
+// db/bible.db. Never touches db/bible.db.
+const { spawn, execSync } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
+const assert = require('assert');
+let chromium;
+try { chromium = require('playwright').chromium; } catch (e) { chromium = require(execSync('npm root -g').toString().trim() + '/playwright').chromium; }
+const ROOT = path.join(__dirname, '..', '..');
+const shotsArg = process.argv.find(a => a.startsWith('--shots='));
+const SHOTS = shotsArg ? path.resolve(shotsArg.slice(8)) : '';
+
+const DISPLAYS = [
+  { name: '1920x1080', w: 1920, h: 1080, dpr: 1 },
+  { name: '2560x1440', w: 2560, h: 1440, dpr: 1 },
+  { name: '3840x2160', w: 3840, h: 2160, dpr: 1 },
+  { name: '3840x2160 at 150 % scaling', w: 2560, h: 1440, dpr: 1.5 },
+  { name: '3840x2160 at 200 % scaling', w: 1920, h: 1080, dpr: 2 },
+  { name: '3440x1440 ultrawide', w: 3440, h: 1440, dpr: 1 },
+  { name: '1440x900 high-DPI laptop', w: 1440, h: 900, dpr: 2 },
+  { name: '1920x1080, Chrome zoom 125 %', w: 1536, h: 864, dpr: 1.25 },
+  { name: '1920x1080, Chrome zoom 150 %', w: 1280, h: 720, dpr: 1.5 },
+  { name: '1920x1080, Chrome zoom 200 %', w: 960, h: 540, dpr: 2 },
+];
+const PAGES = [
+  { id: 'operator-classic', url: '/operator', ui: 'classic' },
+  { id: 'operator-lushly', url: '/operator', ui: 'lushly' },
+  { id: 'health', url: '/setup/' },
+  { id: 'settings', url: '/setup/#settings' },
+  { id: 'songs', url: '/admin' },
+  { id: 'bibles', url: '/admin/bibles.html' },
+  { id: 'about', url: '/about' },
+];
+// The Operator is designed for a laptop or desktop screen; below 1024×600 CSS
+// px (200 % zoom on 1080p) it may scroll, but must still not cut anything off
+const OPERATOR_FITS = d => d.w >= 1024 && d.h >= 600;
+
+const freePort = () => new Promise((resolve, reject) => {
+  const p = net.createServer(); p.once('error', reject);
+  p.listen(0, '127.0.0.1', () => { const port = p.address().port; p.close(() => resolve(port)); });
+});
+let passed = 0;
+const failures = [];
+const check = (cond, label) => { if (cond) passed++; else failures.push(label); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const rootPx = d => (d.w >= 3000 && d.h >= 1900) ? 22 : (d.w >= 2200 && d.h >= 1300) ? 17 : 15;
+
+(async () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-displays-'));
+  fs.mkdirSync(path.join(data, 'db'));
+  fs.copyFileSync(path.join(ROOT, 'db', 'bible.db'), path.join(data, 'db', 'bible.db'));
+  const PORT = await freePort(), base = 'http://localhost:' + PORT;
+  const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, PORT: String(PORT), DIVERSE_DATA: data, DIVERSE_NO_BROWSER: '1', NODE_NO_WARNINGS: '1',
+    DIVERSE_STATE_FILE: path.join(data, 'state.json'), VMIX_URL: '', OPENAI_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '', ANTHROPIC_API_KEY: '', APIBIBLE_KEY: '' }, stdio: 'ignore' });
+  const b = await chromium.launch();
+  const rows = [];
+  try {
+    for (let i = 0; i < 150; i++) { try { await fetch(base + '/api/version'); break; } catch (e) { await wait(100); } }
+    const J = { 'Content-Type': 'application/json' };
+    for (const t of ['Amazing Grace', 'Great Is Thy Faithfulness', 'It Is Well']) {
+      const { id } = await (await fetch(base + '/api/songs', { method: 'POST', headers: J, body: JSON.stringify({ title: t, artist: 'Hymn' }) })).json();
+      await fetch(base + '/api/songs/' + id, { method: 'PUT', headers: J, body: JSON.stringify({ title: t, artist: 'Hymn', slides: [{ section: 'Verse 1', content: 'Line one\nLine two' }] }) });
+    }
+    if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+
+    for (const d of DISPLAYS) {
+      for (const pg of PAGES) {
+        const ctx = await b.newContext({ viewport: { width: d.w, height: d.h }, deviceScaleFactor: d.dpr });
+        await ctx.addInitScript(ui => { try { if (ui) localStorage.setItem('diverse.operatorUi', ui); localStorage.setItem('diverse.appearance', JSON.stringify({ motion: 'reduced' })); } catch (e) { /* ignore */ } }, pg.ui || '');
+        const p = await ctx.newPage(); const errs = [];
+        p.on('pageerror', e => errs.push(e.message));
+        await p.goto(base + pg.url); await p.waitForTimeout(900);
+        const operator = pg.url === '/operator';
+        if (operator) {
+          await p.evaluate(() => showView('live'));
+          for (const q of ['heb 11 1', 'rom 10 17', 'jn 3 16']) { await p.fill('#quickRef', q); await p.press('#quickRef', 'Enter'); await p.waitForTimeout(450); }
+          await p.evaluate(() => { for (const r of ['Romans 8:28', 'Psalm 23:1', 'Isaiah 40:31']) addToQueue({ reference: r, text: '', translation: 'KJV' }); document.activeElement.blur(); }).catch(() => {});
+          await p.waitForTimeout(300);
+        }
+        const m = await p.evaluate(({ operator }) => {
+          const W = innerWidth, H = innerHeight;
+          const visible = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity !== 0; };
+          // interactive things that end beyond the right edge (only those in the page flow)
+          const cut = [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"]')]
+            .filter(visible).filter(e => !e.closest('[aria-hidden="true"], .sr-only, dialog:not([open])'))
+            .filter(e => e.getBoundingClientRect().right > W + 1).map(e => (e.id ? '#' + e.id : e.className || e.tagName).toString().slice(0, 40));
+          const inView = sel => { const e = document.querySelector(sel); if (!e || !visible(e)) return false; const r = e.getBoundingClientRect(); return r.left >= -1 && r.top >= -1 && r.right <= W + 1 && r.bottom <= H + 1; };
+          let minFont = 99;
+          for (const e of document.querySelectorAll('body *')) {
+            if (!e.childNodes.length || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+            if (!visible(e) || e.closest('[aria-hidden="true"], .sr-only, #lyOverlay')) continue;
+            const r = e.getBoundingClientRect(); if (r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) continue;
+            minFont = Math.min(minFont, parseFloat(getComputedStyle(e).fontSize));
+          }
+          return {
+            ui: document.documentElement.getAttribute('data-ui') || 'classic',
+            overflowX: document.documentElement.scrollWidth > W + 1, cut,
+            pageScrolls: document.scrollingElement.scrollHeight > H + 1,
+            push: operator ? inView('button.push') : null,
+            onScreen: operator ? inView('#nowPlaying') : null,
+            transport: operator ? inView('[onclick*="stepVerse"]') : null,
+            queue: operator ? (e => { if (!e || !visible(e)) return false; const r = e.getBoundingClientRect(); return r.top >= -1 && r.top < H - 40 && r.left >= -1 && r.right <= W + 1; })(document.querySelector('#queueContainer')) : null,
+            rootPx: parseFloat(getComputedStyle(document.documentElement).fontSize), minFont,
+          };
+        }, { operator });
+        const tag = d.name + ' · ' + pg.id;
+        const lushly = pg.id !== 'operator-classic';
+        check(!m.overflowX && !m.cut.length, tag + ': no sideways scrolling or cut-off control' + (m.cut.length ? ' (' + m.cut.join(', ') + ')' : ''));
+        check(errs.length === 0, tag + ': no page errors ' + errs.join(' | '));
+        if (pg.ui) check(m.ui === pg.ui, tag + ': runs in ' + pg.ui + ' (got ' + m.ui + ')');
+        if (operator) {
+          if (OPERATOR_FITS(d)) {
+            check(!m.pageScrolls, tag + ': the Operator page itself does not scroll');
+            check(m.push && m.onScreen && m.transport, tag + ': Push, On Screen and transport fully in view ' + JSON.stringify({ push: m.push, onScreen: m.onScreen, transport: m.transport }));
+            check(m.queue, tag + ': queue starts in view (it scrolls in its own panel)');
+          } else check(m.push !== null, tag + ': rendered');
+        }
+        if (lushly) {
+          check(m.rootPx === rootPx(d), tag + ': root type ' + m.rootPx + ' px (expected ' + rootPx(d) + ')');
+          check(m.minFont >= 9, tag + ': smallest visible text ' + m.minFont + ' CSS px');
+        }
+        rows.push({ display: d.name, viewport: d.w + 'x' + d.h + '@' + d.dpr, page: pg.id, ...m, cut: m.cut.length });
+        if (SHOTS && (operator || ['1920x1080', '3840x2160', '3440x1440 ultrawide', '1920x1080, Chrome zoom 150 %'].includes(d.name))) {
+          const slug = d.name.replace(/ at (\d+) % scaling/, '@$1').replace(/, Chrome zoom (\d+) %/, '-zoom$1').replace(/ (ultrawide|high-DPI laptop)/, '').replace(/\s+/g, '');
+          await p.screenshot({ path: path.join(SHOTS, pg.id + '-' + slug + '.jpg'), type: 'jpeg', quality: 72 });
+        }
+        await ctx.close();
+      }
+    }
+  } finally { await b.close(); srv.kill(); fs.rmSync(data, { recursive: true, force: true }); }
+  const table = ['| Display | Viewport | Page | Root px | Smallest text | Page scrolls | Push in view |', '|---|---|---|---:|---:|---|---|']
+    .concat(rows.filter(r => r.page.startsWith('operator')).map(r => `| ${r.display} | ${r.viewport} | ${r.page} | ${r.rootPx} | ${r.minFont} | ${r.pageScrolls ? 'yes' : 'no'} | ${r.push ? 'yes' : 'no'} |`)).join('\n');
+  console.log(table);
+  if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'results.json'), JSON.stringify({ passed, failures, rows }, null, 2) + '\n');
+  console.log('\nDisplays: ' + passed + ' checks passed, ' + failures.length + ' failed, ' + DISPLAYS.length + ' displays × ' + PAGES.length + ' pages');
+  for (const f of failures) console.log('  ✗ ' + f);
+  assert.strictEqual(failures.length, 0, failures.length + ' display check(s) failed');
+})().catch(e => { console.error('FAILED:', e.message); process.exit(1); });

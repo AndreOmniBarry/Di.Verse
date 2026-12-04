@@ -112,6 +112,7 @@ html[data-ui="lushly"][data-motion="reduced"] *, html[data-ui="lushly"][data-mot
 /* ══ b. Section rail, work cards, program column ══ */
 html[data-ui="lushly"] nav.rail { gap: 2px; padding: 0.75rem 0.5rem; background: var(--glass-solid); border-right: 1px solid var(--glass-edge); }
 html[data-ui="lushly"] .rail-btn { gap: 0.35rem; padding: 0.65rem 0.15rem 0.55rem; border-radius: var(--r-sm); color: var(--tx-3); font-size: 0.625rem; font-weight: 500; }
+html[data-ui="lushly"] .rail-btn span { font-size: inherit; } /* Classic shrinks the labels to 0.55rem below 1180px */
 html[data-ui="lushly"] .rail-btn .icon { width: 1.3rem; height: 1.3rem; }
 html[data-ui="lushly"] .rail-btn:hover { background: var(--ln-1); color: var(--tx-1); }
 html[data-ui="lushly"] .rail-btn.active { background: var(--ln-2); color: var(--tx-1); }

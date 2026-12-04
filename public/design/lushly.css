@@ -153,7 +153,7 @@ body.lushly { margin: 0; min-height: 100vh; background: var(--ink-1); color: var
 .lushly .btn.lg { height: var(--row-lg); padding: 0 calc(1.2rem * var(--d)); font-size: var(--t-md); border-radius: var(--r-md); }
 .lushly .btn.icon-only { width: var(--row); padding: 0; }
 .lushly .kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; height: 1.5em; padding: 0 0.35em;
-  border-radius: 0.35em; border: 1px solid var(--ln-2); background: var(--ln-1); color: var(--tx-2); font: 600 0.72em/1 var(--f-ui); }
+  border-radius: 0.35em; border: 1px solid var(--ln-2); background: var(--ln-1); color: var(--tx-2); font: 600 max(0.72em, 0.6875rem)/1 var(--f-ui); }
 .lushly[data-contrast="high"] .kbd { background: transparent; border-color: var(--ln-3); color: var(--tx-1); }
 .lushly .btn .kbd { margin-left: 0.35em; background: rgba(0,0,0,0.12); border-color: rgba(0,0,0,0.12); color: inherit; opacity: 0.75; }
 

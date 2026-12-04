@@ -23,11 +23,12 @@ const UI = uiArg ? uiArg.slice(5) : '';
 if (UI && UI !== 'lushly' && UI !== 'classic') throw new Error('--ui must be lushly or classic');
 const OUT = path.join(ROOT, 'qa-output', UI ? 'browser-' + UI : 'browser');
 // Suites that already cover both interfaces themselves, or no Operator page
-const BOTH_INTERFACES = ['operator-lushly', 'lushly-pages', 'lushly-live-safety'];
+const BOTH_INTERFACES = ['operator-lushly', 'lushly-pages', 'lushly-live-safety', 'lushly-displays'];
 const SUITES = [
   { name: 'listening' },
   { name: 'lushly-pages' },
   { name: 'lushly-live-safety' },
+  { name: 'lushly-displays' },
   { name: 'operator-lushly' },
   { name: 'mic-lifecycle', evidence: dir => [path.join(dir, 'results.json')] },
   { name: 'regression', evidence: dir => [dir] },

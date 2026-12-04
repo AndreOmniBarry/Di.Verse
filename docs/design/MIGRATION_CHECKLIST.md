@@ -48,8 +48,13 @@ unless marked *visual*.
       runs the Classic functions and opens other pages in a new tab.
 - [x] Listening, queue logic, pushes, projection: same code paths (the
       skin adds no handler to them). Classic browser suites pass unchanged.
+- [x] Every Operator browser suite passes with the Operator in Lushly
+      (`npm run test:browser -- --ui=lushly`).
+- [x] Listening safety: palette, appearance, rail fold and interface switch
+      while listening never interrupt listening or clear the screen
+      (`test/browser/lushly-live-safety.js`).
 - [ ] **Full rehearsal on the church workstation** before Lushly can become
-      the default (run `node scripts/measure-operator-ui.js --chrome` there).
+      the default: `docs/design/WORKSTATION_REHEARSAL.md`.
 
 ### Health & Reports (`/setup/#health`): Migrated
 
@@ -78,9 +83,8 @@ unless marked *visual*.
 
 ### About (`/about`): Migrated
 
-- [x] Content unchanged. **For your review**: it still says "v1.0" and
-      "Node.js v20" (the app is v1.12, on Node 22). Not changed, since
-      it is product copy.
+- [x] Content unchanged. Corrections (v1.12, Node.js 22 and others) are
+      proposed in `docs/design/ABOUT_PROPOSAL.md`, awaiting approval.
 
 ### Windows audio bridge (`/audio-bridge`): Migrated
 
@@ -104,6 +108,10 @@ Rendered by vMix's browser (Chrome 86, ES5). It never loads Lushly
       bar, Ctrl/⌘+K navigation, appearance, status from `/api/status`.
 - [x] No sideways scrolling at 1024×640, 1280×720 @1.25, 1366×768,
       1440×900 @2, 1920×1080, 2560×1440 @1.5, and 125 % text (tested).
+- [x] Display matrix on the real pages: 1920×1080, 2560×1440, 3840×2160 at
+      100/150/200 % scaling, 3440×1440, 1440×900 @2, Chrome zoom 125/150/200 %
+      (`test/browser/lushly-displays.js`, screenshots in
+      `docs/design/screenshots/displays/`).
 - [x] WCAG 2.2 AA text contrast in dark, light and both high-contrast modes
       on every Operator section and every supporting page (tested).
 - [x] Visible focus on every control; keyboard reach; reduced motion stops
@@ -114,4 +122,5 @@ Rendered by vMix's browser (Chrome 86, ES5). It never loads Lushly
 - [x] Before / after screenshots of every page:
       `docs/design/screenshots/migration/` (`before-*`, `after-*`).
 - [ ] Workstation measurement and full rehearsal (Operator default stays
-      Classic until both are done).
+      Classic until both are done). Kit: `scripts/rehearsal.js`,
+      `scripts/measure-operator-ui.js`, `docs/design/WORKSTATION_REHEARSAL.md`.
