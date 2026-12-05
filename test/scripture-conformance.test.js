@@ -95,8 +95,12 @@ test.before(async () => {
   throw new Error('Di.Verse test server did not start');
 });
 
-test.after(() => {
-  if (server) server.kill();
+test.after(async () => {
+  if (server && server.exitCode === null && server.signalCode === null) {
+    const exited = new Promise(resolve => server.once('exit', resolve));
+    server.kill();
+    await exited;
+  }
   if (serverData) fs.rmSync(serverData, { recursive: true, force: true });
 });
 
