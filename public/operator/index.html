@@ -989,7 +989,10 @@ async function quickGo() {
     var url = '/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) + '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : '');
     var fetchStarted = performance.now();
     var item = await fetchVerseFast(url, requestedTranslation, function(late) {
-      if (currentVerse && currentVerse.reference === late.reference) pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
+      if (screenChangeCount === submittedScreenChange && currentVerse &&
+          currentVerse.reference === late.reference) {
+        pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
+      }
     });
     if (typeof dvLatencyRecord === 'function') dvLatencyRecord('manual.fetch', performance.now() - fetchStarted);
     if (!item) return null;
@@ -999,8 +1002,9 @@ async function quickGo() {
 
     // A lookup can take several seconds. Do not let an old manual result
     // overwrite a verse that the preacher/operator put on screen meanwhile.
-    if (screenChangeCount !== submittedScreenChange) {
-      noteOnce(item.reference + ' finished loading after the screen changed. It is in the queue; push it when ready.');
+    if (screenChangeCount !== submittedScreenChange ||
+        baseTranslation(activeTranslation) !== baseTranslation(requestedTranslation)) {
+      noteOnce(item.reference + ' finished loading after the screen or translation changed. It is in the queue; push it when ready.');
       if (typeof dvLatencyRecord === 'function') dvLatencyRecord('manual.staleHeld', performance.now() - fetchStarted);
       return null;
     }
