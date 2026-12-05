@@ -860,6 +860,9 @@ async function switchTranslation(code) {
   code = String(code || '').toUpperCase();
   if (!code || code === switchingTo) return; // heard again (captions and Whisper) while loading
   var mine = ++switchSeq;
+  // A new spoken edition request invalidates late manual-lookup upgrades
+  // immediately, before the requested edition has finished fetching.
+  translationSelectionSeq++;
   switchingTo = code;
   var switchStarted = Date.now();
   setSwitchStatus('busy', 'Loading ' + code + '…');
