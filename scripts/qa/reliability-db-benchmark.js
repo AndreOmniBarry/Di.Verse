@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
-// Read-only comparison of Di.Verse's current book-name lookup predicate
-// with an equivalent book_num + exact-book predicate against existing indexes.
+// Read-only comparison of the current book-name lookup with an equivalent
+// book_num + exact-book lookup. No data, schema, or indexes are changed.
 const fs = require('node:fs');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
@@ -47,9 +47,14 @@ try {
   for (const c of ['book','book_num','chapter','verse','verse_end','translation','text','source']) {
     if (!columns.has(c)) throw new Error('Missing verses.' + c);
   }
+
   const books = db.prepare('SELECT book,MIN(book_num) AS n,COUNT(DISTINCT book_num) AS variants FROM verses GROUP BY book').all();
   const bookNums = new Map(books.map(r=>[r.book,Number(r.n)]));
   const inconsistentBooks = books.filter(r=>Number(r.variants)!==1).map(r=>r.book);
+  const bookNumberAliases = db.prepare(
+    'SELECT book_num,GROUP_CONCAT(DISTINCT book) AS labels,COUNT(DISTINCT book) AS label_count FROM verses GROUP BY book_num HAVING COUNT(DISTINCT book)>1 ORDER BY book_num'
+  ).all().map(r=>({bookNum:Number(r.book_num),labels:String(r.labels).split(','),count:Number(r.label_count)}));
+
   const editions = db.prepare("SELECT DISTINCT translation FROM verses WHERE COALESCE(substr(source,1,3),'')!='ai_' ORDER BY translation").all().map(r=>r.translation);
   const selected = allTranslations ? editions : ['KJV','ASV','YLT','BBE','WEB','NKJV','NIV'].filter(t=>editions.includes(t)).slice(0,4);
   if (!selected.length) throw new Error('No non-AI local translations found.');
@@ -72,7 +77,7 @@ try {
       else samples.push({a,b});
     }
   }
-  if (!samples.length) throw new Error('No comparable local reference rows found.');
+  if (!samples.length) throw new Error('No comparable reference rows found.');
 
   const planName = db.prepare('EXPLAIN QUERY PLAN '+nameSql).all(...samples[0].a).map(r=>r.detail);
   const planNumber = db.prepare('EXPLAIN QUERY PLAN '+numberSql).all(...samples[0].b).map(r=>r.detail);
@@ -92,22 +97,33 @@ try {
       }
     }
   }
+
   const nameStats = stats(timesName);
   const numberStats = stats(timesNumber);
   const report = {
-    database:dbPath, bytes:fs.statSync(dbPath).size, sqliteEngine:sqlite.engine,
-    readOnly:true, iterationsPerReferenceEdition:iterations,
-    translations:selected, allTranslations, comparedSamples:samples.length,
+    database:dbPath,
+    bytes:fs.statSync(dbPath).size,
+    sqliteEngine:sqlite.engine,
+    readOnly:true,
+    iterationsPerReferenceEdition:iterations,
+    translations:selected,
+    allTranslations,
+    comparedSamples:samples.length,
     indexes:db.prepare('PRAGMA index_list(verses)').all().map(r=>r.name),
-    bookNamePlan:planName, bookNumberPlan:planNumber,
-    bookNameLatency:nameStats, bookNumberLatency:numberStats,
+    bookNamePlan:planName,
+    bookNumberPlan:planNumber,
+    bookNameLatency:nameStats,
+    bookNumberLatency:numberStats,
     medianRatio:+(nameStats.medianMs/Math.max(numberStats.medianMs,0.000001)).toFixed(2),
-    resultMismatches:mismatches, inconsistentBooks,
+    resultMismatches:mismatches,
+    inconsistentBooks,
+    bookNumberAliases,
     notes:[
       'Read-only diagnostic: no Bible rows, indexes, schema or translation metadata were changed.',
       'Synthetic fixture runs validate this tool, not production speed.',
       'The book_num predicate retains the exact book name to prevent alternate-label collisions.',
-      'Adopt a production query change only after result equivalence and real-database benchmarks.',
+      'bookNumberAliases reports book_num values stored under multiple labels; aliases are informational and are not silently merged.',
+      'Adopt a production lookup change only after result equivalence and real-database latency evidence.',
     ],
   };
   process.stdout.write(JSON.stringify(report,null,2)+'\n');
