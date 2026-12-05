@@ -988,9 +988,15 @@ async function quickGo() {
 
     var url = '/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) + '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : '');
     var fetchStarted = performance.now();
+    var lateState = { accepted: false, expectedScreenChange: submittedScreenChange, pending: null };
     var item = await fetchVerseFast(url, requestedTranslation, function(late) {
-      if (screenChangeCount === submittedScreenChange && currentVerse &&
-          currentVerse.reference === late.reference) {
+      // If the requested edition missed the fast-path deadline, remember its
+      // exact text until the fallback is on screen. Then upgrade only while
+      // that same verse is still displayed; a later screen change wins.
+      if (!lateState.accepted) { lateState.pending = late; return; }
+      if (screenChangeCount === lateState.expectedScreenChange && currentVerse &&
+          currentVerse.reference === late.reference &&
+          baseTranslation(currentVerse.translation) === baseTranslation(item.translation)) {
         pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
       }
     });
@@ -1019,6 +1025,16 @@ async function quickGo() {
     var displayed = currentVerse && currentVerse.reference === item.reference &&
       baseTranslation(currentVerse.translation) === baseTranslation(item.translation) &&
       screenChangeCount !== pushScreenChange;
+    lateState.accepted = !!displayed;
+    lateState.expectedScreenChange = screenChangeCount;
+    if (lateState.pending && lateState.accepted) {
+      var pendingLate = lateState.pending;
+      lateState.pending = null;
+      if (currentVerse && currentVerse.reference === pendingLate.reference &&
+          baseTranslation(currentVerse.translation) === baseTranslation(item.translation)) {
+        await pushVerse(Object.assign({}, pendingLate, { type: 'manual', confidence: 1 }), true, 'upgrade');
+      }
+    }
     if (displayed && box.value.trim() === submitted) box.value = '';
     return displayed ? item : null;
   })();
