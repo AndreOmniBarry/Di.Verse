@@ -979,6 +979,8 @@ async function quickGo() {
   var button = document.getElementById('quickGoButton');
   var submitted = box.value.trim();
   var started = performance.now();
+  var submittedScreenChange = screenChangeCount;
+  var requestedTranslation = activeTranslation;
   var originalButton = button ? button.innerHTML : null;
   var request = (async function() {
     var m = submitted.match(/^([1-3]?\s*[a-z][a-z .]*?)\s*(\d{1,3})(?:\s*[:., v]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?\s*$/i);
@@ -986,7 +988,7 @@ async function quickGo() {
 
     var url = '/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) + '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : '');
     var fetchStarted = performance.now();
-    var item = await fetchVerseFast(url, activeTranslation, function(late) {
+    var item = await fetchVerseFast(url, requestedTranslation, function(late) {
       if (currentVerse && currentVerse.reference === late.reference) pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
     });
     if (typeof dvLatencyRecord === 'function') dvLatencyRecord('manual.fetch', performance.now() - fetchStarted);
@@ -994,7 +996,16 @@ async function quickGo() {
 
     item = Object.assign({}, item, { confidence: 1, type: 'manual' });
     addToQueue(item);
-    var priorScreenChange = screenChangeCount;
+
+    // A lookup can take several seconds. Do not let an old manual result
+    // overwrite a verse that the preacher/operator put on screen meanwhile.
+    if (screenChangeCount !== submittedScreenChange) {
+      noteOnce(item.reference + ' finished loading after the screen changed. It is in the queue; push it when ready.');
+      if (typeof dvLatencyRecord === 'function') dvLatencyRecord('manual.staleHeld', performance.now() - fetchStarted);
+      return null;
+    }
+
+    var pushScreenChange = screenChangeCount;
     var pushStarted = performance.now();
     await pushVerse(item);
     if (typeof dvLatencyRecord === 'function') dvLatencyRecord('manual.push', performance.now() - pushStarted);
@@ -1003,7 +1014,7 @@ async function quickGo() {
     // Keep the search text so the operator can retry when the screen did not change.
     var displayed = currentVerse && currentVerse.reference === item.reference &&
       baseTranslation(currentVerse.translation) === baseTranslation(item.translation) &&
-      screenChangeCount !== priorScreenChange;
+      screenChangeCount !== pushScreenChange;
     if (displayed && box.value.trim() === submitted) box.value = '';
     return displayed ? item : null;
   })();
