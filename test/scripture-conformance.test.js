@@ -9,7 +9,8 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const net = require('node:net');
 const os = require('node:os');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
 const { parse, parseAll } = require('../services/parser');
 
 function display(ref) {
@@ -45,6 +46,7 @@ test('punctuated explicit references retain their chapter and verse in ranges', 
 
 let server;
 let base;
+let serverData;
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -60,10 +62,19 @@ function freePort() {
 test.before(async () => {
   const port = await freePort();
   base = 'http://127.0.0.1:' + port;
+  const sourceData = process.env.DIVERSE_DATA || path.resolve(__dirname, '..');
+  const sourceDb = path.join(sourceData, 'db', 'bible.db');
+  if (!fs.existsSync(sourceDb)) throw new Error('Test source Bible database not found: ' + sourceDb);
+  serverData = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-scripture-data-'));
+  fs.mkdirSync(path.join(serverData, 'db'), { recursive: true });
+  const backupPath = path.join(serverData, 'db', 'bible.db');
+  const backup = spawnSync('sqlite3', [sourceDb, ".backup '" + backupPath + "'"], { encoding: 'utf8' });
+  if (backup.status !== 0) throw new Error('Could not create isolated Bible test copy: ' + (backup.stderr || backup.stdout));
   server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: {
       ...process.env,
       PORT: String(port),
+      DIVERSE_DATA: serverData,
       DIVERSE_NO_BROWSER: '1',
       OPENAI_API_KEY: '',
       ANTHROPIC_API_KEY: '',
@@ -86,6 +97,7 @@ test.before(async () => {
 
 test.after(() => {
   if (server) server.kill();
+  if (serverData) fs.rmSync(serverData, { recursive: true, force: true });
 });
 
 async function detect(text) {
