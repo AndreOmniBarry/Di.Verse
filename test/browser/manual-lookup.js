@@ -80,9 +80,10 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
 
     let verseRequests = 0;
     let pushRequests = 0;
+    let verseDelayMs = 600;
     let failNextVerse = false;
 
-    await page.route('**/api/verse?*', async route => {
+    await page.route('**/api/verse**', async route => {
       verseRequests++;
       if (failNextVerse) {
         failNextVerse = false;
@@ -94,7 +95,7 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
         return;
       }
       // Keep the first request open long enough to reproduce rapid repeated input.
-      await new Promise(resolve => setTimeout(resolve, 600));
+      await new Promise(resolve => setTimeout(resolve, verseDelayMs));
       await route.continue();
     });
 
@@ -152,6 +153,27 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     assert.ok(completed.timing['manual.push'] && completed.timing['manual.push'].count === 1,
       'projection-push duration is recorded');
     console.log('  ✓ successful result, cleared input, restored controls and phase timings verified');
+
+    console.log('— A slow manual result cannot replace a newer screen —');
+    await page.fill('#quickRef', 'Exodus 15:1');
+    const pushesBeforeStaleLookup = pushRequests;
+    const staleLookup = page.evaluate(() => quickGo());
+    await page.waitForFunction(() => !!quickGoInFlight, null, { timeout: 2000 });
+    await page.evaluate(async () => {
+      const data = await (await fetch('/api/verse?book=Psalms&chapter=23&verse=1&translation=KJV')).json();
+      await pushVerse(Object.assign({}, data, { type: 'manual', confidence: 1 }));
+    });
+    await staleLookup;
+    const staleState = await page.evaluate(() => ({
+      screen: currentVerse && currentVerse.reference,
+      queue: queue.map(item => item.reference),
+      count: screenChangeCount
+    }));
+    assert.equal(staleState.screen, 'Psalms 23:1', JSON.stringify(staleState));
+    assert.ok(staleState.queue.includes('Exodus 15:1'), JSON.stringify(staleState));
+    assert.equal(pushRequests, pushesBeforeStaleLookup + 1,
+      'only the newer operator push was sent; the delayed lookup was held in the queue');
+    console.log('  ✓ delayed Exodus 15:1 stayed queued after Psalms 23:1 was put on screen');
 
     console.log('— Failure and retry readiness —');
     failNextVerse = true;
