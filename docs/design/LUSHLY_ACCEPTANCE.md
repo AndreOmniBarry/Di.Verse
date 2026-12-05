@@ -391,6 +391,13 @@ Screenshots: `operator-lushly-3840x2160-size150.jpg`, `-size200.jpg`,
 
 ## Test status on this branch
 
+Final run on 5 December 2026, Node 22.23.5, at d0d766e (code unchanged
+since then): `npm test` 265 pass, 3 skipped, 0 fail; default gate 12/12;
+`--ui=lushly` 7/7; `--size=1.25` 7/7, with 9 of 9 page loads at 125 %;
+`--size=2` 6/6, with 9 of 9 fallbacks asserted and 0 size failures. The same
+suites also pass on Node 24.23.0 and 26.14.0
+(`docs/engineering/NODE_RUNTIME_DECISION.md`).
+
 | Run | Result |
 |---|---|
 | `npm test` | 268 tests: 265 pass, 3 skipped, 0 fail |
