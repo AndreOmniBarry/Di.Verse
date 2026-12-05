@@ -2,7 +2,7 @@
 'use strict';
 
 // Read-only comparison of Di.Verse's current book-name lookup predicate
-// with an equivalent book_num lookup against the existing indexes.
+// with an equivalent book_num + exact-book predicate against existing indexes.
 const fs = require('node:fs');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
@@ -36,8 +36,8 @@ const refs = [
 ];
 const select = 'SELECT text,book,book_num,chapter,verse,COALESCE(NULLIF(verse_end,0),verse) AS verse_end,translation,source FROM verses WHERE ';
 const tail = " AND chapter=? AND translation=? AND verse<=? AND COALESCE(NULLIF(verse_end,0),verse)>=? AND (substr(source,1,3)='ai_')=0 ORDER BY (COALESCE(NULLIF(verse_end,0),verse)-verse),verse DESC LIMIT 1";
-const sqlName = select + 'book=?' + tail;
-const sqlNumber = select + 'book_num=?' + tail;
+const nameSql = select + 'book=?' + tail;
+const numberSql = select + 'book_num=? AND book=?' + tail;
 const percentile = (xs,p) => xs.slice().sort((a,b)=>a-b)[Math.min(xs.length-1,Math.ceil(xs.length*p/100)-1)];
 const stats = xs => ({n:xs.length,medianMs:+percentile(xs,50).toFixed(3),p95Ms:+percentile(xs,95).toFixed(3),maxMs:+Math.max(...xs).toFixed(3)});
 
@@ -47,22 +47,25 @@ try {
   for (const c of ['book','book_num','chapter','verse','verse_end','translation','text','source']) {
     if (!columns.has(c)) throw new Error('Missing verses.' + c);
   }
-
   const books = db.prepare('SELECT book,MIN(book_num) AS n,COUNT(DISTINCT book_num) AS variants FROM verses GROUP BY book').all();
-  const nums = new Map(books.map(r=>[r.book,Number(r.n)]));
+  const bookNums = new Map(books.map(r=>[r.book,Number(r.n)]));
   const inconsistentBooks = books.filter(r=>Number(r.variants)!==1).map(r=>r.book);
   const editions = db.prepare("SELECT DISTINCT translation FROM verses WHERE COALESCE(substr(source,1,3),'')!='ai_' ORDER BY translation").all().map(r=>r.translation);
   const selected = allTranslations ? editions : ['KJV','ASV','YLT','BBE','WEB','NKJV','NIV'].filter(t=>editions.includes(t)).slice(0,4);
   if (!selected.length) throw new Error('No non-AI local translations found.');
 
-  const byName = db.prepare(sqlName), byNumber = db.prepare(sqlNumber);
-  const samples = [], mismatches = [];
+  const byName = db.prepare(nameSql);
+  const byNumber = db.prepare(numberSql);
+  const samples = [];
+  const mismatches = [];
   for (const [book,ch,v] of refs) {
-    const n = nums.get(book);
-    if (!n) continue;
+    const num = bookNums.get(book);
+    if (!num) continue;
     for (const tr of selected) {
-      const a = [book,ch,tr,v,v], b = [n,ch,tr,v,v];
-      const x = byName.get(...a), y = byNumber.get(...b);
+      const a = [book,ch,tr,v,v];
+      const b = [num,book,ch,tr,v,v];
+      const x = byName.get(...a);
+      const y = byNumber.get(...b);
       if (!x && !y) continue;
       const keys = ['text','book','book_num','chapter','verse','verse_end','translation','source'];
       if (!x || !y || keys.some(k=>x[k]!==y[k])) mismatches.push({book,ch,v,tr});
@@ -71,13 +74,15 @@ try {
   }
   if (!samples.length) throw new Error('No comparable local reference rows found.');
 
-  const planName = db.prepare('EXPLAIN QUERY PLAN '+sqlName).all(...samples[0].a).map(r=>r.detail);
-  const planNumber = db.prepare('EXPLAIN QUERY PLAN '+sqlNumber).all(...samples[0].b).map(r=>r.detail);
-  const timesName=[], timesNumber=[];
+  const planName = db.prepare('EXPLAIN QUERY PLAN '+nameSql).all(...samples[0].a).map(r=>r.detail);
+  const planNumber = db.prepare('EXPLAIN QUERY PLAN '+numberSql).all(...samples[0].b).map(r=>r.detail);
+  const timesName = [];
+  const timesNumber = [];
   for (const s of samples) {
-    byName.get(...s.a); byNumber.get(...s.b);
+    byName.get(...s.a);
+    byNumber.get(...s.b);
     for (let i=0;i<iterations;i++) {
-      let t=performance.now();
+      let t = performance.now();
       if (i%2===0) {
         byName.get(...s.a); timesName.push(performance.now()-t);
         t=performance.now(); byNumber.get(...s.b); timesNumber.push(performance.now()-t);
@@ -87,8 +92,9 @@ try {
       }
     }
   }
-  const nameStats=stats(timesName), numberStats=stats(timesNumber);
-  const result = {
+  const nameStats = stats(timesName);
+  const numberStats = stats(timesNumber);
+  const report = {
     database:dbPath, bytes:fs.statSync(dbPath).size, sqliteEngine:sqlite.engine,
     readOnly:true, iterationsPerReferenceEdition:iterations,
     translations:selected, allTranslations, comparedSamples:samples.length,
@@ -100,10 +106,11 @@ try {
     notes:[
       'Read-only diagnostic: no Bible rows, indexes, schema or translation metadata were changed.',
       'Synthetic fixture runs validate this tool, not production speed.',
+      'The book_num predicate retains the exact book name to prevent alternate-label collisions.',
       'Adopt a production query change only after result equivalence and real-database benchmarks.',
     ],
   };
-  process.stdout.write(JSON.stringify(result,null,2)+'\n');
+  process.stdout.write(JSON.stringify(report,null,2)+'\n');
   if (mismatches.length || inconsistentBooks.length) process.exitCode=2;
 } finally {
   db.close();
