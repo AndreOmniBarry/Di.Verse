@@ -552,6 +552,9 @@
 // ===== State =====
 var displayMode = 'lower-third';
 var activeTranslation = 'KJV';
+// Monotonic edition-selection version. Switching away and back must still
+// invalidate late results from the earlier selection.
+var translationSelectionSeq = 0;
 var isListening = false;
 var currentVerse = null;
 var queue = [];
@@ -775,7 +778,9 @@ function loadTranslations() {
         sel.value = activeTranslation;
       } else {
         var gone = activeTranslation;
-        activeTranslation = translations.KJV && translations.KJV.available ? 'KJV' : (list.find(function(t) { return t.available; }) || {}).code || 'KJV';
+        var nextTranslation = translations.KJV && translations.KJV.available ? 'KJV' : (list.find(function(t) { return t.available; }) || {}).code || 'KJV';
+        if (nextTranslation !== activeTranslation) translationSelectionSeq++;
+        activeTranslation = nextTranslation;
         sel.value = activeTranslation;
         if (hadList && gone !== activeTranslation) showAlert(gone + ' is no longer available, so new verses use ' + activeTranslation + '. What is on screen now is unchanged.');
       }
@@ -799,6 +804,7 @@ if (!window.__translationRefresh) {
 // what comes next; a spoken request ("can we have that in the NKJV?") also
 // re-shows the verse on screen in that translation (switchTranslation).
 function adoptTranslation(code) {
+  if (code !== activeTranslation) translationSelectionSeq++;
   activeTranslation = code;
   document.getElementById('translationSelect').value = code;
 }
@@ -1054,6 +1060,7 @@ async function quickGo() {
     if (!m) { await phraseSearch(box, { signal: controller.signal, current: current, t0: t0 }); return; }
     var url = '/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) + '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : '');
     var requestedTranslation = activeTranslation;
+    var requestedSelectionSeq = translationSelectionSeq;
     var submittedScreenChange = screenChangeCount;
     // The original lookup promise completes after the KJV fallback is pushed.
     // Its late exact-edition response may therefore arrive after lookupInFlight
@@ -1064,7 +1071,7 @@ async function quickGo() {
       // Do not push a second fallback, or another edition under a misleading label.
       if (late.fallback || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
       if (!lateUpgrade.eligible) { lateUpgrade.pending = late; return; }
-      if (lookupSeq !== mine.seq ||
+      if (lookupSeq !== mine.seq || translationSelectionSeq !== requestedSelectionSeq ||
           baseTranslation(activeTranslation) !== baseTranslation(requestedTranslation) ||
           screenChangeCount !== lateUpgrade.screenChange || !currentVerse ||
           currentVerse.reference !== late.reference || !currentVerse.pendingTranslation ||
@@ -1084,6 +1091,7 @@ async function quickGo() {
     // A user may have changed the screen or edition during the network request.
     // Retain the result in the queue instead of putting stale text on screen.
     if (screenChangeCount !== submittedScreenChange ||
+        translationSelectionSeq !== requestedSelectionSeq ||
         baseTranslation(activeTranslation) !== baseTranslation(requestedTranslation)) {
       noteOnce(item.reference + ' finished loading after the screen or edition changed. It is in the queue; push it when ready.');
       return;
