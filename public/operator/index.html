@@ -1426,6 +1426,10 @@ async function fetchVerseFast(url, translation, onLate, opts) {
     var r = await fetch(withT('KJV'), signal ? { signal: signal } : undefined); var d = await r.json();
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
     if (first === 'slow') {
+      // Distinguish a temporary KJV placeholder from a genuine KJV result or
+      // an unavailable-edition fallback. Manual lookup may replace this only
+      // after it is visibly pushed and while the original request still owns it.
+      d = Object.assign({}, d, { pendingTranslation: true, requestedTranslation: translation });
       noteOnce(translation + ' is taking a moment — showing KJV, it will switch to ' + translation + ' when it arrives.');
       main.then(function(late) { if (onLate) onLate(late); }).catch(function() {});
     } else noteOnce(translation + ' unavailable (' + first.err.message + ') — showing KJV.');
