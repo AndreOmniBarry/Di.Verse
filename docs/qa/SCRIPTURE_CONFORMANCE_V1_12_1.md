@@ -12,17 +12,21 @@ This branch is a **test-first acceptance suite**. It adds tests only; it does no
 
 ## Why the suite exists
 
-The v1.12.1 integration audit already recorded a punctuation defect in `normaliseNumbers()`: punctuated forms such as `John chapter three verse sixteen.` and `Romans chapter eight verse twenty eight.` were parsed as the wrong verse. The audit recommended handling trailing punctuation and hyphenated number words.
+The v1.12.1 integration audit documented a punctuation defect in `normaliseNumbers()`: punctuated forms such as `John chapter three verse sixteen.` and `Romans chapter eight verse twenty eight.` were parsed as the wrong verse. The audit recommended handling trailing punctuation and hyphenated number words.
 
-The correction tests add a separate product requirement raised during live testing: when the preacher says a reference is wrong and replaces it, the old references must not remain in the operator queue as actionable passages.
+The correction tests cover a separate product requirement: when the preacher says a reference is wrong and replaces it, the old references must not remain in the operator queue as actionable passages.
 
-## Run
+## Run safely
+
+Run through the repository's existing disposable-database test runner:
 
 ```bash
-node --test test/scripture-conformance.test.js
+npm test
 ```
 
-The route-level tests launch an isolated server and make a SQLite online backup into a temporary test-data directory. They do not point the server at the active database. They expect the repository's `sqlite3` CLI, consistent with the existing test runner's database-copy procedure.
+Do **not** run this file directly with `node --test` against a normal working copy. The parser lazily opens the Bible database, and the Bible service performs startup cleanup on open. `npm test` first creates a transactionally consistent temporary copy, so the owner database remains untouched.
+
+The route-level tests also create a separate temporary server data directory with `sqlite3 .backup`. They require the same `sqlite3` CLI already used by `scripts/run-tests.js`.
 
 ## Baseline expectation
 
