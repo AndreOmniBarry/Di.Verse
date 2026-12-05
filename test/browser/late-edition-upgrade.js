@@ -198,6 +198,27 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
       'the older Matthew 6:33 late result must not push: ' + JSON.stringify(pushes));
     console.log('  ✓ the earlier Matthew 6:33 late result was rejected; the newer Matthew 6:34 upgrade was accepted');
 
+    console.log('— Switching away and back does not revive an old ASV callback —');
+    await op.evaluate(() => { queue.length = 0; renderQueue(); setTranslation('ASV', false); });
+    pushes.length = 0;
+    asvDelay = 3600;
+    asvDelayFor = null;
+    await op.fill('#quickRef', 'John 3:18');
+    await op.press('#quickRef', 'Enter');
+    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:18' &&
+      currentVerse.translation === 'KJV' && currentVerse.pendingTranslation === true,
+      null, { timeout: 5000 });
+    // Both selections happen while the original ASV lookup is still pending.
+    await op.evaluate(() => { setTranslation('YLT', false); setTranslation('ASV', false); });
+    await op.waitForTimeout(2300);
+    s = await state();
+    assert.equal(s.active, 'ASV', JSON.stringify(s));
+    assert.equal(s.reference, 'John 3:18', JSON.stringify(s));
+    assert.equal(s.translation, 'KJV', JSON.stringify(s));
+    assert.ok(!pushes.some(item => item.reference === 'John 3:18' && item.translation === 'ASV'),
+      'switching away then back must not revive the old ASV callback: ' + JSON.stringify(pushes));
+    console.log('  ✓ ASV → YLT → ASV did not revive a request started before either selection');
+
     console.log('— An edition change wins over an older delayed lookup —');
     await op.evaluate(() => { queue.length = 0; renderQueue(); setTranslation('ASV', false); });
     pushes.length = 0;
