@@ -18,6 +18,7 @@ const { spawn } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'qa-output', 'browser');
 const SUITES = [
+  { name: 'late-edition-upgrade' },
   { name: 'listening' },
   { name: 'manual-lookup' },
   { name: 'mic-lifecycle', evidence: dir => [path.join(dir, 'results.json')] },
