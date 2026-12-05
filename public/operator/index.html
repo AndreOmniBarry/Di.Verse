@@ -1025,6 +1025,9 @@ async function quickGo() {
     // remain current.
     var lateUpgrade = { eligible: false, pending: null, screenChange: null };
     function acceptLateEdition(late) {
+      // Only the exact requested edition is an upgrade. The server can itself
+      // return a KJV fallback for a missing passage; never relabel that as ASV.
+      if (late.fallback || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
       if (!lateUpgrade.eligible) { lateUpgrade.pending = late; return; }
       if (lookupSeq !== mine.seq || baseTranslation(activeTranslation) !== baseTranslation(requestedTranslation) ||
           screenChangeCount !== lateUpgrade.screenChange || !currentVerse ||
