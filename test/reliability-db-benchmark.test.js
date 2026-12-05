@@ -33,22 +33,26 @@ test('read-only Bible lookup benchmark verifies equivalent indexed lookup', t =>
   db.transaction(() => {
     for (const [book,num,ch,v] of refs) {
       for (const edition of editions) {
+        // Leave canonical Psalms 23:1 absent in KJV to prove that an
+        // alternate label with book_num 19 cannot satisfy a Psalms query.
+        if (book === 'Psalms' && edition === 'KJV') continue;
         insert.run(edition,book,num,ch,v,0,edition+' '+book+' '+ch+':'+v,'seed');
       }
     }
+    insert.run('KJV','Psalm',19,23,1,0,'KJV alternate Psalm label','seed');
   })();
   db.close();
 
   const before = crypto.createHash('sha256').update(fs.readFileSync(dbPath)).digest('hex');
-  const run = spawnSync(process.execPath, [script,'--db',dbPath,'--iterations','2','--all-translations'], { cwd:root, encoding:'utf8' });
+  const run = spawnSync(process.execPath,[script,'--db',dbPath,'--iterations','2','--all-translations'],{cwd:root,encoding:'utf8'});
   assert.equal(run.status,0,run.stderr || run.stdout);
   const report = JSON.parse(run.stdout);
   assert.equal(report.readOnly,true);
-  assert.equal(report.comparedSamples,refs.length*editions.length);
+  assert.equal(report.comparedSamples,refs.length*editions.length-1);
   assert.deepEqual(report.resultMismatches,[]);
   assert.deepEqual(report.inconsistentBooks,[]);
-  assert.ok(report.bookNumberPlan.some(line => /idx_lookup.*book_num.*chapter/.test(line)), 'book_num candidate should use the composite lookup index');
-  assert.ok(report.bookNamePlan.some(line => /idx_lookup/.test(line)), 'current query should report its existing index plan');
+  assert.ok(report.bookNumberPlan.some(line=>/idx_lookup.*book_num.*chapter/.test(line)),'book_num candidate uses the composite lookup index');
+  assert.ok(report.bookNamePlan.some(line=>/idx_lookup/.test(line)),'current query reports its existing index plan');
   assert.equal(report.bookNameLatency.n,report.bookNumberLatency.n);
   const after = crypto.createHash('sha256').update(fs.readFileSync(dbPath)).digest('hex');
   assert.equal(after,before,'benchmark must not modify the database file');
