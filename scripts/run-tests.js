@@ -61,10 +61,14 @@ try {
   if (integrity !== 'ok') throw new Error('Temporary test database integrity check failed: ' + integrity);
 
   const testDir = path.join(root, 'test');
-  const files = fs.readdirSync(testDir)
+  // Optional: `node scripts/run-tests.js test/a.test.js …` runs only those
+  // files, still against the disposable copy (never `node --test` directly).
+  const only = process.argv.slice(2).filter(a => !a.startsWith('-'));
+  const files = only.length ? only.map(f => path.relative(root, path.resolve(f))) : fs.readdirSync(testDir)
     .filter(name => name.endsWith('.test.js'))
     .sort()
     .map(name => path.join('test', name));
+  for (const f of files) if (!/^test[\\/][^\\/]+\.test\.js$/.test(f) || !fs.existsSync(path.join(root, f))) throw new Error('Not a test file: ' + f);
 
   if (!files.length) throw new Error('No test/*.test.js files were found.');
 

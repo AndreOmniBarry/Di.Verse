@@ -18,6 +18,14 @@ const SCRIPTURE_CUE = /\b(verses?|chapters?|book of|bible|scriptures?|it is writ
 const AI_MIN_GAP_MS = 3000;
 let lastAiCheck = 0;
 
+// A new listening session: forget the previous one's cross-utterance memory
+// (a book waiting for its numbers, unclear references, what was cited and
+// rejected). Memory only; nothing stored is touched.
+router.post('/detect/reset', (req, res) => {
+  attention._reset();
+  res.json({ ok: true });
+});
+
 router.post('/detect', async (req, res) => {
   // fast: parser + quote matching only (used on live words while the
   // preacher is still talking); the AI layer runs on finished sentences
