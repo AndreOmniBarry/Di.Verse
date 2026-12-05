@@ -180,6 +180,18 @@ test('scenario 7b: a delayed result for a reference that was not rejected is sti
   assert.notEqual(late.autoPushEligible, true, show(late));
 });
 
+test('a book said in one sentence, its numbers in the next: eligible like a named reference; a rejected book is never joined', async () => {
+  const t = await session();
+  await detect('Let us turn with me to the book of Romans.', { heardAt: t });
+  const joined = await detect('Chapter eight verse twenty eight.', { heardAt: t + 2000 });
+  assert.equal(primary(joined), 'Romans 8:28', show(joined));
+  assert.equal(joined.autoPushEligible, true, show(joined));
+  const t2 = await session();
+  await detect('We are not going to the book of Romans.', { heardAt: t2 });
+  const after = await detect('Chapter eight verse twenty eight.', { heardAt: t2 + 2000 });
+  assert.notEqual(primary(after), 'Romans 8:28', show(after));
+});
+
 // ── Negation must be scoped: ordinary sermon language is not a rejection ──
 
 test('guard: "not" that does not govern the reference ("Do not be afraid, Isaiah 41:10") keeps the citation', async () => {

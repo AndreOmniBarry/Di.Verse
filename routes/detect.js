@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { parse, looksLikeReference: parserLooks, danglingBook, normaliseNumbers } = require('../services/parser');
 const attention = require('../services/attention');
+const intent = require('../services/intent');
 const stories = require('../services/stories');
 const diag = require('../services/diagnostics');
 const { detectScripture } = require('../services/claude');
@@ -16,6 +17,8 @@ quotes.warmUp();
 
 const SCRIPTURE_CUE = /\b(verses?|chapters?|book of|bible|scriptures?|it is written|the word says|says|saith|said|psalms?|gospel|epistle|prophet|apostle|amplified|translation|version)\b/i;
 const AI_MIN_GAP_MS = 3000;
+const NEGATED_SPEECH = /\b(?:not|never|isn't|wasn't|rather than|instead of|wrong|incorrect)\b/i;
+const BOOK_OK = v => v.valid || v.code !== 'BOOK_NOT_FOUND';
 let lastAiCheck = 0;
 
 // A new listening session: forget the previous one's cross-utterance memory
@@ -50,13 +53,43 @@ router.post('/detect', async (req, res) => {
   // Every answer also goes to the session report (services/diagnostics.js):
   // what was heard, and what came of it
   let dangling = null;
+  // What the words say about each reference (cited, rejected, corrected,
+  // mentioned): see services/intent.js. retract: references this speech
+  // rejects, so the operator can drop them from the queue.
+  // If the classification itself fails, fail closed: nothing retracted, and
+  // markers set so nothing qualifies for auto-push
+  let said;
+  try { said = intent.classify(text); } catch (e) { said = { refs: [], anaphoric: null, markers: true }; console.error('[Intent]', e.message); }
+  const finalSpeech = !interim && !req.body.ai;
+  let retract = [];
   const answer = result => {
+    // Nothing heard before a rejection may bring the rejected verse back
+    // (a slow Whisper result for earlier words), whatever layer found it
+    const rejected = r => r && attention.isRejected({ book: normaliseBook(r.book) || r.book, chapter: r.chapter, verse: r.verse }, heardAt);
+    const fromData = d => d && d.book ? d : null;
+    if (result.verseData && rejected(fromData(result.verseData) || result.reference)) {
+      result = { type: 'none' };
+    }
+    if (result.also) { result.also = result.also.filter(d => !rejected(d)); if (!result.also.length) delete result.also; }
+    if (result.candidates) { result.candidates = result.candidates.filter(c => !rejected(c)); if (!result.candidates.length) { delete result.candidates; if (result.type === 'implicit') result = { type: 'none' }; } }
+    if (retract.length && finalSpeech) result.retract = retract;
+    if (result.type === 'explicit' && !result.intent) result.intent = 'inferred';
+    // Auto-push (when the operator turns it on) only for a fresh, final,
+    // unambiguous, validated reference named outright, alone, in speech that
+    // corrects or rejects nothing
+    if (result.type === 'explicit') result.autoPushEligible = Boolean(result.verseData && result.source === 'parser' &&
+      (result.intent === 'cited' || result.intent === 'assembled') && !result.also && !result.candidates && !said.markers && !retract.length &&
+      finalSpeech && attention.isCurrent(heardAt));
     // Keep an older, independently understood reference available to the
     // operator's queue, but never let it mutate cross-utterance context. The
     // Operator's heardAt screen guard will prevent it replacing newer content.
     if (!req.body.ai && !attention.isCurrent(heardAt)) {
       result.stale = true; // queue for the operator; never auto-push an older utterance
       diag.record('stale', { via: req.body.via || 'unknown' });
+      if (result.type === 'explicit') result.autoPushEligible = false;
+    }
+    if (result.type === 'explicit' && result.intent === 'cited' && result.verseData && contextIsCurrent) {
+      attention.noteCited([result.verseData, ...(result.also || [])].filter(d => d.book), heardAt);
     }
     try {
       const finished = !interim && !req.body.ai && req.body.via;
@@ -95,11 +128,26 @@ router.post('/detect', async (req, res) => {
 
   try {
     // ── LAYER 1: Local parser — fast, offline, zero cost ──
-    const parsed = parse(text, activeTranslation);
+    let parsed = parse(text, activeTranslation);
     // The rolling AI window analyses several sentences together; it must never
     // issue a state-changing translation command. Only direct speech parsing
     // may change the active edition.
     if (req.body.ai && parsed && parsed.translationOnly) return answer({ type: 'none' });
+
+    // Rejected or corrected references: retracted from the queue, remembered
+    // so that late results can't bring them back. "That is not the passage"
+    // with no reference of its own points at what was cited just before.
+    if (finalSpeech) {
+      const gone = said.refs.filter(r => r.intent === 'rejected' || r.intent === 'corrected');
+      if (said.anaphoric && contextIsCurrent) gone.push(...attention.recentCited(heardAt));
+      const seen = new Set();
+      for (const r of gone) {
+        const v = validateReference(r.book, r.chapter, r.verse);
+        const b = v.normalised || r.book, k = `${b} ${r.chapter}:${r.verse}`;
+        if (BOOK_OK(v) && !seen.has(k)) { seen.add(k); retract.push({ book: b, chapter: r.chapter, verse: r.verse, reference: k }); }
+      }
+      if (retract.length) attention.noteRejected(retract, heardAt);
+    }
 
     // ── LAYER 1·: a book said just before, its numbers now ──
     // "turn to Romans" … "chapter eight verse twenty eight" → Romans 8:28,
@@ -121,13 +169,15 @@ router.post('/detect', async (req, res) => {
           if (verseData) {
             console.log(`[Parser] ${verseData.reference} — joined with "${waiting}" said just before`);
             // both parts were said outright (book, then numbers): as sure as a named reference, so it clears auto-push (0.93)
-            return answer({ type: 'explicit', verseData, confidence: 0.94, source: 'parser', notice: `${waiting} (said just before) + ${ch}:${vs} → ${verseData.reference}` });
+            return answer({ type: 'explicit', verseData, confidence: 0.94, source: 'parser', intent: 'assembled', notice: `${waiting} (said just before) + ${ch}:${vs} → ${verseData.reference}` });
           }
         }
       }
     }
     // a book named without its numbers yet: remember it for the next words
-    if (!parsed && contextIsCurrent) { dangling = danglingBook(text); if (dangling) attention.noteBook(dangling, heardAt); }
+    // (not one the sentence negates or rejects: "not the book of Romans"
+    // must never be joined with the numbers said next)
+    if (!parsed && contextIsCurrent) { dangling = danglingBook(text); if (dangling && !NEGATED_SPEECH.test(text) && !said.anaphoric) attention.noteBook(dangling, heardAt); }
 
     // ── LAYER 1a: the preacher moving through the passage on screen ──
     // also with an edition named in the same breath: "read the next verse in
@@ -177,6 +227,21 @@ router.post('/detect', async (req, res) => {
         // partial captions can still be revised into ordinary sermon wording.
         if (interim) return answer({ type: 'none' });
         return answer({ type: 'translation_change', new_translation: parsed.translation, confidence: parsed.confidence });
+      }
+
+      // Only what is cited is actionable, in spoken order; mentions and
+      // anything uncertain wait in the queue; rejected ones are dropped
+      let mentioned = [];
+      if (said.markers && said.refs.length) {
+        const pick = r => { const { intent: _i, ...ref } = r; return { ...ref, translation: parsed.translation || ref.translation }; };
+        const cited = said.refs.filter(r => r.intent === 'cited').map(pick);
+        mentioned = said.refs.filter(r => r.intent === 'mentioned' || r.intent === 'uncertain').map(pick);
+        if (!cited.length) {
+          if (!mentioned.length) return answer({ type: 'none' });
+          return answer({ type: 'implicit', source: 'parser', intent: 'mentioned',
+            candidates: mentioned.map(m => ({ book: validateReference(m.book, m.chapter, m.verse).normalised || m.book, chapter: m.chapter, verse: m.verse, confidence: 0.6, snippet: 'mentioned, not cited' })) });
+        }
+        parsed = { ...cited[0], confidence: Math.min(cited[0].confidence || parsed.confidence, parsed.confidence), ...(cited.length > 1 ? { more: cited.slice(1) } : {}) };
       }
 
       // Full explicit reference — validate then fetch
@@ -236,6 +301,7 @@ router.post('/detect', async (req, res) => {
       // run-together reading "Psalm 1:1"
       const offers = [];
       if (conflict) offers.push({ book: conflict.book, chapter: conflict.chapter, verse: conflict.verse, confidence: 0.9, snippet: 'quoted words match' });
+      for (const m of mentioned) offers.push({ book: validateReference(m.book, m.chapter, m.verse).normalised || m.book, chapter: m.chapter, verse: m.verse, confidence: 0.6, snippet: 'mentioned, not cited' });
       for (const alt of parsed.alternatives || []) offers.push({ book: named, chapter: alt.chapter, verse: alt.verse, confidence: 0.7, snippet: `or ${named} ${alt.chapter}:${alt.verse}` });
 
       // More references in the same breath ("Romans 8:28 and Philippians 4:13"):
@@ -249,7 +315,7 @@ router.post('/detect', async (req, res) => {
       }
 
       console.log('[Parser] ' + verseData.reference + ' (' + translation + ') conf:' + confidence + (conflict ? ' — quote matches ' + conflict.book + ' ' + conflict.chapter + ':' + conflict.verse : '') + (also.length ? ' + ' + also.map(d => d.reference).join(', ') : ''));
-      return answer({ type: 'explicit', reference: { book, chapter, verse, verseEnd, translation }, verseData, confidence, source: 'parser',
+      return answer({ type: 'explicit', reference: { book, chapter, verse, verseEnd, translation }, verseData, confidence, source: 'parser', intent: 'cited',
         candidates: offers.length ? offers : undefined, also: also.length ? also : undefined });
     }
 

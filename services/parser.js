@@ -528,26 +528,37 @@ function cleanText(text) {
     .trim();
 }
 
-// Every reference in the text, in order
-function parseAll(text, fallbackTranslation = 'KJV') {
-  if (!text || text.trim().length < 3) return [];
+// Every reference occurrence in the text, in order, with where it sits in
+// the cleaned token stream ({ tokens, refs: [{ …, start, end }] }). The same
+// reference said twice appears twice: what is said about each occurrence can
+// differ ("John 3:16. No, not John 3:16…"). services/intent.js reads the
+// words around each one.
+function scan(text, fallbackTranslation = 'KJV') {
+  if (!text || text.trim().length < 3) return { tokens: [], refs: [] };
   const clean = cleanText(text);
   const translation = detectTranslation(clean) || fallbackTranslation;
   const tokens = tokenize(clean);
-  const out = [], seen = new Set();
+  const refs = [];
   for (let i = 0; i < tokens.length; i++) {
     const hit = bookAt(tokens, i);
     if (!hit) continue;
     const cued = (i > 0 && cuedAt(tokens, i)) || hit.book.announced;
     const r = readNumbers(tokens, hit.next, hit.book, cued);
     if (!r) continue;
-    const key = `${hit.book.name} ${r.chapter}:${r.verse}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push({ book: hit.book.name, chapter: r.chapter, verse: r.verse, verseEnd: r.verseEnd, translation, confidence: r.confidence,
-        raw: tokens.slice(i, r.next).join(' '), ...(r.chapterOnly ? { chapterOnly: true } : {}), ...(r.alternatives ? { alternatives: r.alternatives } : {}) });
-    }
+    refs.push({ book: hit.book.name, chapter: r.chapter, verse: r.verse, verseEnd: r.verseEnd, translation, confidence: r.confidence,
+      raw: tokens.slice(i, r.next).join(' '), ...(r.chapterOnly ? { chapterOnly: true } : {}), ...(r.alternatives ? { alternatives: r.alternatives } : {}),
+      start: i, end: r.next });
     i = r.next - 1;
+  }
+  return { tokens, refs };
+}
+
+// Every reference in the text, in order, each once
+function parseAll(text, fallbackTranslation = 'KJV') {
+  const out = [], seen = new Set();
+  for (const { start, end, ...ref } of scan(text, fallbackTranslation).refs) {
+    const key = `${ref.book} ${ref.chapter}:${ref.verse}`;
+    if (!seen.has(key)) { seen.add(key); out.push(ref); }
   }
   return out;
 }
@@ -603,4 +614,4 @@ function parse(text, fallbackTranslation = 'KJV') {
   return null;
 }
 
-module.exports = { parse, parseAll, danglingBook, looksLikeReference, detectTranslation, buildTranslationPatterns, resolveBook, normaliseNumbers, CHAPTERS };
+module.exports = { parse, parseAll, scan, danglingBook, looksLikeReference, detectTranslation, buildTranslationPatterns, resolveBook, normaliseNumbers, CHAPTERS };
