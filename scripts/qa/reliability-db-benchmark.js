@@ -100,6 +100,11 @@ try {
 
   const nameStats = stats(timesName);
   const numberStats = stats(timesNumber);
+  const indexDetails = db.prepare('PRAGMA index_list(verses)').all().map(index => ({
+    name: index.name,
+    unique: Boolean(index.unique),
+    columns: db.prepare('PRAGMA index_info(\"' + String(index.name).replace(/\"/g, '\"\"') + '\")').all().map(column => column.name),
+  }));
   const report = {
     database:dbPath,
     bytes:fs.statSync(dbPath).size,
@@ -109,7 +114,7 @@ try {
     translations:selected,
     allTranslations,
     comparedSamples:samples.length,
-    indexes:db.prepare('PRAGMA index_list(verses)').all().map(r=>r.name),
+    indexes:indexDetails,
     bookNamePlan:planName,
     bookNumberPlan:planNumber,
     bookNameLatency:nameStats,
