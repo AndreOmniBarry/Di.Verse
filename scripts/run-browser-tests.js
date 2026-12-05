@@ -21,6 +21,7 @@ const SUITES = [
   { name: 'listening' },
   { name: 'manual-lookup' },
   { name: 'mic-lifecycle', evidence: dir => [path.join(dir, 'results.json')] },
+  { name: 'projection-confirm' },
   { name: 'regression', evidence: dir => [dir] },
   { name: 'scripture-arbitration' },
   { name: 'screen-guard' },

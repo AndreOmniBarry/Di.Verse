@@ -261,6 +261,7 @@ try {
   if (!screenState.savedAt || Date.now() - screenState.savedAt > 30 * 60000) { delete screenState.screen; delete screenState.note; }
 } catch (e) { screenState = {}; }
 
+const latency = require('./services/latency');
 function rememberScreen(payload) {
   switch (payload.action) {
     // the trace id belongs to that one push: a screen that reconnects later must not acknowledge it again
@@ -507,16 +508,18 @@ function recordPresentation(p) {
 }
 
 function broadcast(payload) {
-  rememberScreen(payload);
+  const started = latency.now();
+  latency.time('server.broadcast.state', () => rememberScreen(payload));
   if (payload.action === 'SHOW_NOTE' || payload.action === 'HIDE_NOTE' || payload.action === 'CLEAR') alertOperator({ action: 'NOTE_STATE', state: noteState() });
-  recordPresentation(payload);
+  latency.time('server.broadcast.history', () => recordPresentation(payload));
   vmix.onScreen(payload, message => alertOperator({ action: 'NOTICE', message }), () => screenState);
   const message = JSON.stringify(payload);
-  clients.forEach(client => {
+  latency.time('server.broadcast.send', () => clients.forEach(client => {
     if (client.readyState === 1 && client.clientType !== 'operator') {
       client.send(message);
     }
-  });
+  }));
+  if (payload.action === 'SHOW_VERSE') latency.record('server.broadcast.toSend', latency.now() - started);
   // Every operator page learns what's on screen, whichever page put it there,
   // so Next / Previous on the Mac continue from a verse PC 2 pushed (and back)
   if (['SHOW_VERSE', 'SHOW_LYRICS', 'SHOW_REFERENCE', 'CLEAR'].includes(payload.action)) {
@@ -537,6 +540,12 @@ function alertOperator(payload) {
 require('./services/bibleDb').events.on('lateVerse', verse => alertOperator({ action: 'LATE_VERSE', verse }));
 
 app.locals.broadcast = broadcast;
+// Server phase timings (durations only, in memory), for the operator computer
+app.get('/api/latency', (req, res) => {
+  if (!isOperator(req)) return res.status(403).json({ error: 'Operator computer only' });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(latency.report());
+});
 app.locals.alertOperator = alertOperator;
 app.locals.clients = clients;
 

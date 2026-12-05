@@ -1,8 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const diag = require('../services/diagnostics');
+const latency = require('../services/latency');
 
 router.post('/push', (req, res) => {
+  const routeStarted = latency.now();
   const { action, verse, lyrics } = req.body;
   const { broadcast } = req.app.locals;
   if (!action) return res.status(400).json({ error: 'action is required' });
@@ -16,6 +18,7 @@ router.post('/push', (req, res) => {
   if (action === 'CLEAR') diag.record('cleared');
   console.log(`[PUSH] ${action}`, verse?.reference || lyrics?.songTitle || '');
   res.json({ ok: true });
+  if (action === 'SHOW_VERSE') latency.record('server.push.route', latency.now() - routeStarted);
 });
 
 router.post('/clear', (req, res) => {

@@ -1486,7 +1486,35 @@ function newTrace(origin, t) {
   while (traceOrder.length > 100) delete traces[traceOrder.shift()];
   return trace;
 }
+// A push no screen has confirmed. Once any screen confirms a paint in this
+// session (RENDER_ACK), each later push is expected to be confirmed within
+// SCREEN_ACK_MS; if none does, the operator is told, naming the reference: the
+// audience may not be seeing what Now Playing shows. A late confirmation is
+// reported with its delay. Setups with no confirming screen are never alarmed.
+var SCREEN_ACK_MS = 3000, screensConfirm = false, awaitingAck = null;
+function expectScreenAck(trace, item) {
+  if (awaitingAck) clearTimeout(awaitingAck.timer);   // only the newest push matters
+  awaitingAck = null;
+  if (!screensConfirm || !trace || !trace.id) return;
+  var mine = { id: trace.id, ref: item.reference, warned: false };
+  mine.timer = setTimeout(function() {
+    if (awaitingAck !== mine) return;
+    mine.warned = true;
+    dvLatencyFail('e2e.pushToPainted', 'unconfirmed');
+    var secs = Math.round((window.DIVERSE_SCREEN_ACK_MS || SCREEN_ACK_MS) / 100) / 10;
+    showAlert('No screen has confirmed showing ' + mine.ref + ' after ' + secs + ' s. Check PC 2 and the projector — what the audience sees may not match Now Playing.');
+    appendTranscription('[ ' + mine.ref + ': no screen confirmed it within ' + secs + ' s ]', false, false, true);
+  }, window.DIVERSE_SCREEN_ACK_MS || SCREEN_ACK_MS);
+  awaitingAck = mine;
+}
 function traceAck(msg) {
+  screensConfirm = true;
+  if (awaitingAck && awaitingAck.id === msg.id) {
+    clearTimeout(awaitingAck.timer);
+    var late = traces[msg.id] && traces[msg.id].t.pushStart ? (Date.now() - traces[msg.id].t.pushStart) / 1000 : null;
+    if (awaitingAck.warned) appendTranscription('[ ' + String(msg.screen || 'A screen') + ' showed ' + awaitingAck.ref + ' after ' + (late == null ? '?' : late.toFixed(1)) + ' s ]', false, true);
+    awaitingAck = null;
+  }
   var trace = traces[msg.id];
   if (!trace) return;
   var at = Date.now(), t = trace.t;
@@ -1527,6 +1555,7 @@ async function pushVerse(item, sameVerse, why, trace) {
     });
     if (!res.ok) throw new Error('Push HTTP ' + res.status);
     trace.t.pushAck = Date.now();
+    expectScreenAck(trace, item);
     if (why !== 'mode' && why !== 'upgrade') screenChanged(item.reference);
     currentVerse = item; refOnScreen = null;
     onScreen = { type: 'verse', item: item };
