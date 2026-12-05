@@ -72,6 +72,9 @@ const expect = [];
   await interim('turn with me to Philippians 4:13', 9); await screen('interim: Philippians 4:13');
   await interim('turn with me to Philippians 4:13 and then read Isaiah 40:31', 9); await screen('interim grows: ...Isaiah 40:31');
   await final('turn with me to Philippians 4:13 and then read Isaiah 40:31 together', 9); await screen('final of the whole sentence');
+  // P0 (v1.12.1 reliability programme): interim captions never auto-push, and
+  // two references in one breath wait for the operator, in spoken order
+  const twoRefs = await op.evaluate(() => queue.map(q => q.reference));
 
   console.log('— Explicitly naming a recent verse again brings it back —');
   await op.evaluate(() => { shownAt['Hebrews 4:15'] = Date.now() - 60000; });
@@ -297,12 +300,16 @@ const expect = [];
     '"...Jabez...Hannah cried unto the Lord" (suggestions)': 'Genesis 32:32',
     'Hebrews 4:15 quoted again 1 min later (shown recently)': 'Genesis 32:32',
     'late "John 3:16" result after the operator showed Romans 8:28': 'Romans 8:28',
-    'interim grows: ...Isaiah 40:31': 'Isaiah 40:31',
-    'final of the whole sentence': 'Isaiah 40:31',
+    // was 'Isaiah 40:31' (interim captions pushed each reference in turn);
+    // since P0 the screen is left as it was and both wait in the queue
+    'interim: Philippians 4:13': 'Romans 8:28',
+    'interim grows: ...Isaiah 40:31': 'Romans 8:28',
+    'final of the whole sentence': 'Romans 8:28',
     '"so again Hebrews 4:15 says"': 'Hebrews 4:15',
   };
   assert.ok(queuedHeb, 'the Hebrews 4:15 quote is waiting in the queue');
   assert.ok(queuedGen, 'the Genesis 32:26 quote is waiting in the queue');
+  assert.deepStrictEqual(twoRefs.slice(0, 2), ['Philippians 4:13', 'Isaiah 40:31'], 'both references said in one breath are queued, first said on top: ' + JSON.stringify(twoRefs));
   try {
     assert.deepStrictEqual(errs, [], 'page errors');
     for (const [label, screen] of expect) if (want[label]) assert.strictEqual(screen, want[label], label);

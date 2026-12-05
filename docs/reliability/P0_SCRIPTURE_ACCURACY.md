@@ -54,7 +54,8 @@ Further rules:
 ### `public/operator/index.html`
 - Auto-push requires `detection.autoPushEligible === true`, in addition to the existing rules. Those are: off by default, the 0.93 threshold, the stale guard, `holdBack` and the re-hearing conflict check.
 - `retractSpoken()` removes speech-sourced queue cards for retracted references. Typed cards, story cards and translation cards stay. It clears the pending "just named" reference and writes a transcript note. If the verse is **on screen**, it raises an alert and never clears the screen on its own.
-- With two or more references in one breath, the first one said stays on top of the queue, so Enter follows spoken order. Before this change the first was auto-pushed, which hid the ordering problem.
+- References said in one sentence wait in the order they were said, first on top, so Enter follows spoken order. This holds whether they arrive together (`also`) or one at a time as interim captions grow. Before this change the first was auto-pushed, which hid the ordering problem.
+- An interim caption queues its verse. The finished sentence, if it is eligible, then puts that verse up once. Before this change the per-utterance duplicate check dropped it.
 - Start listening calls `/api/detect/reset`.
 
 ## Tests
@@ -72,6 +73,13 @@ No existing assertion was weakened. Two existing tests caught over-strict behavi
 
 - `transcribe.test.js` expects an exact `{type:'none'}` response. The flag is now set on explicit results only.
 - `test/browser/listening.js` expects a book followed by its numbers to auto-push. `assembled` references are now eligible, and a negated book is never remembered.
+
+**One existing expectation was changed, and it needs your sign-off.** In `test/browser/screen-guard.js`, "turn with me to Philippians 4:13 and then read Isaiah 40:31", spoken as growing interim captions, used to expect each reference to go to screen in turn, ending on Isaiah 40:31. That contradicts the spec: interim captions never auto-push, and several references in one breath wait for the operator (scenario 5). The expectation is now:
+
+- the screen stays as it was (Romans 8:28);
+- a new assertion requires both references in the queue, Philippians first.
+
+The new assertion found the interim ordering defect above, which was then fixed.
 
 ## Known limits and owner decisions
 

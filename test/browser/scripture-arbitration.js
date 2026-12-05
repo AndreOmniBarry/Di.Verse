@@ -11,14 +11,15 @@
 //
 //   node test/browser/scripture-arbitration.js   (or npm run test:browser)
 //
-// Starts its own Di.Verse on port 3985 with a throwaway data folder.
-const { spawn, execSync } = require('child_process');
+// Starts its own Di.Verse on a free port with a throwaway data folder.
+const { spawn, execSync, execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const assert = require('assert');
 let chromium;
 try { chromium = require('playwright').chromium; } catch (e) { chromium = require(execSync('npm root -g').toString().trim() + '/playwright').chromium; }
 const ROOT = path.join(__dirname, '..', '..');
-const PORT = 3985, BASE = 'http://localhost:' + PORT;
+const PORT = Number(execFileSync(process.execPath, ['-e', "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close()})"]).toString());
+const BASE = 'http://localhost:' + PORT;
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-arbitration-ui-'));
 fs.mkdirSync(path.join(data, 'db')); fs.copyFileSync(path.join(ROOT, 'db', 'bible.db'), path.join(data, 'db', 'bible.db'));
 const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, PORT: String(PORT), DIVERSE_DATA: data, DIVERSE_NO_BROWSER: '1', NODE_NO_WARNINGS: '1',

@@ -1495,6 +1495,22 @@ function retractSpoken(list) {
   if (onScreen) showAlert(currentVerse.reference + ' is on screen, but the preacher said it is not the passage. Clear or replace it if it is wrong.');
 }
 
+var spokenInUtt = {};
+function keepSpokenOrder(order) {
+  var mine = [], rest = [];
+  queue.forEach(function(q) { (q.type !== 'manual' && q.type !== 'story' && q.type !== 'implicit' && order.indexOf(q.reference) >= 0 ? mine : rest).push(q); });
+  if (mine.length < 2) return;
+  // only when they are together at the top: an older card the operator has moved past stays where it is
+  var top = queue.slice(0, mine.length);
+  if (!top.every(function(q) { return mine.indexOf(q) >= 0; })) return;
+  mine.sort(function(a, b) { return order.indexOf(a.reference) - order.indexOf(b.reference); });
+  var changed = mine.some(function(q, i) { return queue[i] !== q; });
+  if (!changed) return;
+  queue = mine.concat(rest);
+  selectedIndex = 0;
+  renderQueue();
+}
+
 async function handleDetection(detection, meta) {
   meta = meta || {};
   if (!detection) return;
@@ -1511,16 +1527,22 @@ async function handleDetection(detection, meta) {
     var v = detection.verseData;
     // the finished sentence repeats what was already caught mid-sentence;
     // if the first reference is done, the next new one in it takes its place
+    // promote: this utterance's interim caption queued the verse; the finished
+    // sentence, judged eligible, may now put it up (once)
+    var promote = false;
     if (meta.utt != null) {
       var seenInUtt = handledInUtt[meta.utt] || (handledInUtt[meta.utt] = {});
-      if (seenInUtt[v.reference]) {
+      if (seenInUtt[v.reference] === 'queued' && detection.autoPushEligible === true && !detection.stale) promote = true;
+      else if (seenInUtt[v.reference]) {
         var next = (detection.also || []).filter(function(d) { return !seenInUtt[d.reference]; });
         if (!next.length) return;
         v = next[0];
         detection = Object.assign({}, detection, { verseData: v, also: next.slice(1), candidates: undefined, notice: undefined });
       }
-      seenInUtt[v.reference] = true;
-      (detection.also || []).forEach(function(d) { seenInUtt[d.reference] = true; });
+      seenInUtt[v.reference] = meta.via === 'interim' ? 'queued' : 'final';
+      (detection.also || []).forEach(function(d) { seenInUtt[d.reference] = 'final'; });
+      var spoken = spokenInUtt[meta.utt] || (spokenInUtt[meta.utt] = []);
+      [v].concat(detection.also || []).forEach(function(d) { if (spoken.indexOf(d.reference) < 0) spoken.push(d.reference); });
     }
     var item = Object.assign({}, v, { confidence: detection.confidence || 0.9, type: 'explicit', source: detection.source || v.source, textSource: v.source, heardVia: meta.via || undefined });
     // a re-hearing that disagrees with the captions' verse on screen: queued, and
@@ -1533,6 +1555,14 @@ async function handleDetection(detection, meta) {
       appendTranscription('[ Translation: ' + said + ' ]', false, true);
     }
     // Queued once even though live captions and Whisper both hear it
+    if (promote) {
+      if (autoPush && (item.confidence || 0) >= AUTO_PUSH_MIN_CONFIDENCE && !(currentVerse && currentVerse.reference === v.reference)) {
+        var whyP = holdBack(item, detection.source, meta.heardAt) || rehear;
+        if (whyP) appendTranscription('[ ' + v.reference + ' in the queue — ' + whyP + ' ]', false, true);
+        else { noteSpeechPush(item.reference, meta.heardAt); await pushVerse(item, false, 'auto', meta.trace); }
+      }
+      return;
+    }
     if (addToQueue(item)) {
       // named outright by the preacher: what a following edition request refers to
       // (a push below changes the screen, which retires it again)
@@ -1575,11 +1605,13 @@ async function handleDetection(detection, meta) {
   // More references said in the same breath: queued, ready to push (newest first, so in spoken order)
   if (detection.also && detection.also.length) {
     for (var a = detection.also.length - 1; a >= 0; a--) addToQueue(Object.assign({}, detection.also[a], { confidence: 0.9, type: 'explicit', source: 'parser' }));
-    // the first one said, if still waiting, goes back on top: the queue then reads in spoken order
-    var first = detection.verseData && queue.findIndex(function(q) { return q.reference === detection.verseData.reference && q.type !== 'manual'; });
-    if (first > 0) { queue.unshift(queue.splice(first, 1)[0]); selectedIndex = 0; renderQueue(); }
     appendTranscription('[ also said: ' + detection.also.map(function(d) { return d.reference; }).join(', ') + ' — in the queue ]', false, true);
   }
+
+  // References said in one sentence wait in the order they were said, the
+  // first on top (interim captions report them one at a time, and "also"
+  // cards are added after the first)
+  if (meta.utt != null && spokenInUtt[meta.utt] && spokenInUtt[meta.utt].length > 1) keepSpokenOrder(spokenInUtt[meta.utt]);
 
   // Suggestions: implicit quotes, or the verse whose words were quoted when the
   // spoken reference pointed somewhere else
