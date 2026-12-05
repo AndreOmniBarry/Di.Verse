@@ -26,6 +26,7 @@ const SUITES = [
   { name: 'screen-guard' },
   { name: 'sermon-virtualset', evidence: dir => [dir] },
   { name: 'setup-database' },
+  { name: 'translation-switch' },
   { name: 'translations' }
 ];
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
