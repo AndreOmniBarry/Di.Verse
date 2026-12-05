@@ -69,12 +69,14 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     op.on('pageerror', error => pageErrors.push(error.message));
 
     let asvDelay = 0;
+    let asvDelayFor = null;
     const requests = [];
     await op.route('**/api/verse?**', async route => {
       const url = decodeURIComponent(route.request().url());
       requests.push(url);
-      if (/translation=ASV/.test(url) && asvDelay) {
-        await new Promise(resolve => setTimeout(resolve, asvDelay));
+      if (/translation=ASV/.test(url)) {
+        const delay = asvDelayFor ? asvDelayFor(url) : asvDelay;
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
       }
       try { await route.continue(); } catch (_) {}
     });
@@ -160,6 +162,41 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     assert.ok(!pushes.some(item => item.reference === 'Romans 8:28' && item.translation === 'ASV'),
       'late ASV must not push over Psalms: ' + JSON.stringify(pushes));
     console.log('  ✓ a later Psalm 23:1 push was not overwritten by the delayed Romans 8:28 ASV response');
+
+    console.log('— A newer manual lookup wins over an older late edition response —');
+    await op.evaluate(() => { queue.length = 0; renderQueue(); setTranslation('ASV', false); });
+    pushes.length = 0;
+    asvDelay = 0;
+    asvDelayFor = url => /verse=33(?:&|$)/.test(url) ? 3300 :
+      /verse=34(?:&|$)/.test(url) ? 5000 : 0;
+
+    await op.fill('#quickRef', 'Matthew 6:33');
+    await op.press('#quickRef', 'Enter');
+    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Matthew 6:33' &&
+      currentVerse.translation === 'KJV' && currentVerse.pendingTranslation === true,
+      null, { timeout: 5000 });
+    await op.waitForFunction(() => !lookupInFlight &&
+      !document.querySelector('button[onclick="quickGo()"]').disabled,
+      null, { timeout: 1500 });
+
+    await op.fill('#quickRef', 'Matthew 6:34');
+    await op.press('#quickRef', 'Enter');
+    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Matthew 6:34' &&
+      currentVerse.translation === 'KJV' && currentVerse.pendingTranslation === true,
+      null, { timeout: 5000 });
+    s = await state();
+    assert.equal(s.reference, 'Matthew 6:34', JSON.stringify(s));
+    assert.equal(s.translation, 'KJV', JSON.stringify(s));
+
+    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Matthew 6:34' &&
+      currentVerse.translation === 'ASV' && !currentVerse.pendingTranslation,
+      null, { timeout: 6500 });
+    s = await state();
+    assert.equal(s.reference, 'Matthew 6:34', JSON.stringify(s));
+    assert.equal(s.translation, 'ASV', JSON.stringify(s));
+    assert.ok(!pushes.some(item => item.reference === 'Matthew 6:33' && item.translation === 'ASV'),
+      'the older Matthew 6:33 late result must not push: ' + JSON.stringify(pushes));
+    console.log('  ✓ the earlier Matthew 6:33 late result was rejected; the newer Matthew 6:34 upgrade was accepted');
 
     console.log('— An edition change wins over an older delayed lookup —');
     await op.evaluate(() => { queue.length = 0; renderQueue(); setTranslation('ASV', false); });
