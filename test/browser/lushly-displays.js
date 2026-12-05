@@ -165,6 +165,14 @@ function measure(p, operator) {
             check(m.push && m.onScreen && m.transport, tag + ': Push, On Screen and transport fully in view ' + JSON.stringify({ push: m.push, onScreen: m.onScreen, transport: m.transport }));
             check(m.queue, tag + ': queue starts in view (it scrolls in its own panel)');
           } else check(m.push !== null, tag + ': rendered');
+          if (pg.ui === 'lushly') {
+            // degraded viewport: below 1024 × 600 even at 100 %, the Operator
+            // says so in view (and only then)
+            const v = await p.evaluate(() => { const n = document.getElementById('lyViewport'), r = n && !n.hidden ? n.getBoundingClientRect() : null;
+              return { mark: document.documentElement.getAttribute('data-ly-below-min'), shown: !!r && r.width > 0, inView: !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, text: n ? n.textContent : '' }; });
+            if (OPERATOR_FITS(d)) check(!v.mark && !v.shown, tag + ': meets the 1024 × 600 minimum, no "Window too small" notice');
+            else check(v.mark === d.w + '×' + d.h && v.shown && v.inView && /Window too small/.test(v.text), tag + ': below the minimum, marked degraded and the "Window too small" notice is in view ' + JSON.stringify(v));
+          }
         }
         if (lushly) {
           check(m.rootPx === rootPx(d), tag + ': root type ' + m.rootPx + ' px (expected ' + rootPx(d) + ')');

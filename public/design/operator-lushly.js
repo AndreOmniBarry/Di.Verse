@@ -86,6 +86,26 @@
       screens.title = s.screens === 0 ? 'No projection screen is connected' : s.screens + ' projection screen' + (s.screens === 1 ? '' : 's') + ' connected' + (stale ? ', ' + stale + ' not answering' : '');
     }).catch(function () { /* the WS / API segments already say the server is down */ });
   }
+  // a window below the Operator's 1024 × 600 minimum even at 100 %: say so,
+  // next to Screens; the button opens Appearance, which explains it in full
+  var small = document.createElement('button');
+  small.type = 'button'; small.id = 'lyViewport'; small.className = 'at'; small.hidden = true;
+  if (status) status.appendChild(small);
+  function belowMin() { return root.getAttribute('data-ly-below-min'); }
+  function belowMinText(full) {
+    var w = window.innerWidth, h = window.innerHeight, need = [];
+    if (w < 1024) need.push('width ' + w + ' of 1024'); if (h < 600) need.push('height ' + h + ' of 600');
+    return full
+      ? 'This window is ' + w + '\u00a0×\u00a0' + h + ', smaller than the 1024\u00a0×\u00a0600 the Operator is designed for, even at 100 % (' + need.join(', ') + '). Some controls may be cramped, cut off or need scrolling. Make the window larger, use full screen, or lower the display scaling in the system settings.'
+      : 'Window too small';
+  }
+  function syncViewport() {
+    var b = belowMin();
+    small.hidden = !b;
+    if (b) { small.textContent = belowMinText(false) + (window.innerWidth >= 1100 ? ' · ' + window.innerWidth + '×' + window.innerHeight : ''); small.title = belowMinText(true); small.setAttribute('aria-label', belowMinText(true)); }
+  }
+  syncViewport();
+  window.addEventListener('resize', syncViewport);
   pollStatus();
   setInterval(pollStatus, 10000);
   document.addEventListener('visibilitychange', pollStatus);
@@ -129,8 +149,9 @@
       b.disabled = tooBig; b.title = tooBig ? 'Too large for this window' : '';
     });
     var note = $('lySizeNote');
-    if (note) note.textContent = capped ? Math.round(capped * 100) + ' % is chosen, but it does not fit this window: ' + Math.round(used * 100) + ' % is used until the window is larger.'
-      : 'Saved in this browser profile for ' + location.host + ' only, not system-wide: another browser, profile or address keeps its own size. On a 4K screen at 100 % system scaling, 150 % reads like a 1440p screen.';
+    if (note && belowMin()) note.textContent = belowMinText(true);
+    else if (note) note.textContent = capped ? Math.round(capped * 100) + ' % is chosen, but it does not fit this window: ' + Math.round(used * 100) + ' % is used until the window is larger.'
+      : 'Saved in this browser profile for ' + location.origin + ' only, not system-wide: another browser, browser profile or address (scheme, host and port) keeps its own size. On a 4K screen at 100 % system scaling, 150 % reads like a 1440p screen.';
   }
   function fits(v) { return window.innerWidth / +v >= 1024 && window.innerHeight / +v >= 600; }
   window.addEventListener('resize', function () { if (!pop.hidden) syncAppearance(); });
@@ -146,6 +167,7 @@
     prefs[b.dataset.pref] = b.dataset.value; savePrefs();
   });
   appearBtn.addEventListener('click', function () { setAppearance(pop.hidden); });
+  small.addEventListener('click', function () { setAppearance(true); });
   document.addEventListener('mousedown', function (e) { if (!pop.hidden && !pop.contains(e.target) && !appearBtn.contains(e.target)) setAppearance(false); });
   $('lyBackToClassic').addEventListener('click', function () { setInterface('classic'); });
 

@@ -266,6 +266,8 @@
       // has (window ÷ scale), so 150 % lays out exactly as Chrome zoom at 150 %.
       // A size that would leave less than 1024 × 600 for the Operator (its design
       // minimum) is not used on this window: the largest size that fits is.
+      // A window below 1024 × 600 even at 100 % is a degraded viewport, not a
+      // fallback: it is marked data-ly-below-min="W×H" and the Operator says so.
       var SIZES = ['1', '1.1', '1.25', '1.5', '1.75', '2'];
       window.__lushlyLayout = function () {
         var want = '1';
@@ -278,6 +280,7 @@
         html.style.setProperty('--ly-z', s);   // vh and vw are not scaled by zoom: divide by it
         if (s === '1') html.removeAttribute('data-ly-scale'); else html.setAttribute('data-ly-scale', s);
         var w = window.innerWidth / +s, h = window.innerHeight / +s;
+        if (w < 1024 || h < 600) html.setAttribute('data-ly-below-min', window.innerWidth + '×' + window.innerHeight); else html.removeAttribute('data-ly-below-min');
         html.setAttribute('data-ly-w', w <= 1180 ? 'narrow' : w >= 1800 ? 'wide' : 'mid');
         html.setAttribute('data-ly-type', w >= 3000 && h >= 1900 ? '22' : w >= 2200 && h >= 1300 ? '17' : '15');
       };

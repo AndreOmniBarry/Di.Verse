@@ -1,0 +1,151 @@
+# PROPOSED, NOT ACTIVE. GitHub only runs workflows under .github/workflows/.
+# To adopt: review, then move to .github/workflows/release-gate.yml in its own
+# commit. See docs/engineering/CI_RELEASE_GATE.md.
+#
+# A test-only gate: it never builds a release for publication, never uploads
+# installers anywhere but the run's own artifacts, and holds no write tokens.
+name: Di.Verse release gate
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - 'release/**'
+      - 'integration/**'
+      - 'design/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # One place for the runtime the packaged apps carry (scripts/build-apps.js
+  # reads DIVERSE_NODE_MAJOR). Change it here and in .nvmrc together.
+  DIVERSE_NODE_MAJOR: '22'
+
+jobs:
+  unit:
+    name: Unit tests (Linux, Node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22']                 # required
+        include:                     # informational until the runtime decision
+          - node: '24'
+            informational: true
+          - node: '26'
+            informational: true
+    continue-on-error: ${{ matrix.informational == true }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      # npm 11.21+ (bundled with Node 24.23 and 26.14) holds back install
+      # scripts until approved; better-sqlite3 is the one Di.Verse needs, for
+      # the tests that check both SQLite engines
+      - run: npm ci --no-audit --no-fund
+      # Node 24/26 legs only, until package.json carries the approval itself
+      # ("allowScripts": { "better-sqlite3@<version>": true })
+      - if: matrix.node != '22'
+        run: npm install-scripts approve better-sqlite3 && npm rebuild better-sqlite3
+      - run: npm run seed
+      - run: npm test
+
+  browser:
+    name: Browser gate (${{ matrix.gate }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        gate:
+          - default            # 12 suites, Operator in Classic (the default)
+          - lushly             # 7 Operator suites in Lushly
+          - lushly-size-125    # the same at interface size 125 %
+          - lushly-size-200    # every page falls back; each fallback asserted
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --omit=optional --no-audit --no-fund
+      # the browser build that matches the pinned Playwright (package-lock)
+      - run: npx playwright install --with-deps chromium
+      - run: npm run seed
+      - name: Run
+        shell: bash
+        run: |
+          case "${{ matrix.gate }}" in
+            default)         node scripts/run-browser-tests.js ;;
+            lushly)          node scripts/run-browser-tests.js --ui=lushly ;;
+            lushly-size-125) node scripts/run-browser-tests.js --ui=lushly --size=1.25 ;;
+            lushly-size-200) node scripts/run-browser-tests.js --ui=lushly --size=2 listening regression screen-guard translations setup-database sermon-virtualset ;;
+          esac
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-${{ matrix.gate }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: qa-output/
+          if-no-files-found: warn
+          retention-days: 30
+
+  mac:
+    name: Mac ${{ matrix.arch }} (unit tests and packaged runtime)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15         # Apple silicon
+            arch: arm64
+          - runner: macos-15-intel   # Intel; GitHub plans to retire it in 2027:
+            arch: x64                # move to macos-26-intel when listed
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: test "$(uname -m)" = "$([ ${{ matrix.arch }} = x64 ] && echo x86_64 || echo arm64)"
+      - run: npm ci --omit=optional --no-audit --no-fund   # node:sqlite only, as packaged
+      - run: npm run seed
+      - run: npm test
+      - run: bash -n packaging/mac/launcher.sh
+      - name: Build the packages (not published)
+        run: npm run build:apps
+      - name: Start the packaged app's own Node for this architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          V=$(node -p "require('./package.json').version")
+          rm -rf /tmp/app && mkdir /tmp/app && unzip -q "dist/Di.Verse-$V-mac.zip" -d /tmp/app
+          N=$(find /tmp/app -type f -path '*/Contents/Resources/node-${{ matrix.arch }}/node' | head -1)
+          test -n "$N"
+          "$N" -p "process.arch + ' ' + process.version + ' sqlite:' + typeof require('node:sqlite').DatabaseSync"
+          test "$("$N" -p process.arch)" = "${{ matrix.arch }}"
+          echo "Packaged runtime runs natively on ${{ matrix.arch }}"
+
+  windows:
+    name: Windows x64 (unit tests)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --omit=optional --no-audit --no-fund
+      - run: npm run seed
+      - run: npm test

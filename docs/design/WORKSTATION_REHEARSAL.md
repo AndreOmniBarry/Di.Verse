@@ -210,7 +210,10 @@ Operator and lays it out exactly as Chrome zoom would at that size. It is
 saved in this Chrome profile for this address only: a size chosen in the
 rehearsal (port 3100) does not carry over to the installed Operator (port
 3000), or to another browser or profile. Choose it again there when Lushly
-is adopted. Sizes too large for the window are greyed out.
+is adopted. Sizes too large for the window are greyed out. If the status
+bar shows **Window too small**, the window is below the Operator's 1024 × 600
+minimum even at 100 %: click it for the explanation, and note it in the
+checklist with the window size.
 
 1. From the operator's seat, find the smallest size at which the queue and
    the On Screen card read comfortably. On a 4K screen at 100 % system

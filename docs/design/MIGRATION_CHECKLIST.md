@@ -39,7 +39,9 @@ unless marked *visual*.
       R, O, PageUp/PageDown, Shift+←/→, ↑/↓, +/−, H use the same Classic
       handlers, which Lushly does not touch.
 - [x] Interface size 100–200 % in Appearance (saved per browser profile and Di.Verse address): the same
-      layout as Chrome zoom at that size, never below 1024 × 600, no reload
+      layout as Chrome zoom at that size, never below 1024 × 600, no reload;
+      a window below 1024 × 600 even at 100 % is marked degraded and shows
+      "Window too small" (opens Appearance with the explanation)
       (tested in `lushly-displays`, `lushly-live-safety`, and every Operator
       suite with `--size=1.25`).
 - [x] Added in Lushly only: Ctrl/⌘+K palette, Ctrl/⌘+\ rail fold. With the

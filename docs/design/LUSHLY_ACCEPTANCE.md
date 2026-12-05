@@ -11,7 +11,7 @@ default. `integration/v1.12.1-rc` (691d653) and `design/lushly-migration`
 |---|---|
 | 1. Workstation measurement | **Pending, needs the church workstation.** The kit is ready: `scripts/rehearsal.js`, `scripts/measure-operator-ui.js` and the step-by-step guide `WORKSTATION_REHEARSAL.md`. The reference figures below come from the cloud test machine. |
 | 2. Operational rehearsal | **Passed in automation**, in both interfaces. All Operator browser suites pass with the Operator in Lushly. A new listening-safety test passes all of its checks. The hands-on rehearsal with the real microphone and screens is part of the workstation checklist. |
-| 3. Display validation | **Passed:** 406 of 406 checks, on 10 display set-ups × 7 real pages, plus 10 interface-size set-ups. Two text-size issues were found and fixed. The 4K readability issue is resolved by the new Interface size control (§3a). Screenshots are in `screenshots/displays/`. |
+| 3. Display validation | **Passed:** 416 of 416 checks (including the degraded-viewport notice), on 10 display set-ups × 7 real pages, plus 10 interface-size set-ups. Two text-size issues were found and fixed. The 4K readability issue is resolved by the new Interface size control (§3a). Screenshots are in `screenshots/displays/`. |
 | 4. Outstanding polish | **Verified, not applied.** Every About fact is checked against the code or a primary source (`ABOUT_PROPOSAL.md`); three items need your confirmation. The component names stay pending. |
 | 5. Release protection | **Held.** Classic is the default; nothing is merged or installed. |
 
@@ -221,6 +221,26 @@ set-ups: 4K at 150/175/200 %, ultrawide and 1440p at 125 %, 1080p at
 example after moving to a smaller screen, falls back to the largest that
 fits, and the panel says so.
 
+**Degraded viewport (new).** A fallback still meets the minimum. A window
+below 1024 × 600 even at 100 % cannot, and is now treated separately:
+
+- the Operator marks it (`data-ly-below-min="W×H"`);
+- a **"Window too small"** item appears in the status bar beside Screens,
+  with the window size when there is room (for example "Window too small ·
+  1200×560");
+- clicking it opens Appearance, which explains: "This window is 1000 × 640,
+  smaller than the 1024 × 600 the Operator is designed for, even at 100 %
+  (width 1000 of 1024). Some controls may be cramped, cut off or need
+  scrolling. Make the window larger, use full screen, or lower the display
+  scaling in the system settings."
+- nothing is hidden or disabled, and it clears as soon as the window is
+  large enough.
+
+The display matrix checks it in view at 960 × 540 (1080p at Chrome zoom
+200 %) and absent on every display that meets the minimum.
+Screenshot: `operator-lushly-960x540-degraded.png` (Appearance opened from
+the notice).
+
 **Removed: 90 %.** The smallest visible text would have been 8.4 px, so the
 setting starts at 100 %.
 
@@ -232,8 +252,10 @@ checks).
 
 **Where it is saved.** The size is kept in the browser's `localStorage`. It
 belongs to one browser profile and one Di.Verse address (scheme, host and
-port), not to the computer. The panel says so ("Saved in this browser profile
-for localhost:3000 only, not system-wide"), and the Appearance heading reads
+port), not to the computer. The panel names the exact origin ("Saved in
+this browser profile for http://localhost:3000 only, not system-wide:
+another browser, browser profile or address (scheme, host and port) keeps its
+own size"), and the Appearance heading reads
 "this browser". So a size chosen in the rehearsal on port 3100 does not reach
 the installed Operator on port 3000, nor another browser or profile.
 
@@ -248,15 +270,37 @@ any Operator page:
 - is marked at a size that is not applied (zoom and `--ly-z`);
 - falls back without marking the requested size as capped, or is marked
   capped at the requested size;
-- does not report at all, or opens in Classic.
+- does not report at all, or opens in Classic;
+- is below 1024 × 600 even at 100 % but not marked degraded, or doesn't
+  show the operator the "Window too small" notice;
+- meets the minimum but is marked degraded.
 
-Each fallback is asserted and listed, for example
-`fallback ✓ 1440×900 window: 2 does not fit, 1.25 used, as expected`.
+Fallbacks and degraded windows are asserted and listed separately, for
+example:
 
-A self-test (`test/browser/operator-ui-preload.js`, 7 cases, part of the
-browser gate) proves the checks work: it passes for a size that fits, for a
-`browser.newPage()` context, and for two expected fallbacks, and it **fails**
-when a page runs at another size, at 100 %, or in Classic.
+```
+fallback ✓ 1440×900 window: 2 does not fit, 1.25 used, as expected
+fallback ✓ 1000×640 window: 1.5 does not fit, 1 used, as expected
+degraded ✓ 1000×640 window: below the 1024 × 600 minimum even at 100 %, marked degraded and the operator told, as expected
+```
+
+A self-test (`test/browser/operator-ui-preload.js`, part of the browser gate)
+proves the checks work, with 12 cases. Six must pass:
+
+- a size that fits;
+- a `browser.newPage()` context;
+- a fallback that is not degraded (1280 × 720 at 125 %);
+- exactly the minimum, 1024 × 600, which is not degraded;
+- a fallback that is also degraded (1000 × 640 at 150 %);
+- a degraded window with no fallback (1200 × 560 at 100 %).
+
+Six must **fail**:
+
+- a page that runs at another size, or at 100 %;
+- a degraded window left unmarked;
+- a degraded window with the notice hidden;
+- a window that meets the minimum but is marked degraded;
+- a page in Classic.
 
 - `npm run test:browser -- --ui=lushly --size=1.25`: 7 of 7, all 9 Operator
   page loads at 125 %, 0 fallbacks.
@@ -293,10 +337,14 @@ Screenshots: `operator-lushly-3840x2160-size150.jpg`, `-size200.jpg`,
   - **Runs on macOS 13 Ventura or later.** My earlier "macOS 12+" is
     superseded: Chrome 150 was the last version for macOS 12, and Chrome 151
     (28 July 2026) needs macOS 13. The Operator's captions need Chrome.
-  - **Recommended: macOS 15 Sequoia or later.** Apple's 2026 security updates
-    cover macOS 27, 26 and 15 only; macOS 13 and 14 run Di.Verse but are no
-    longer patched, and only the latest macOS gets every fix. macOS 27 needs
-    Apple silicon, so an Intel Mac stops at 26.
+  - **Recommended: macOS 15 Sequoia or later.** This is a security
+    baseline, not a compatibility limit, and Apple publishes no
+    end-of-support dates. macOS 15, 26 and 27 are in Apple's recent security
+    rounds (14 September to 9 November 2026). macOS 14 Sonoma received
+    14.8.9 on 6 August 2026 but is absent from the later rounds; macOS 13's
+    most recent security release found is 13.7.8 (August 2025). Only the
+    latest macOS gets every fix. macOS 27 needs Apple silicon, so an Intel
+    Mac stops at 26.
   - **Windows 10 (22H2) runs, but only with ESU.** Its support ended on
     14 October 2025. It now gets security updates only through Extended
     Security Updates (free for consumers to 12 October 2027, paid for
@@ -305,8 +353,8 @@ Screenshots: `operator-lushly-3840x2160-size150.jpg`, `-size200.jpg`,
     machine; those rows rely on dated reporting and should be re-checked on
     the vendors' pages before publishing.
   - Note, no change proposed: Node 22 gets security fixes until 30 April
-    2027. The packaged apps should move to Node 24 before then (a separate
-    decision).
+    2027. The choice between Node 24 and Node 26 is prepared separately in
+    `docs/engineering/NODE_RUNTIME_DECISION.md`.
   - **Version:** the release-candidate branch is named v1.12.1, but its
     `package.json` reads 1.12.0. "v1.12" is right either way.
 
@@ -318,6 +366,18 @@ Screenshots: `operator-lushly-3840x2160-size150.jpg`, `-size200.jpg`,
   names (for example `--vellum-sunk`), which can be renamed mechanically.
 - **Gold On Screen tally.** The change to a gold On Screen tally (from
   Phase 2) is still awaiting your approval.
+
+## 4a. Runtime and CI (prepared for decision, nothing changed)
+
+- **Node runtime:** `docs/engineering/NODE_RUNTIME_DECISION.md` compares
+  Node 22 → 24 and Node 26. It recommends Node 24 in Q1 2027: Tier 1 on
+  both Intel and Apple silicon Macs until April 2028. Node 26's Intel tier
+  is already lower. The packaged runtime is unchanged.
+- **CI:** `docs/engineering/CI_RELEASE_GATE.md`. The Lushly commits have no
+  GitHub runs because the existing workflow triggers only on `main`,
+  `release/**` and pull requests into `main`. The gate so far is local
+  only. A separate, test-only release gate is proposed in
+  `docs/engineering/ci/release-gate.proposed.yml`, not activated.
 
 ## 5. Outstanding issues
 
@@ -337,8 +397,8 @@ Screenshots: `operator-lushly-3840x2160-size150.jpg`, `-size200.jpg`,
 | Browser gate, default (12 suites, Operator in Classic; the Lushly suites and the preload self-test set their own interface) | 12 of 12 pass (re-run 4 December 2026, with the preload self-test added). In an earlier round lushly-live-safety failed on a race in the test itself: the screen check read hidden text. It was fixed, and the suite then passed 5 times in a row. |
 | Browser gate with `--ui=lushly` (7 Operator suites) | 7 of 7 pass |
 | Contrast (WCAG 2.2 AA, dark, light and both high-contrast modes), run inside lushly-pages (78 checks) and operator-lushly (55 checks) | pass |
-| Display matrix, with interface sizes | 406 of 406 |
+| Display matrix, with interface sizes and the degraded-viewport notice | 416 of 416 |
 | Listening safety | 30 of 30 |
 | Operator suites at interface size 125 % (`--ui=lushly --size=1.25`), strict preload | 7 of 7; 9 of 9 page loads at 125 % |
 | Operator suites at interface size 200 % (6 suites, all windows too small) | 6 of 6; 9 of 9 page loads fell back as expected, each asserted |
-| Interface-size preload self-test | 7 of 7 (3 cases must fail, and do) |
+| Interface-size preload self-test | 12 of 12 (6 cases must fail, and do) |

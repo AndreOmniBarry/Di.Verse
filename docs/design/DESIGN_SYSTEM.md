@@ -244,6 +244,14 @@ If a saved size no longer fits, for example on a smaller screen, the largest
 size that fits is used, and the panel says so. On a 4K screen at 100 %
 system scaling, 150 % gives the 1440p layout.
 
+A window below 1024 × 600 even at 100 % is a **degraded viewport**, not a
+fallback: no size can meet the minimum. The head script marks it
+`data-ly-below-min="W×H"`, and a "Window too small" item appears in the
+status bar beside Screens (with the window size when there is room). It opens
+Appearance, which explains the cause and what to do: make the window larger,
+use full screen, or lower the system display scaling. Nothing is hidden or
+disabled; the Operator still works, but some controls may be cramped.
+
 ## 6. App frame and components
 
 **Frame** (`.app`): glass sidebar · glass command bar · main area.
