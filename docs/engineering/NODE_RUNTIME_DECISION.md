@@ -49,8 +49,9 @@ Apple silicon, at the cost of a weaker Intel tier from the start.
 | Bundled SQLite (`node:sqlite`) | 3.54.1, stability 1.1 "active development", prints an "experimental" warning | 3.54.1, stability 1.2 "release candidate", no warning | 3.54.1, stability 1.2 "release candidate", no warning |
 | Bundled npm | 10.9.9 | 11.21.3 (holds back install scripts until approved) | 11.21.3 (the same) |
 | Playwright 1.63 (tests only) | supported (`node >= 20`) | supported | supported |
-| Di.Verse unit tests (Linux) | 265 pass, 3 skipped, 0 fail | **265 pass, 3 skipped, 0 fail** | see [Regression evidence](#regression-evidence) |
-| Di.Verse browser gates (Linux) | 12/12, Lushly 7/7 | see [Regression evidence](#regression-evidence) | see [Regression evidence](#regression-evidence) |
+| Di.Verse unit tests (Linux) | 265 pass, 3 skipped, 0 fail | 265 pass, 3 skipped, 0 fail | 265 pass, 3 skipped, 0 fail |
+| Di.Verse browser gates (Linux) | 12/12, Lushly 7/7 | 12/12, Lushly 7/7 | 12/12, Lushly 7/7 |
+| `scripts/build-apps.js` with `DIVERSE_NODE_MAJOR` | ships today | builds unchanged (24.23.0; Mac zip 96 MB, Windows 52 MB) | builds unchanged (26.14.0; Mac zip 106 MB, Windows 55 MB) |
 
 Tier definitions (Node's BUILDING.md): Tier 1 and Tier 2 platforms both have
 full test coverage, and test failures on either block a release. On Tier 2,
@@ -121,16 +122,19 @@ packaged runtime was not changed.
 
 | Run | Node 22.23.5 | Node 24.23.0 | Node 26.14.0 |
 |---|---|---|---|
-| `npm test` | 265 pass, 3 skipped, 0 fail | 265 pass, 3 skipped, 0 fail | in progress |
-| Browser gate, default (12 suites) | 12 / 12 | in progress | in progress |
-| Browser gate, `--ui=lushly` (7 suites) | 7 / 7 | in progress | in progress |
+| `npm test` | 265 pass, 3 skipped, 0 fail | 265 pass, 3 skipped, 0 fail | 265 pass, 3 skipped, 0 fail |
+| Browser gate, default (12 suites) | 12 / 12 | 12 / 12 | 12 / 12 |
+| Browser gate, `--ui=lushly` (7 suites) | 7 / 7 | 7 / 7 (all 9 page loads in Lushly) | 7 / 7 (all 9 page loads in Lushly) |
+| Packaged with `build-apps.js`: Mac `node-arm64` / `node-x64` read back | 11.0 / 11.0 | arm64 13.5 / x86_64 13.5 | arm64 13.5 / x86_64 13.5 |
 | Mac binaries: architecture and minimum macOS (Mach-O header) | x86_64 11.0 · arm64 11.0 | x86_64 13.5 · arm64 13.5 | x86_64 13.5 · arm64 13.5 |
 | `node:sqlite` on the real Bible database | 3.54.1, ok | 3.54.1, ok | 3.54.1, ok |
 
 The first Node 24 run used the shared `node_modules`, with an add-on built for
 Node 22: 10 tests failed (`ERR_DLOPEN_FAILED`). After a clean install and
 approving the add-on's build (item 3 above), all pass. That is the only code
-or configuration difference found.
+or configuration difference found. The packages built for Node 24 and 26
+were kept in the test environment only. They were not installed, published
+or uploaded.
 
 **Not covered here:** macOS and Windows themselves. These runs are on Linux.
 The Mac and Windows evidence needs either the proposed CI legs (Apple silicon,
