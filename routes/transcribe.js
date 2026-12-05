@@ -1,4 +1,5 @@
 const express = require('express');
+const latency = require('../services/latency');
 const router = express.Router();
 const OpenAI = require('openai');
 const { toFile } = require('openai');
@@ -160,6 +161,7 @@ async function transcribePcmBuffer(pcmBuffer, sampleRate = 48000) {
 
         const text = filterHallucinations(String((response && response.text) || '').trim());
         const elapsedMs = Date.now() - startedAt;
+        latency.record('server.whisper.request', elapsedMs);
         console.log(`[Whisper:${name}:${PROVIDERS[name].model()}]`, `${elapsedMs}ms`, text ? '"' + text.slice(0, 100) + '"' : '(silence)');
         const warning = name !== order[0] && lastErr
           ? describeError(lastErr.provider, lastErr).message + ` — using ${PROVIDERS[name].label} instead`
@@ -171,6 +173,7 @@ async function transcribePcmBuffer(pcmBuffer, sampleRate = 48000) {
       } catch (err) {
         lastErr = err;
         lastErr.provider = name;
+        latency.fail('server.whisper.request', /timed? ?out/i.test(String(err.message)) || err.name === 'APIConnectionTimeoutError' ? 'timeout' : 'error');
         console.error(`[Whisper:${name} Error]`, err.status || '', err.message);
         if (!FAILOVER(err)) break;
       }

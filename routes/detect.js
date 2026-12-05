@@ -3,6 +3,7 @@ const router = express.Router();
 const { parse, looksLikeReference: parserLooks, danglingBook, normaliseNumbers } = require('../services/parser');
 const attention = require('../services/attention');
 const intent = require('../services/intent');
+const latency = require('../services/latency');
 const stories = require('../services/stories');
 const diag = require('../services/diagnostics');
 const { detectScripture } = require('../services/claude');
@@ -17,6 +18,10 @@ quotes.warmUp();
 
 const SCRIPTURE_CUE = /\b(verses?|chapters?|book of|bible|scriptures?|it is written|the word says|says|saith|said|psalms?|gospel|epistle|prophet|apostle|amplified|translation|version)\b/i;
 const AI_MIN_GAP_MS = 3000;
+// The whole AI layer for one request: past this it fails closed (nothing
+// shown from it). Local results never wait for it: they are answered before
+// the AI layer is reached.
+const AI_DEADLINE_MS = () => Number(process.env.DIVERSE_AI_TIMEOUT_MS) > 0 ? Number(process.env.DIVERSE_AI_TIMEOUT_MS) : 15000;
 const NEGATED_SPEECH = /\b(?:not|never|isn't|wasn't|rather than|instead of|wrong|incorrect)\b/i;
 const BOOK_OK = v => v.valid || v.code !== 'BOOK_NOT_FOUND';
 let lastAiCheck = 0;
@@ -417,7 +422,21 @@ router.post('/detect', async (req, res) => {
       const row = finder.verseText(f.book, f.chapter, f.verse);
       return row ? `${f.book} ${f.chapter}:${f.verse} — "${row}"` : null;
     }).filter(Boolean);
-    const detection = await detectScripture(text, context, activeTranslation, hints);
+    const aiStarted = latency.now();
+    let aiTimer;
+    const deadline = new Promise(resolve => { aiTimer = setTimeout(() => resolve({ type: 'none', timedOut: true }), AI_DEADLINE_MS()); });
+    let detection = await Promise.race([
+      detectScripture(text, context, activeTranslation, hints).catch(err => ({ type: 'none', error: 'AI detection failed: ' + err.message })),
+      deadline,
+    ]);
+    clearTimeout(aiTimer);
+    latency.record('server.ai.detect', latency.now() - aiStarted);
+    if (detection.timedOut) {
+      latency.fail('server.ai.detect', 'timeout');
+      console.log('[Detect] AI detection timed out after ' + AI_DEADLINE_MS() + ' ms — failing closed');
+      detection = { type: 'none', error: `AI detection timed out (${Math.round(AI_DEADLINE_MS() / 1000)} s) — nothing was shown from it; named references and quotes are still found locally` };
+    } else if (detection.error) latency.fail('server.ai.detect', /timed out|timeout/i.test(detection.error) ? 'timeout' : 'error');
+    if (!detection || typeof detection !== 'object') detection = { type: 'none' };
 
     if (detection.type === 'explicit' && detection.reference) {
       const { book: rawBook, chapter, verse, translation } = detection.reference;

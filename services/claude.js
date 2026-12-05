@@ -3,6 +3,11 @@ const Anthropic = require('@anthropic-ai/sdk');
 const OpenAI = require('openai');
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+// Each provider request is bounded and not retried by the SDK (its defaults
+// are 10 minutes and 2 retries): live detection must give up and fail closed
+// rather than hold a sentence for minutes. routes/detect.js also bounds the
+// whole AI layer.
+const AI_REQUEST_MS = 12000;
 
 // Free fallback for detection: Groq (OpenAI-compatible). Used when there is no
 // Anthropic key, or when Claude fails on key / credit / rate limit.
@@ -17,7 +22,7 @@ function groq(key) {
 async function pickGroqDetectModel() {
   if (process.env.GROQ_DETECT_MODEL) return process.env.GROQ_DETECT_MODEL;
   if (groqDetectModel) return groqDetectModel;
-  const ids = ((await keys.withKey('GROQ_API_KEY', key => groq(key).models.list())).data || []).map(m => m.id);
+  const ids = ((await keys.withKey('GROQ_API_KEY', key => groq(key).models.list({ timeout: AI_REQUEST_MS, maxRetries: 0 }))).data || []).map(m => m.id);
   const prefs = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'];
   groqDetectModel = prefs.find(p => ids.includes(p)) || ids.find(id => !/whisper|guard|tts|embed|compound/i.test(id));
   if (!groqDetectModel) throw new Error('no usable Groq chat model — set GROQ_DETECT_MODEL');
@@ -133,7 +138,7 @@ Analyse and return JSON only.`;
         max_tokens: 512,
         system: DETECTION_SYSTEM,
         messages: [{ role: 'user', content: userMessage }]
-      });
+      }, { timeout: AI_REQUEST_MS, maxRetries: 0 });
       return screen(extractJSON(response.content[0].text));
     } catch (err) {
       console.error('[Claude Detection Error]', err.message);
@@ -158,12 +163,12 @@ Analyse and return JSON only.`;
     };
     let res;
     try {
-      res = await keys.withKey('GROQ_API_KEY', key => groq(key).chat.completions.create(request, { maxRetries: 0, timeout: 15000 }));
+      res = await keys.withKey('GROQ_API_KEY', key => groq(key).chat.completions.create(request, { maxRetries: 0, timeout: AI_REQUEST_MS }));
     } catch (err) {
       if (err.status !== 400 || !request.reasoning_effort) throw err;
       groqNoReasoningEffort = true; // this model doesn't take the setting
       delete request.reasoning_effort;
-      res = await keys.withKey('GROQ_API_KEY', key => groq(key).chat.completions.create(request, { maxRetries: 0, timeout: 15000 }));
+      res = await keys.withKey('GROQ_API_KEY', key => groq(key).chat.completions.create(request, { maxRetries: 0, timeout: AI_REQUEST_MS }));
     }
     const content = (res.choices[0].message.content || '').trim();
     // An empty or prose reply means "nothing to report", not an outage
