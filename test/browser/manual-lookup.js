@@ -94,8 +94,11 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
         });
         return;
       }
-      // Keep the first request open long enough to reproduce rapid repeated input.
-      await new Promise(resolve => setTimeout(resolve, verseDelayMs));
+      // Keep requests deliberately staggered so the stale-result test has
+      // a deterministic order: Psalm 23:1 resolves before Exodus 15:1.
+      const url = route.request().url();
+      const delay = /book=Exodus.*chapter=15/.test(url) ? 1500 : verseDelayMs;
+      await new Promise(resolve => setTimeout(resolve, delay));
       await route.continue();
     });
 
