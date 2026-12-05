@@ -1053,19 +1053,57 @@ async function quickGo() {
     var m = text.match(/^([1-3]?\s*[a-z][a-z .]*?)\s*(\d{1,3})(?:\s*[:., v]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?\s*$/i);
     if (!m) { await phraseSearch(box, { signal: controller.signal, current: current, t0: t0 }); return; }
     var url = '/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) + '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : '');
-    var item = await fetchVerseFast(url, activeTranslation, function(late) {
-      if (currentVerse && currentVerse.reference === late.reference) pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
-    }, { signal: controller.signal, throwNetwork: true });
+    var requestedTranslation = activeTranslation;
+    var submittedScreenChange = screenChangeCount;
+    // The original lookup promise completes after the KJV fallback is pushed.
+    // Its late exact-edition response may therefore arrive after lookupInFlight
+    // is cleared. Use the monotonically increasing sequence (not `current()`)
+    // to reject it only when a newer submission has superseded this one.
+    var lateUpgrade = { eligible: false, pending: null, screenChange: null };
+    function acceptLateEdition(late) {
+      if (late.fallback || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
+      if (!lateUpgrade.eligible) { lateUpgrade.pending = late; return; }
+      if (lookupSeq !== mine.seq ||
+          baseTranslation(activeTranslation) !== baseTranslation(requestedTranslation) ||
+          screenChangeCount !== lateUpgrade.screenChange || !currentVerse ||
+          currentVerse.reference !== late.reference || !currentVerse.pendingTranslation ||
+          baseTranslation(currentVerse.requestedTranslation) !== baseTranslation(requestedTranslation)) return;
+      pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
+    }
+    var item = await fetchVerseFast(url, requestedTranslation, acceptLateEdition,
+      { signal: controller.signal, throwNetwork: true });
     if (!current()) return;                                            // superseded while waiting
     dvLatencyRecord('manual.http', performance.now() - t0);
     if (!item) { dvLatencyFail('manual.lookup', 'not found'); return; }   // already reported (missing verse, nearest offered)
     clearTimeout(timer);
-    if (item.fallback) noteOnce((item.requestedTranslation || activeTranslation) + ' could not give ' + item.reference + (item.fallbackReason ? ': ' + item.fallbackReason : '') + ' — showing KJV.');
+    if (item.fallback) noteOnce((item.requestedTranslation || requestedTranslation) + ' could not give ' + item.reference + (item.fallbackReason ? ': ' + item.fallbackReason : '') + ' — showing KJV.');
     item = Object.assign({}, item, { confidence: 1, type: 'manual' });
     addToQueue(item);
+
+    // Don't let a slow lookup overwrite a screen or edition changed during fetch.
+    if (screenChangeCount !== submittedScreenChange ||
+        baseTranslation(activeTranslation) !== baseTranslation(requestedTranslation)) {
+      noteOnce(item.reference + ' finished loading after the screen or edition changed. It is in the queue; push it when ready.');
+      return;
+    }
+
     dvLatencyRecord('manual.submitToRendered', performance.now() - t0);
+    var beforePush = screenChangeCount;
     await pushVerse(item);
     dvLatencyRecord('manual.submitToPushed', performance.now() - t0);
+    var fallbackAccepted = !!item.pendingTranslation && current() && currentVerse &&
+      currentVerse.reference === item.reference && currentVerse.pendingTranslation &&
+      baseTranslation(currentVerse.requestedTranslation) === baseTranslation(requestedTranslation) &&
+      screenChangeCount > beforePush;
+    if (fallbackAccepted) {
+      lateUpgrade.eligible = true;
+      lateUpgrade.screenChange = screenChangeCount;
+      if (lateUpgrade.pending) {
+        var pendingLate = lateUpgrade.pending;
+        lateUpgrade.pending = null;
+        acceptLateEdition(pendingLate);
+      }
+    }
     if (current() && box.value.trim().toLowerCase().replace(/\s+/g, ' ') === key) box.value = '';
   } catch (err) {
     if (!current()) return;                                            // cancelled by a newer submission
