@@ -49,6 +49,7 @@ test('read-only Bible lookup benchmark verifies equivalent indexed lookup', t =>
   assert.equal(report.comparedSamples,refs.length*editions.length-1);
   assert.deepEqual(report.resultMismatches,[]);
   assert.deepEqual(report.inconsistentBooks,[]);
+  assert.deepEqual(report.indexes.find(index=>index.name==='idx_lookup').columns,['translation','book_num','chapter','verse']);
   assert.ok(report.bookNumberAliases.some(row=>row.bookNum===19 && row.labels.includes('Psalms') && row.labels.includes('Psalm')), 'alternate labels are reported for review');
   assert.ok(report.bookNumberPlan.some(line=>/idx_lookup.*book_num.*chapter/.test(line)),'book_num candidate uses the composite lookup index');
   assert.ok(report.bookNamePlan.some(line=>/idx_lookup/.test(line)),'current query reports its existing index plan');
