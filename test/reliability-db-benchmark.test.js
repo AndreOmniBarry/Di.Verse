@@ -22,12 +22,10 @@ test('read-only Bible lookup benchmark verifies equivalent indexed lookup', t =>
   db.exec('CREATE INDEX idx_lookup ON verses(translation, book_num, chapter, verse)');
   const insert = db.prepare('INSERT INTO verses(translation,book,book_num,chapter,verse,verse_end,text,source) VALUES(?,?,?,?,?,?,?,?)');
   const refs = [
-    ['Genesis',1,1,1], ['Exodus',2,14,14], ['Psalms',19,23,1],
-    ['Proverbs',20,4,7], ['John',43,3,16], ['Romans',45,8,28],
-    ['Hebrews',58,12,7], ['Revelation',66,1,6], ['Matthew',40,5,3],
-    ['Luke',42,15,11], ['Acts',44,2,1], ['1 Corinthians',46,13,4],
-    ['Galatians',48,5,22], ['Ephesians',49,2,8],
-    ['Philippians',50,4,13], ['Isaiah',23,53,5],
+    ['Genesis',1,1,1],['Exodus',2,14,14],['Psalms',19,23,1],['Proverbs',20,4,7],
+    ['John',43,3,16],['Romans',45,8,28],['Hebrews',58,12,7],['Revelation',66,1,6],
+    ['Matthew',40,5,3],['Luke',42,15,11],['Acts',44,2,1],['1 Corinthians',46,13,4],
+    ['Galatians',48,5,22],['Ephesians',49,2,8],['Philippians',50,4,13],['Isaiah',23,53,5],
   ];
   const editions = ['KJV','ASV','YLT','BBE'];
   db.transaction(() => {
@@ -51,6 +49,7 @@ test('read-only Bible lookup benchmark verifies equivalent indexed lookup', t =>
   assert.equal(report.comparedSamples,refs.length*editions.length-1);
   assert.deepEqual(report.resultMismatches,[]);
   assert.deepEqual(report.inconsistentBooks,[]);
+  assert.ok(report.bookNumberAliases.some(row=>row.bookNum===19 && row.labels.includes('Psalms') && row.labels.includes('Psalm')), 'alternate labels are reported for review');
   assert.ok(report.bookNumberPlan.some(line=>/idx_lookup.*book_num.*chapter/.test(line)),'book_num candidate uses the composite lookup index');
   assert.ok(report.bookNamePlan.some(line=>/idx_lookup/.test(line)),'current query reports its existing index plan');
   assert.equal(report.bookNameLatency.n,report.bookNumberLatency.n);
