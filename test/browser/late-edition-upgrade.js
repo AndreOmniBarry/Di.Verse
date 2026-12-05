@@ -115,6 +115,19 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     let s = await state();
     assert.equal(s.requested, 'ASV', JSON.stringify(s));
     assert.equal(s.active, 'ASV', JSON.stringify(s));
+
+    // The 2.5 s fast fallback must finish and release the normal lookup guard
+    // before the deliberately slower 3.3 s ASV response returns. This ensures
+    // the regression covers the detached late callback, not an in-flight path.
+    await op.waitForFunction(() => !lookupInFlight &&
+      !document.querySelector('button[onclick="quickGo()"]').disabled,
+      null, { timeout: 1500 });
+    s = await state();
+    assert.equal(s.reference, 'John 3:16', JSON.stringify(s));
+    assert.equal(s.translation, 'KJV', JSON.stringify(s));
+    assert.equal(s.pending, true, JSON.stringify(s));
+    console.log('  ✓ quick lookup completed and released busy state before ASV answered');
+
     await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16' &&
       currentVerse.translation === 'ASV' && !currentVerse.pendingTranslation,
       null, { timeout: 5000 });
