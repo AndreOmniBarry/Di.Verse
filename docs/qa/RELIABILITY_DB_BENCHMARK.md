@@ -29,6 +29,7 @@ node scripts/qa/reliability-db-benchmark.js --all-translations --iterations 2
 
 - The default sample covers up to four available editions from KJV, ASV, YLT, BBE, WEB, NKJV and NIV, across representative Old and New Testament references.
 - A nonzero `resultMismatches` or `inconsistentBooks` result blocks adoption of the candidate query.
+- The `indexes` section lists each index and its ordered columns. Confirm `idx_lookup` is `(translation, book_num, chapter, verse)` on the database being measured.
 - The `bookNumberPlan` should show useful use of `idx_lookup` on translation, book number, and chapter. The SQL also retains the exact book-name filter as a correctness guard.
 - The test fixture deliberately includes an alternate `Psalm` label with the same number as `Psalms`; the candidate must not return that row for a `Psalms` lookup.
 - Compare latency only on the same machine and database file.
