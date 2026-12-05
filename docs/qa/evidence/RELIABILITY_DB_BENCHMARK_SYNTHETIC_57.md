@@ -1,8 +1,10 @@
 # Read-only lookup benchmark — synthetic 57-edition scale
 
-**Environment:** Node `node:sqlite`; 2,100,963 synthetic verse rows; 57 synthetic editions; 306,479,104-byte database (292.3 MiB). This fixture was generated solely for performance testing. It contains no publisher Bible text and is not the user's Bible database.
+**Status:** executed and independently reproduced on a synthetic SQLite fixture; not run against the owner's Bible database.
 
-**Command:**
+**Environment:** Node `v22.16.0`, built-in `node:sqlite`. The fixture contains 2,100,963 synthetic verse rows across 57 synthetic editions and occupies 263,954,432 bytes (251.7 MiB). It contains no publisher Bible text and is not the user's Bible database.
+
+**Command executed:**
 
 ```bash
 node scripts/qa/reliability-db-benchmark.js --db /path/to/full-scale-57-editions.db --iterations 3 --all-translations
@@ -12,12 +14,13 @@ node scripts/qa/reliability-db-benchmark.js --db /path/to/full-scale-57-editions
 
 | Metric | Current `book = ?` | Candidate `book_num = ? AND book = ?` |
 |---|---:|---:|
-| Samples | 2,736 | 2,736 |
-| Median | 1.836 ms | 0.015 ms |
-| p95 | 2.296 ms | 0.037 ms |
-| Maximum | 38.851 ms | 0.831 ms |
+| Reference/edition pairs compared | 912 | 912 |
+| Timed lookup observations | 2,736 | 2,736 |
+| Median | 1.859 ms | 0.014 ms |
+| p95 | 2.449 ms | 0.033 ms |
+| Maximum | 52.000 ms | 0.981 ms |
 
-Median ratio: **122.4×** in this synthetic fixture.
+Median ratio: **132.79×** in this synthetic fixture only.
 
 ## Query plans
 
@@ -35,23 +38,20 @@ SEARCH verses USING INDEX idx_lookup (translation=? AND book_num=? AND chapter=?
 USE TEMP B-TREE FOR ORDER BY
 ```
 
-Index columns confirmed:
-
-```text
-translation -> book_num -> chapter -> verse
-```
+The only lookup index in the fixture was confirmed to have the columns `translation, book_num, chapter, verse`, in that order. The candidate retained `book = ?` as an exact-name correctness guard.
 
 ## Correctness and safety
 
-- 912 reference/edition pairs were compared across 16 representative references and 57 synthetic editions.
+- 912 reference/edition pairs were compared across 16 representative Old and New Testament references and 57 synthetic editions.
 - Result mismatches: **0**.
 - Books with inconsistent numeric identifiers: **0**.
-- Numeric book identifiers with multiple book labels: **0** in this synthetic dataset.
-- The database SHA-256 was identical before and after benchmarking.
-- SQLite opened the database read-only; no rows, indexes, or schema were modified.
+- Numeric book identifiers with multiple book labels: **0** in this full-scale fixture.
+- Database SHA-256 before and after benchmark was identical: `196b6d40cb21e91acc517822cb249c064eb7918a44cf3b2f45c362b91148877b`.
+- The database was opened through SQLite read-only mode; no rows, indexes, or schema were modified.
+- The benchmark's focused regression test passed **2/2** on Node 22.16.0.
 
-## Interpretation
+## Interpretation and limitations
 
-This is strong evidence that filtering by `book_num` can use the composite index much more selectively than filtering by `book` alone. The candidate deliberately retains the exact canonical book-name condition to preserve current lookup semantics if imported data contains alternate labels.
+This confirms that, on a large synthetic fixture with only the composite lookup index, adding `book_num = ?` lets SQLite use the existing index much more selectively than filtering by `book = ?` alone. The exact `book = ?` condition remains in place so a different label sharing the same book number cannot satisfy the lookup.
 
-This is **not** a production performance claim. The actual `db/bible.db` used by the owner must still be benchmarked with the same script. Only then should the application query be changed. The 122.4× ratio must not be presented as an expected product speedup.
+This is **not** a production performance claim. The actual `db/bible.db` used by the owner must still be benchmarked with the same script. Its real indexes, imported book labels, row distribution, SQLite engine, warm/cold cache and machine will affect the result. The 132.79× ratio must not be presented as an expected product speedup.
