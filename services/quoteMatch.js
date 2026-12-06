@@ -169,4 +169,7 @@ function match(text) {
     .map(([id, hits]) => ({ ...verses[id], hits, strong: !tied && hits === top && hits >= STRONG_HITS }));
 }
 
-module.exports = { match, warmUp, words, _reset: () => { verses = null; index = null; } };
+module.exports = {
+  match, matchInTranslation, invalidateTranslation, invalidateAllTranslations, warmUp, words,
+  _reset: () => { verses = null; index = null; exactIndexes.clear(); }
+};
