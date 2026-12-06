@@ -1087,7 +1087,8 @@ async function phraseSearch(box, ctl) {
   var q = box.value.trim();
   if (q.split(/\s+/).length < 2) { showAlert('Type a reference (rom 8 28) or a few words of the verse.'); return; }
   try {
-    var res = await fetch('/api/search?q=' + encodeURIComponent(q), ctl.signal ? { signal: ctl.signal } : undefined);
+    var searchUrl = '/api/search?' + new URLSearchParams({ q: q, translation: activeTranslation }).toString();
+    var res = await fetch(searchUrl, ctl.signal ? { signal: ctl.signal } : undefined);
     var data = await res.json();
     if (!current()) return;
     if (!res.ok) { showAlert(data.error); return; }
