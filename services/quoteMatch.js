@@ -43,6 +43,79 @@ function words(text) {
     .map(w => stem(MODERN[w] || w));
 }
 
+// Manual phrase search has a different job from sermon quote detection: the
+// operator typed these words deliberately, so an exact phrase in the selected
+// installed edition must outrank every approximate KJV candidate. Normalise
+// punctuation and case, but do not stem words: this is an exact word sequence.
+const EXACT_CACHE_LIMIT = 3;
+const exactIndexes = new Map(); // translation -> [{ book, chapter, verse, verseEnd, text, words }]
+
+function exactWords(text) {
+  return String(text).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+}
+
+function exactIndex(translation) {
+  const code = String(translation || 'KJV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'KJV';
+  if (exactIndexes.has(code)) {
+    const cached = exactIndexes.get(code);
+    exactIndexes.delete(code);
+    exactIndexes.set(code, cached); // LRU: keep the most recently selected editions
+    return cached;
+  }
+  const rows = getDb().prepare(`SELECT book, chapter, verse,
+      COALESCE(NULLIF(verse_end, 0), verse) AS verse_end, text
+    FROM verses
+    WHERE translation = ?
+      AND COALESCE(substr(source, 1, 3), '') != 'ai_'
+      AND length(trim(text)) > 0
+    ORDER BY book_num, chapter, verse`).all(code);
+  const built = rows.map(row => ({
+    book: row.book, chapter: row.chapter, verse: Number(row.verse),
+    verseEnd: Number(row.verse_end || row.verse), text: row.text,
+    words: exactWords(row.text),
+  }));
+  exactIndexes.set(code, built);
+  while (exactIndexes.size > EXACT_CACHE_LIMIT) exactIndexes.delete(exactIndexes.keys().next().value);
+  return built;
+}
+
+function containsSequence(haystack, needle) {
+  if (needle.length > haystack.length) return false;
+  outer: for (let i = 0; i <= haystack.length - needle.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (haystack[i + j] !== needle[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+
+// Exact contiguous phrase search in one installed edition. This returns only
+// real stored wording (never ai_* rows). More than one exact hit stays
+// ambiguous; the caller must not silently choose one.
+function matchInTranslation(text, translation = 'KJV', limit = 5) {
+  const needle = exactWords(text);
+  if (needle.length < 2) return [];
+  const code = String(translation || 'KJV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'KJV';
+  const matches = [];
+  for (const row of exactIndex(code)) {
+    if (!containsSequence(row.words, needle)) continue;
+    const { words: _words, ...result } = row;
+    result.translation = code;
+    result.reference = result.book + ' ' + result.chapter + ':' + result.verse +
+      (result.verseEnd > result.verse ? '-' + result.verseEnd : '');
+    matches.push(result);
+    if (matches.length >= Math.max(1, Math.min(10, Number(limit) || 5))) break;
+  }
+  return matches;
+}
+
+function invalidateTranslation(translation) {
+  const code = String(translation || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  if (code) exactIndexes.delete(code);
+}
+
+function invalidateAllTranslations() { exactIndexes.clear(); }
+
 function phrases(ws) {
   const out = new Set();
   for (let i = 0; i + SHINGLE <= ws.length; i++) out.add(ws.slice(i, i + SHINGLE).join(' '));
