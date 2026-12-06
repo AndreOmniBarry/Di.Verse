@@ -1097,7 +1097,9 @@ async function phraseSearch(box, ctl) {
     var picks = data.best ? data.results.slice(0, 1) : data.results.slice(0, 3);
     for (var i = picks.length - 1; i >= 0; i--) {
       var r = picks[i];
-      var item = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(r.book) + '&chapter=' + r.chapter + '&verse=' + r.verse, activeTranslation, null, ctl.signal ? { signal: ctl.signal } : undefined);
+      var verseUrl = '/api/verse?book=' + encodeURIComponent(r.book) + '&chapter=' + r.chapter + '&verse=' + r.verse +
+        (r.verseEnd ? '&verseEnd=' + r.verseEnd : '');
+      var item = await fetchVerseFast(verseUrl, activeTranslation, null, ctl.signal ? { signal: ctl.signal } : undefined);
       if (!current()) return;
       if (!item) continue;
       item = Object.assign({}, item, { confidence: data.best ? 1 : 0.7, type: data.best ? 'manual' : 'implicit', note: data.best ? 'found from the words typed' : 'possible match — check before pushing' });
