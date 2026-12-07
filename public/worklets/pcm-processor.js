@@ -25,7 +25,13 @@ class PCMProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
     const opts = (options && options.processorOptions) || {};
-    this._minSeconds = opts.minSeconds || DEFAULT_MIN_SECONDS;
+    const configuredMin = Number(opts.minSeconds);
+    this._configuredMinSeconds = Number.isFinite(configuredMin) && configuredMin > 0 ? configuredMin : DEFAULT_MIN_SECONDS;
+    // Give the first useful utterance after Start a short flush threshold so
+    // the opening scripture is not held while six seconds of speech accrues.
+    // After that one request, restore the provider's normal batching threshold.
+    this._firstChunkPending = true;
+    this._minSeconds = Math.min(this._configuredMinSeconds, DEFAULT_MIN_SECONDS);
     this._maxSeconds = opts.maxSeconds || DEFAULT_MAX_SECONDS;
     this._ratio = sampleRate / OUT_RATE; // `sampleRate` is a worklet global
     this._pos = 0;                       // fractional read position for resampling
@@ -44,7 +50,10 @@ class PCMProcessor extends AudioWorkletProcessor {
       if (message.type !== 'CONFIG' || !message.chunk) return;
       const min = Number(message.chunk.minSeconds);
       const max = Number(message.chunk.maxSeconds);
-      if (Number.isFinite(min) && min > 0 && min <= 20) this._minSeconds = min;
+      if (Number.isFinite(min) && min > 0 && min <= 20) {
+        this._configuredMinSeconds = min;
+        if (!this._firstChunkPending) this._minSeconds = min;
+      }
       if (Number.isFinite(max) && max >= this._minSeconds && max <= 60) this._maxSeconds = max;
     };
   }
@@ -147,6 +156,10 @@ class PCMProcessor extends AudioWorkletProcessor {
     if (this._speechSamples >= MIN_SPEECH_SECONDS * OUT_RATE) {
       const pcm = new Int16Array(this._out);
       this.port.postMessage({ pcm: pcm.buffer, sampleRate: OUT_RATE }, [pcm.buffer]);
+      if (this._firstChunkPending) {
+        this._firstChunkPending = false;
+        this._minSeconds = this._configuredMinSeconds;
+      }
     }
     this._reset();
   }
