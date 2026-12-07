@@ -32,9 +32,18 @@ test('manual phrase matching checks exact words in the selected installed transl
     const anxious = quotes.matchInTranslation('BE, anxious for nothing!', 'ZZSEARCH');
     assert.deepStrictEqual(anxious.map(r => r.reference), ['Philippians 4:6']);
     assert.strictEqual(anxious[0].translation, 'ZZSEARCH');
+    assert.strictEqual(anxious[0].text, 'Be anxious for nothing, but in everything by prayer and supplication.',
+      'return the publisher/imported text with its original punctuation');
     const bones = quotes.matchInTranslation('Can these bones live?', 'ZZSEARCH');
     assert.deepStrictEqual(bones.map(r => r.reference), ['Ezekiel 37:3']);
+    assert.strictEqual(bones[0].text, 'Son of man, can these bones live?');
     assert.deepStrictEqual(quotes.matchInTranslation('nothing for anxious be', 'ZZSEARCH'), [], 'word order must remain exact');
+
+    // AI cache rows are not edition text and must never be considered an exact
+    // match, even when their wording happens to match the query perfectly.
+    insert.run('ZZSEARCH', 'Genesis', 1, 1, 1, 1, 'A synthetic AI-only phrase for exclusion testing.', 'ai_generated');
+    quotes.invalidateTranslation('ZZSEARCH');
+    assert.deepStrictEqual(quotes.matchInTranslation('A synthetic AI-only phrase', 'ZZSEARCH'), []);
   } finally {
     db.prepare("DELETE FROM verses WHERE translation = 'ZZSEARCH'").run();
     quotes.invalidateTranslation('ZZSEARCH');
