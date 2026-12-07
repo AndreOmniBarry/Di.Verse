@@ -50,6 +50,24 @@ test('manual phrase matching checks exact words in the selected installed transl
   }
 });
 
+test('selected-edition exact phrase search reports cold and warm timings', { skip: !seeded && 'run npm run seed first' }, () => {
+  const { performance } = require('node:perf_hooks');
+  quotes.invalidateTranslation('KJV');
+  const coldStart = performance.now();
+  const cold = quotes.matchInTranslation('The LORD is my shepherd', 'KJV');
+  const coldMs = performance.now() - coldStart;
+  assert.ok(cold.some(r => r.reference === 'Psalms 23:1'), JSON.stringify(cold));
+
+  const warmStart = performance.now();
+  for (let i = 0; i < 100; i++) {
+    const result = quotes.matchInTranslation('The LORD is my shepherd', 'KJV');
+    assert.ok(result.some(r => r.reference === 'Psalms 23:1'));
+  }
+  const warm100Ms = performance.now() - warmStart;
+  console.log('[Exact phrase QA] KJV cold index+lookup: ' + coldMs.toFixed(1) +
+    ' ms; 100 warm lookups: ' + warm100Ms.toFixed(1) + ' ms');
+});
+
 test('matching is fast', { skip: !seeded && 'run npm run seed first' }, () => {
   quotes.match('warm up');
   const t = Date.now();
