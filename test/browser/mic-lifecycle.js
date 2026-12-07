@@ -432,6 +432,7 @@ function instrument() {
         heldConfig: __held.config.length,
         liveTracks: __liveTracks(),
         contexts: __openContexts(),
+        audioRunning: __mic.contexts.some(ctx => ctx.state === 'running'),
         captions: !!recognition
       }));
       await op.evaluate(() => __release('config'));
@@ -439,8 +440,8 @@ function instrument() {
       check('mic-start-does-not-wait-for-transcription-config',
         configHeld && readyWithoutConfig && beforeConfigRelease.listening &&
         beforeConfigRelease.heldConfig === 1 && beforeConfigRelease.liveTracks === 1 &&
-        beforeConfigRelease.contexts === 1 && beforeConfigRelease.captions,
-        { note: `config response held: ${beforeConfigRelease.heldConfig}; listening: ${beforeConfigRelease.listening}; tracks: ${beforeConfigRelease.liveTracks}; AudioContexts: ${beforeConfigRelease.contexts}; live captions: ${beforeConfigRelease.captions}` });
+        beforeConfigRelease.contexts === 1 && beforeConfigRelease.audioRunning && beforeConfigRelease.captions,
+        { note: `config response held: ${beforeConfigRelease.heldConfig}; listening: ${beforeConfigRelease.listening}; tracks: ${beforeConfigRelease.liveTracks}; AudioContexts: ${beforeConfigRelease.contexts}; audio running: ${beforeConfigRelease.audioRunning}; live captions: ${beforeConfigRelease.captions}` });
       await stop();
 
       // A settings endpoint that never responds must also settle cleanly:
