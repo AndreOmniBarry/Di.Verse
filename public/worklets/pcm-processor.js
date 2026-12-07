@@ -37,6 +37,16 @@ class PCMProcessor extends AudioWorkletProcessor {
     this._speechActive = false;
     this._mono = null;
     this._levels = [];                   // recent blocks: { pos (in _out), rms }
+    // Provider settings can arrive after capture has started; applying them
+    // live avoids holding the microphone startup on a config HTTP request.
+    this.port.onmessage = event => {
+      const message = event.data || {};
+      if (message.type !== 'CONFIG' || !message.chunk) return;
+      const min = Number(message.chunk.minSeconds);
+      const max = Number(message.chunk.maxSeconds);
+      if (Number.isFinite(min) && min > 0 && min <= 20) this._minSeconds = min;
+      if (Number.isFinite(max) && max >= this._minSeconds && max <= 60) this._maxSeconds = max;
+    };
   }
 
   process(inputs) {
