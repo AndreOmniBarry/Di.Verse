@@ -2066,10 +2066,24 @@ function setApiStatus(state, message) {
     var tconf = { provider: null, chunk: startupChunk };
     var configResolved = false;
     whisperReady = false;
-    var configPromise = fetch('/api/transcribe/config').then(function(r) {
+    // A failed or stalled local config request must not leave the Whisper
+    // path pending for the entire service. The microphone is already live;
+    // after five seconds, keep captions/manual search working and report the
+    // settings failure instead of waiting indefinitely.
+    var configAbort = typeof AbortController === 'function' ? new AbortController() : null;
+    var configTimeoutId = null;
+    var configFetch = fetch('/api/transcribe/config', configAbort ? { signal: configAbort.signal } : undefined).then(function(r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
-    }).then(function(config) {
+    });
+    var configTimeout = new Promise(function(resolve, reject) {
+      configTimeoutId = setTimeout(function() {
+        if (configAbort) { try { configAbort.abort(); } catch (e) {} }
+        reject(new Error('Transcription settings request timed out after 5000 ms'));
+      }, 5000);
+    });
+    var configPromise = Promise.race([configFetch, configTimeout]).then(function(config) {
+      clearTimeout(configTimeoutId);
       dvLatencyRecord('mic.config.fetch', performance.now()-configStarted);
       if (stale()) return tconf;
       tconf = config || tconf;
@@ -2083,6 +2097,7 @@ function setApiStatus(state, message) {
       }
       return tconf;
     }).catch(function(err) {
+      clearTimeout(configTimeoutId);
       dvLatencyRecord('mic.config.fetch', performance.now()-configStarted);
       if (!stale()) {
         configResolved = true;
