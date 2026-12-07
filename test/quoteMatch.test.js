@@ -41,7 +41,7 @@ test('manual phrase matching checks exact words in the selected installed transl
 
     // AI cache rows are not edition text and must never be considered an exact
     // match, even when their wording happens to match the query perfectly.
-    insert.run('ZZSEARCH', 'Genesis', 1, 1, 1, 1, 'A synthetic AI-only phrase for exclusion testing.', 'ai_generated');
+    insert.run('ZZSEARCH', 'Genesis', 1, 1, 1, 'A synthetic AI-only phrase for exclusion testing.', 'ai_generated');
     quotes.invalidateTranslation('ZZSEARCH');
     assert.deepStrictEqual(quotes.matchInTranslation('A synthetic AI-only phrase', 'ZZSEARCH'), []);
   } finally {
