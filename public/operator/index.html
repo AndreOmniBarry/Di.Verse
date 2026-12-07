@@ -2058,7 +2058,43 @@ function setApiStatus(state, message) {
     var clearPermissionTimers = function() { clearTimeout(permissionHint); clearTimeout(permissionGiveUp); };
     var startupAt = performance.now();
     var configStarted = performance.now();
-    var configPromise = fetch('/api/transcribe/config').then(function(r) { return r.json(); }).then(function(config) { dvLatencyRecord('mic.config.fetch', performance.now()-configStarted); return config; }).catch(function() { dvLatencyRecord('mic.config.fetch', performance.now()-configStarted); return { chunk: {} }; });
+    // Do not let a local transcription-settings request delay microphone
+    // readiness. Start with Groq's minimum billable chunk size and a short
+    // initial maximum; the real provider settings are applied to the running
+    // worklet as soon as this request completes.
+    var startupChunk = { minSeconds: 6, maxSeconds: 8 };
+    var tconf = { provider: null, chunk: startupChunk };
+    var configResolved = false;
+    whisperReady = false;
+    var configPromise = fetch('/api/transcribe/config').then(function(r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function(config) {
+      dvLatencyRecord('mic.config.fetch', performance.now()-configStarted);
+      if (stale()) return tconf;
+      tconf = config || tconf;
+      configResolved = true;
+      whisperReady = !!tconf.provider;
+      if (!tconf.provider) reportProblem('No listening key yet — add a free Groq key in Settings (top right)');
+      // The worklet may already be processing audio. Update it in place,
+      // without stopping capture or discarding the first utterance.
+      if (workletNode && sessionId === mySession) {
+        workletNode.port.postMessage({ type: 'CONFIG', chunk: tconf.chunk || startupChunk });
+      }
+      return tconf;
+    }).catch(function(err) {
+      dvLatencyRecord('mic.config.fetch', performance.now()-configStarted);
+      if (!stale()) {
+        configResolved = true;
+        tconf = { provider: null, chunk: startupChunk };
+        whisperReady = false;
+        reportProblem('Transcription settings could not be loaded. Live captions and manual search remain available.');
+        if (workletNode && sessionId === mySession) {
+          workletNode.port.postMessage({ type: 'CONFIG', chunk: startupChunk });
+        }
+      }
+      return tconf;
+    });
 
     try {
       var audioInputId = document.getElementById('audioInputSelect').value || loadPref('audioInput') || '';
@@ -2095,20 +2131,26 @@ function setApiStatus(state, message) {
       // Worklet loading and config retrieval run concurrently.
       var workletStarted = performance.now();
       var workletPromise = ctx.audioWorklet.addModule('/worklets/pcm-processor.js');
-      var setupResults = await Promise.all([workletPromise, configPromise]);
+      // The audio engine itself is required for capture; provider settings are
+      // not. Waiting for /api/transcribe/config here can leave "Starting…"
+      // stuck even though Chrome has already granted the microphone.
+      await workletPromise;
       dvLatencyRecord('mic.worklet.load', performance.now()-workletStarted);
-      if (stale()) { releaseOwn(); return; }               // Stop (or a newer start) while the worklet / config loaded
+      if (stale()) { releaseOwn(); return; }               // Stop (or a newer start) while the worklet loaded
 
       // Commit point: nothing below awaits, so this attempt is the session
       forgetHandle();
       audioStream = stream; audioCtx = ctx; stream = null; ctx = null;
       activeUsesCustomAudioInput = useCustomInput;
-      var tconf = setupResults[1] || { chunk: {} };
       sourceNode = audioCtx.createMediaStreamSource(audioStream);
-      if (!tconf.provider) reportProblem('No listening key yet — add a free Groq key in Settings (top right)');
-      whisperReady = !!tconf.provider;
+      // If configuration arrived while the worklet module loaded, use it on
+      // construction. Otherwise begin capture with Groq-safe defaults and
+      // let configPromise update the active processor when it resolves.
+      whisperReady = configResolved && !!tconf.provider;
       var graphStarted = performance.now();
-      workletNode = new AudioWorkletNode(audioCtx, 'pcm-processor', { processorOptions: tconf.chunk || {} });
+      workletNode = new AudioWorkletNode(audioCtx, 'pcm-processor', {
+        processorOptions: configResolved ? (tconf.chunk || startupChunk) : startupChunk
+      });
       var firstHeartbeat = false;
 
       workletNode.port.onmessage = function(e) {
