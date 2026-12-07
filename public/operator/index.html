@@ -2112,6 +2112,23 @@ function setApiStatus(state, message) {
     });
 
     try {
+      // Create and request AudioContext activation in the Start-click call
+      // stack, before the asynchronous permission prompt can consume the
+      // browser's transient user activation. Retry after getUserMedia in
+      // case Chrome suspended the context while its permission UI was open.
+      var ctxStarted = performance.now();
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      dvLatencyRecord('mic.audioContext.create', performance.now()-ctxStarted);
+      var ctxResumeStarted = performance.now();
+      var ctxResumePromise = Promise.resolve();
+      if (ctx.state !== 'running') {
+        try {
+          ctxResumePromise = ctx.resume().catch(function() { return null; });
+        } catch (resumeError) {
+          ctxResumePromise = Promise.resolve(null);
+        }
+      }
+
       var audioInputId = document.getElementById('audioInputSelect').value || loadPref('audioInput') || '';
       var audioConstraints = {
         channelCount: 1,
@@ -2138,11 +2155,16 @@ function setApiStatus(state, message) {
         appendTranscription('[ Audio input: ' + inputName + (inputSettings.sampleRate ? ' · ' + inputSettings.sampleRate + ' Hz' : '') + ' ]', false, true);
       }
 
-      // Native rate; the worklet downsamples to 16 kHz itself
-      var ctxStarted = performance.now();
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      dvLatencyRecord('mic.audioContext.create', performance.now()-ctxStarted);
+      // The AudioContext was created and activation requested directly
+      // from Start above. Wait for that attempt, then retry once after the
+      // microphone permission prompt if Chrome had suspended it meanwhile.
+      await ctxResumePromise;
+      if (stale()) { releaseOwn(); return; }
+      if (ctx.state !== 'running') await ctx.resume();
+      dvLatencyRecord('mic.audioContext.resume', performance.now()-ctxResumeStarted);
+      if (ctx.state !== 'running') throw new Error('The browser audio engine did not enter the running state');
 
+      // Native rate; the worklet downsamples to 16 kHz itself
       // Worklet loading and config retrieval run concurrently.
       var workletStarted = performance.now();
       var workletPromise = ctx.audioWorklet.addModule('/worklets/pcm-processor.js');
