@@ -727,7 +727,7 @@ function instrument() {
         { note: `SHOW_VERSE requests after the spoken reference: ${JSON.stringify(spokenPushes)}` });
       const renderedEphesians = await scr.evaluate(() => (window.__seen || []).find(x => x.ref === 'Ephesians 2:8') || null);
       check('spoken-reference-rendered-on-projection', !!renderedEphesians, {
-        timing: renderedEphesians ? { speechToPaintMs: renderedEphesians.at - (spokenPushes[0] && spokenPushes[0].at || 0) } : undefined,
+        timing: renderedEphesians ? { pushToPaintMs: renderedEphesians.at - (spokenPushes[0] && spokenPushes[0].at || 0) } : undefined,
         note: renderedEphesians ? 'Ephesians 2:8 observed in the projection DOM' : 'Ephesians 2:8 was not observed in the projection DOM'
       });
       const tlog2 = await op.evaluate(() => DiVerseTraceLog());
