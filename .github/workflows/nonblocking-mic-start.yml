@@ -108,7 +108,9 @@ jobs:
           export DIVERSE_STATE_FILE="$TMP/data/db/screen-state.json"
           export PORT VMIX_URL=
           export GROQ_API_KEY= OPENAI_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY= APIBIBLE_KEY=
-          "$APP/Contents/Resources/node-x64/node" "$APP/Contents/Resources/app/server.js" > "$TMP/server.log" 2>&1 &
+          # The installed .app launches the supervisor, which owns server
+          # restarts and the packaged runtime. Exercise that same entry point.
+          "$APP/Contents/Resources/node-x64/node" "$APP/Contents/Resources/app/scripts/supervisor.js" > "$TMP/server.log" 2>&1 &
           SERVER_PID=$!
           READY=0
           for attempt in $(seq 1 80); do
@@ -131,7 +133,7 @@ jobs:
           curl -fsS --max-time 3 "http://127.0.0.1:$PORT/operator" > /dev/null
           curl -fsS --max-time 3 "http://127.0.0.1:$PORT/projection" > /dev/null
           curl -fsS --max-time 3 "http://127.0.0.1:$PORT/preacher" > /dev/null
-          echo "Packaged Intel app smoke test passed: API, Operator, Projection and Preacher routes responded."
+          echo "Packaged Intel supervisor smoke test passed: API, Operator, Projection and Preacher routes responded."
           kill "$SERVER_PID"
           wait "$SERVER_PID" || true
           SERVER_PID=""
