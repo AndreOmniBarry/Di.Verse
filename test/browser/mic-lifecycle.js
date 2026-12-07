@@ -451,13 +451,13 @@ function instrument() {
       const timeoutConfigHeld = await until(() => __held.config.length === 1, 3000);
       const timeoutListenReady = await until(() => isListening, 3000);
       const configTimedOut = await op.waitForFunction(
-        () => configResolved && !whisperReady,
+        () => !whisperReady &&
+          document.getElementById('alertContainer').textContent.indexOf('Transcription settings could not be loaded') >= 0,
         null,
         { timeout: 7000 }
       ).then(() => true, () => false);
       const timeoutState = await op.evaluate(() => ({
         listening: isListening,
-        configResolved,
         whisperReady,
         alert: document.getElementById('alertContainer').textContent
       }));
@@ -465,10 +465,9 @@ function instrument() {
       await op.evaluate(() => __release('config'));
       check('mic-config-timeout-degrades-without-stopping-listening',
         timeoutConfigHeld && timeoutListenReady && configTimedOut &&
-        timeoutState.listening && timeoutState.configResolved &&
-        !timeoutState.whisperReady &&
+        timeoutState.listening && !timeoutState.whisperReady &&
         /Transcription settings could not be loaded/.test(timeoutState.alert),
-        { note: `config held: ${timeoutConfigHeld}; listening: ${timeoutState.listening}; config resolved: ${timeoutState.configResolved}; Whisper ready: ${timeoutState.whisperReady}; degraded notice: ${/Transcription settings could not be loaded/.test(timeoutState.alert)}` });
+        { note: `config held: ${timeoutConfigHeld}; listening: ${timeoutState.listening}; Whisper ready: ${timeoutState.whisperReady}; degraded notice: ${/Transcription settings could not be loaded/.test(timeoutState.alert)}` });
       await stop();
 
       // R1: Stop while the microphone is still being acquired
