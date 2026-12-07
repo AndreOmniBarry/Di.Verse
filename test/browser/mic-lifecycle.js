@@ -701,19 +701,41 @@ function instrument() {
       check('trace-push-to-painted', manual.length === 20 && manual.every(t => t.screens.length >= 1 && painted.includes(t.id) && t.stagesMs.pushAck >= 0),
         { timing: { pushToPaintedMs: stats(manual.map(t => t.screens[0] && t.screens[0].afterPushMs).filter(x => x != null)), screenPaintMs: stats(manual.map(t => t.screens[0] && t.screens[0].paintMs).filter(x => x != null)) },
           note: `${manual.filter(t => t.screens.length).length}/20 pushes acknowledged by the screen, same ids on both sides: ${manual.every(t => painted.includes(t.id))}` });
-      // a spoken reference: speech heard → transcribed → detected → pushed → acknowledged → painted, one id
+      // a spoken reference: observe the real HTTP push, not a replacement of
+      // window.broadcast (classic-script global bindings need not follow that
+      // property assignment). Then independently verify that the projection
+      // rendered the reference and that its RENDER_ACK reached the Operator.
+      const spokenPushes = [];
+      const observeSpokenPush = request => {
+        if (request.method() !== 'POST' || !/\\/api\\/push(?:\\?|$)/.test(request.url())) return;
+        try {
+          const payload = JSON.parse(request.postData() || '{}');
+          if (payload.action === 'SHOW_VERSE') spokenPushes.push({
+            ref: payload.verse && payload.verse.reference,
+            why: payload.why,
+            trace: payload.trace && payload.trace.id
+          });
+        } catch (e) {}
+      };
+      op.on('request', observeSpokenPush);
       await op.evaluate(() => { autoPush = true; queue.length = 0; renderQueue(); recentlyQueued = {}; lastScreenChange = Date.now() - 60000; });
-      await op.evaluate(() => { window.__pushLog = []; if (!window.__pushLogWrapped) { window.__pushLogWrapped = true; const real = broadcast; window.broadcast = function(p) { if (p && p.action === 'SHOW_VERSE') window.__pushLog.push({ ref: p.verse.reference, tr: p.verse.translation, why: p.why, trace: p.trace && p.trace.id, at: Date.now() }); return real.apply(this, arguments); }; } });
       await op.evaluate(() => __caption('turn with me to Ephesians 2:8', true));
       await wait(2500);
-      const pushLog = await op.evaluate(() => window.__pushLog);
-      check('spoken-reference-pushed-once-not-replaced', pushLog.length === 1 && pushLog[0].ref === 'Ephesians 2:8',
-        { note: `pushes after "turn with me to Ephesians 2:8": ${JSON.stringify(pushLog.map(p => p.ref + ' (' + p.why + ')'))}` });
+      op.off('request', observeSpokenPush);
+      check('spoken-reference-pushed-once-not-replaced', spokenPushes.length === 1 && spokenPushes[0].ref === 'Ephesians 2:8',
+        { note: `SHOW_VERSE requests after the spoken reference: ${JSON.stringify(spokenPushes)}` });
+      const renderedEphesians = await scr.evaluate(() => (window.__seen || []).find(x => x.ref === 'Ephesians 2:8') || null);
+      check('spoken-reference-rendered-on-projection', !!renderedEphesians, {
+        timing: renderedEphesians ? { speechToPaintMs: renderedEphesians.at - (spokenPushes[0] && spokenPushes[0].at || 0) } : undefined,
+        note: renderedEphesians ? 'Ephesians 2:8 observed in the projection DOM' : 'Ephesians 2:8 was not observed in the projection DOM'
+      });
       const tlog2 = await op.evaluate(() => DiVerseTraceLog());
       const sp = tlog2.filter(t => t.origin === 'speech' && typeof t.stagesMs.heard === 'number').pop();
       const st = sp && sp.stagesMs, order = st && ['heard', 'transcribed', 'detectSent', 'detected', 'pushStart', 'pushAck'];
       const ordered = !!st && order.every(k => typeof st[k] === 'number') && order.every((k, i) => i === 0 || st[k] >= st[order[i - 1]]);
-      check('trace-speech-to-painted', ordered && sp.screens.length >= 1, { timing: st ? Object.assign({}, st, { painted: sp.screens[0] && sp.screens[0].afterSpeechMs }) : undefined, note: sp ? `stages ${JSON.stringify(st)}, ${sp.screens.length} screen ack(s)` : 'no speech trace' });
+      check('trace-speech-to-painted', ordered && sp.screens.length >= 1 && !!renderedEphesians,
+        { timing: st ? Object.assign({}, st, { painted: sp.screens[0] && sp.screens[0].afterSpeechMs }) : undefined,
+          note: sp ? `stages ${JSON.stringify(st)}, ${sp.screens.length} screen ack(s), projection rendered: ${!!renderedEphesians}` : 'no speech trace' });
       const blob = JSON.stringify(tlog2) + JSON.stringify(await scr.evaluate(() => DiVerseRenderLog()));
       check('trace-holds-no-wording', !/Ephesians|Psalms|turn with me|grace/i.test(blob), { note: `${blob.length} bytes of trace data, ids and milliseconds only` });
       record('trace-e2e-report', 'INFO', { timing: await op.evaluate(() => { const r = DiVerseLatencyReport(), o = {}; Object.keys(r).filter(k => k.indexOf('e2e.') === 0).forEach(k => o[k] = r[k]); return o; }) });
