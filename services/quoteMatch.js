@@ -110,7 +110,8 @@ function prepareExactFts(db) {
   try {
     db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS temp.diverse_exact_verses USING fts5(
       translation UNINDEXED, book UNINDEXED, book_num UNINDEXED,
-      chapter UNINDEXED, verse UNINDEXED, verse_end UNINDEXED, text,
+      chapter UNINDEXED, verse UNINDEXED, verse_end UNINDEXED,
+      text, original_text UNINDEXED,
       tokenize = 'unicode61 remove_diacritics 2'
     )`);
     exactFtsAvailable = true;
@@ -134,10 +135,10 @@ function indexExactTranslation(db, code) {
     // Normalise apostrophes the same way as exactWords(); unicode61 handles
     // punctuation, case and accents. Metadata columns are unindexed.
     db.prepare(`INSERT INTO temp.diverse_exact_verses
-        (translation, book, book_num, chapter, verse, verse_end, text)
+        (translation, book, book_num, chapter, verse, verse_end, text, original_text)
       SELECT translation, book, book_num, chapter, verse,
         COALESCE(NULLIF(verse_end, 0), verse),
-        replace(replace(text, char(39), ''), char(8217), '')
+        replace(replace(text, char(39), ''), char(8217), ''), text
       FROM verses
       WHERE translation = ?
         AND COALESCE(substr(source, 1, 3), '') != 'ai_'
@@ -164,7 +165,7 @@ function matchWithExactFts(needle, code, limit) {
   if (!indexExactTranslation(db, code)) return null;
   try {
     const phrase = '"' + needle.join(' ') + '"';
-    const rows = db.prepare(`SELECT book, chapter, verse, verse_end, text
+    const rows = db.prepare(`SELECT book, chapter, verse, verse_end, original_text
       FROM temp.diverse_exact_verses
       WHERE diverse_exact_verses MATCH ? AND translation = ?
       ORDER BY book_num, chapter, verse
@@ -172,7 +173,7 @@ function matchWithExactFts(needle, code, limit) {
     return rows.map(row => {
       const result = {
         book: row.book, chapter: row.chapter, verse: Number(row.verse),
-        verseEnd: Number(row.verse_end || row.verse), text: row.text,
+        verseEnd: Number(row.verse_end || row.verse), text: row.original_text,
         translation: code,
       };
       result.reference = result.book + ' ' + result.chapter + ':' + result.verse +
