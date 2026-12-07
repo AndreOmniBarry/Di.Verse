@@ -707,13 +707,14 @@ function instrument() {
       // rendered the reference and that its RENDER_ACK reached the Operator.
       const spokenPushes = [];
       const observeSpokenPush = request => {
-        if (request.method() !== 'POST' || !/\\/api\\/push(?:\\?|$)/.test(request.url())) return;
+        if (request.method() !== 'POST' || request.url().indexOf('/api/push') < 0) return;
         try {
           const payload = JSON.parse(request.postData() || '{}');
           if (payload.action === 'SHOW_VERSE') spokenPushes.push({
             ref: payload.verse && payload.verse.reference,
             why: payload.why,
-            trace: payload.trace && payload.trace.id
+            trace: payload.trace && payload.trace.id,
+            at: Date.now()
           });
         } catch (e) {}
       };
