@@ -424,25 +424,30 @@ function instrument() {
       // microphone readiness. Hold the settings response while the worklet
       // loads; the audio graph and live captions should still become active.
       await reset();
-      await op.evaluate(() => { __hold.config = 1; });
+      await op.evaluate(() => { __hold.config = 1; __cap.startDelay = 350; });
       const startClicked = await clickButton(); // real user activation, not page.evaluate()
       const configHeld = await until(() => __held.config.length === 1, 3000);
-      const readyWithoutConfig = await until(() => isListening, 3000);
+      // Listening may become active before Chrome finishes its own caption
+      // startup. Require the fake recognizer's actual onstart callback, not
+      // just the existence of a SpeechRecognition object.
+      const readyWithoutConfig = await until(() => isListening && __cap.live === recognition, 3000);
       const beforeConfigRelease = await op.evaluate(() => ({
         listening: isListening,
         heldConfig: __held.config.length,
         liveTracks: __liveTracks(),
         contexts: __openContexts(),
         audioRunning: __mic.contexts.some(ctx => ctx.state === 'running'),
-        captions: !!recognition
+        captionObject: !!recognition,
+        captionsStarted: !!recognition && __cap.live === recognition,
+        captionStartDelayMs: 350
       }));
       await op.evaluate(() => __release('config'));
       await until(() => __held.config.length === 0);
       check('mic-start-does-not-wait-for-transcription-config',
         startClicked && configHeld && readyWithoutConfig && beforeConfigRelease.listening &&
         beforeConfigRelease.heldConfig === 1 && beforeConfigRelease.liveTracks === 1 &&
-        beforeConfigRelease.contexts === 1 && beforeConfigRelease.audioRunning && beforeConfigRelease.captions,
-        { note: `config response held: ${beforeConfigRelease.heldConfig}; listening: ${beforeConfigRelease.listening}; tracks: ${beforeConfigRelease.liveTracks}; AudioContexts: ${beforeConfigRelease.contexts}; audio running: ${beforeConfigRelease.audioRunning}; live captions: ${beforeConfigRelease.captions}` });
+        beforeConfigRelease.contexts === 1 && beforeConfigRelease.audioRunning && beforeConfigRelease.captionObject && beforeConfigRelease.captionsStarted,
+        { note: `config response held: ${beforeConfigRelease.heldConfig}; listening: ${beforeConfigRelease.listening}; tracks: ${beforeConfigRelease.liveTracks}; AudioContexts: ${beforeConfigRelease.contexts}; audio running: ${beforeConfigRelease.audioRunning}; caption object: ${beforeConfigRelease.captionObject}; caption onstart fired: ${beforeConfigRelease.captionsStarted} after ${beforeConfigRelease.captionStartDelayMs} ms` });
       await stop();
 
       // A settings endpoint that never responds must also settle cleanly:
