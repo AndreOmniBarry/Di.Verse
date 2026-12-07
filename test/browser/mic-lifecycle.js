@@ -443,6 +443,34 @@ function instrument() {
         { note: `config response held: ${beforeConfigRelease.heldConfig}; listening: ${beforeConfigRelease.listening}; tracks: ${beforeConfigRelease.liveTracks}; AudioContexts: ${beforeConfigRelease.contexts}; live captions: ${beforeConfigRelease.captions}` });
       await stop();
 
+      // A settings endpoint that never responds must also settle cleanly:
+      // listening remains active, the Whisper path is marked unavailable,
+      // and the operator receives a clear degraded-mode notice after 5 s.
+      await reset();
+      await op.evaluate(() => { __hold.config = 1; toggleListening(); });
+      const timeoutConfigHeld = await until(() => __held.config.length === 1, 3000);
+      const timeoutListenReady = await until(() => isListening, 3000);
+      const configTimedOut = await op.waitForFunction(
+        () => configResolved && !whisperReady,
+        null,
+        { timeout: 7000 }
+      ).then(() => true, () => false);
+      const timeoutState = await op.evaluate(() => ({
+        listening: isListening,
+        configResolved,
+        whisperReady,
+        alert: document.getElementById('alertContainer').textContent
+      }));
+      // Release the deliberately-held mock request before leaving this test.
+      await op.evaluate(() => __release('config'));
+      check('mic-config-timeout-degrades-without-stopping-listening',
+        timeoutConfigHeld && timeoutListenReady && configTimedOut &&
+        timeoutState.listening && timeoutState.configResolved &&
+        !timeoutState.whisperReady &&
+        /Transcription settings could not be loaded/.test(timeoutState.alert),
+        { note: `config held: ${timeoutConfigHeld}; listening: ${timeoutState.listening}; config resolved: ${timeoutState.configResolved}; Whisper ready: ${timeoutState.whisperReady}; degraded notice: ${/Transcription settings could not be loaded/.test(timeoutState.alert)}` });
+      await stop();
+
       // R1: Stop while the microphone is still being acquired
       await reset();
       let base = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
