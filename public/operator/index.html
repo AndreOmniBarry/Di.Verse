@@ -2060,7 +2060,7 @@ function setApiStatus(state, message) {
     var configStarted = performance.now();
     // Do not let a local transcription-settings request delay microphone
     // readiness. Start with Groq's minimum billable chunk size and a short
-    // initial maximum; the real provider settings are applied to the running
+    // Groq-safe chunk window; the real provider settings are applied to the running
     // worklet as soon as this request completes.
     var startupChunk = { minSeconds: 6, maxSeconds: 20 };
     var tconf = { provider: null, chunk: startupChunk };
