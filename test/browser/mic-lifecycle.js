@@ -420,6 +420,29 @@ function instrument() {
     async function raceScenarios() {
       await op.evaluate(() => { window.__guardWas = typeof startClickGuardMs === 'number' ? startClickGuardMs : null; if (window.__guardWas !== null) startClickGuardMs = 0; });
 
+      // Configuration is useful for Whisper chunking, but it must not gate
+      // microphone readiness. Hold the settings response while the worklet
+      // loads; the audio graph and live captions should still become active.
+      await reset();
+      await op.evaluate(() => { __hold.config = 1; toggleListening(); });
+      const configHeld = await until(() => __held.config.length === 1, 3000);
+      const readyWithoutConfig = await until(() => isListening, 3000);
+      const beforeConfigRelease = await op.evaluate(() => ({
+        listening: isListening,
+        heldConfig: __held.config.length,
+        liveTracks: __liveTracks(),
+        contexts: __openContexts(),
+        captions: !!recognition
+      }));
+      await op.evaluate(() => __release('config'));
+      await until(() => __held.config.length === 0);
+      check('mic-start-does-not-wait-for-transcription-config',
+        configHeld && readyWithoutConfig && beforeConfigRelease.listening &&
+        beforeConfigRelease.heldConfig === 1 && beforeConfigRelease.liveTracks === 1 &&
+        beforeConfigRelease.contexts === 1 && beforeConfigRelease.captions,
+        { note: `config response held: ${beforeConfigRelease.heldConfig}; listening: ${beforeConfigRelease.listening}; tracks: ${beforeConfigRelease.liveTracks}; AudioContexts: ${beforeConfigRelease.contexts}; live captions: ${beforeConfigRelease.captions}` });
+      await stop();
+
       // R1: Stop while the microphone is still being acquired
       await reset();
       let base = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
