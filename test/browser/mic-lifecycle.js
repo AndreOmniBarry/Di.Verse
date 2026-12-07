@@ -424,7 +424,8 @@ function instrument() {
       // microphone readiness. Hold the settings response while the worklet
       // loads; the audio graph and live captions should still become active.
       await reset();
-      await op.evaluate(() => { __hold.config = 1; toggleListening(); });
+      await op.evaluate(() => { __hold.config = 1; });
+      const startClicked = await clickButton(); // real user activation, not page.evaluate()
       const configHeld = await until(() => __held.config.length === 1, 3000);
       const readyWithoutConfig = await until(() => isListening, 3000);
       const beforeConfigRelease = await op.evaluate(() => ({
@@ -438,7 +439,7 @@ function instrument() {
       await op.evaluate(() => __release('config'));
       await until(() => __held.config.length === 0);
       check('mic-start-does-not-wait-for-transcription-config',
-        configHeld && readyWithoutConfig && beforeConfigRelease.listening &&
+        startClicked && configHeld && readyWithoutConfig && beforeConfigRelease.listening &&
         beforeConfigRelease.heldConfig === 1 && beforeConfigRelease.liveTracks === 1 &&
         beforeConfigRelease.contexts === 1 && beforeConfigRelease.audioRunning && beforeConfigRelease.captions,
         { note: `config response held: ${beforeConfigRelease.heldConfig}; listening: ${beforeConfigRelease.listening}; tracks: ${beforeConfigRelease.liveTracks}; AudioContexts: ${beforeConfigRelease.contexts}; audio running: ${beforeConfigRelease.audioRunning}; live captions: ${beforeConfigRelease.captions}` });
@@ -448,7 +449,8 @@ function instrument() {
       // listening remains active, the Whisper path is marked unavailable,
       // and the operator receives a clear degraded-mode notice after 5 s.
       await reset();
-      await op.evaluate(() => { __hold.config = 1; toggleListening(); });
+      await op.evaluate(() => { __hold.config = 1; });
+      const timeoutStartClicked = await clickButton();
       const timeoutConfigHeld = await until(() => __held.config.length === 1, 3000);
       const timeoutListenReady = await until(() => isListening, 3000);
       const configTimedOut = await op.waitForFunction(
@@ -465,7 +467,7 @@ function instrument() {
       // Release the deliberately-held mock request before leaving this test.
       await op.evaluate(() => __release('config'));
       check('mic-config-timeout-degrades-without-stopping-listening',
-        timeoutConfigHeld && timeoutListenReady && configTimedOut &&
+        timeoutStartClicked && timeoutConfigHeld && timeoutListenReady && configTimedOut &&
         timeoutState.listening && !timeoutState.whisperReady &&
         /Transcription settings could not be loaded/.test(timeoutState.alert),
         { note: `config held: ${timeoutConfigHeld}; listening: ${timeoutState.listening}; Whisper ready: ${timeoutState.whisperReady}; degraded notice: ${/Transcription settings could not be loaded/.test(timeoutState.alert)}` });
