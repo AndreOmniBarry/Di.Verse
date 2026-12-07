@@ -1,0 +1,69 @@
+name: Di.Verse delayed translation response guard
+
+on:
+  push:
+    branches:
+      - assistant/late-translation-guard-v1.12.1-final
+  pull_request:
+    branches:
+      - claude/critical-reliability-v1.12.1
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Node and API regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install SQLite command-line tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes sqlite3
+      - name: Install dependencies
+        run: npm ci --omit=optional
+      - name: Seed public-domain starter translations
+        run: npm run seed
+      - name: Run unit and API tests
+        run: npm test
+
+  delayed-edition-browser:
+    name: Delayed edition upgrade and stale-response browser regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install SQLite command-line tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes sqlite3
+      - name: Install dependencies
+        run: npm ci --omit=optional
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Seed public-domain starter translations
+        run: npm run seed
+      - name: Run delayed-edition regression
+        run: npm run test:browser -- late-edition-upgrade
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: late-edition-upgrade-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: qa-output/browser/
+          if-no-files-found: warn
+          retention-days: 30
