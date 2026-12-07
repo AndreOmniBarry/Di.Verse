@@ -96,7 +96,18 @@ jobs:
           file "$APP/Contents/Resources/node-arm64/node" | grep -q 'arm64'
           # Actually launch the packaged Intel runtime on this Intel runner.
           # This verifies more than the architecture label in the archive.
-          "$APP/Contents/Resources/node-x64/node" --version
+          NODE_X64="$APP/Contents/Resources/node-x64/node"
+          "$NODE_X64" --version
+          # Verify the actual Intel Node executable's Mach-O minimum OS.
+          # The Info.plist alone cannot guarantee that a future Node 22 update
+          # has not raised its deployment target above the supported Big Sur floor.
+          NODE_MINIMUM="$(otool -l "$NODE_X64" | awk '
+            /cmd LC_BUILD_VERSION/ { build=1; next }
+            /cmd LC_VERSION_MIN_MACOSX/ { legacy=1; next }
+            build && /minos / { print $2; exit }
+            legacy && /version / { print $2; exit }
+          ')"
+          test "$NODE_MINIMUM" = "11.0"
 
           # Boot the extracted production app with an isolated writable data
           # folder and the Bible database shipped inside the bundle.
