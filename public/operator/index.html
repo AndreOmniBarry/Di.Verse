@@ -1907,6 +1907,9 @@ function setApiStatus(state, message) {
   // have not committed yet. stopListening() releases them at once (Stop, or a
   // newer start). Each handle releases only its own attempt's resources.
   var pendingStartups = [];
+// Configuration fetches may outlive the startup function after capture commits.
+// Track them by session so Stop can abort the active session as well.
+var configRequests = {};
   function startInProgress() { return startingSession !== 0 && startingSession === sessionId; }
   async function toggleListening() {
     if (remoteAudioBridgeConnected) {
@@ -2035,9 +2038,16 @@ function setApiStatus(state, message) {
     var stale = function() { return sessionId !== mySession; };
     var stream = null, ctx = null;
     var configAbort = null, configTimeoutId = null;
+    function forgetConfigRequest() {
+      if (configTimeoutId) { clearTimeout(configTimeoutId); configTimeoutId = null; }
+      if (configRequests[mySession] === configAbort) delete configRequests[mySession];
+      configAbort = null;
+    }
     function releaseOwn() {   // idempotent; touches only this attempt's locals
       if (configTimeoutId) { clearTimeout(configTimeoutId); configTimeoutId = null; }
-      if (configAbort) { try { configAbort.abort(); } catch (e) {} configAbort = null; }
+      if (configAbort) { try { configAbort.abort(); } catch (e) {} }
+      if (configRequests[mySession] === configAbort) delete configRequests[mySession];
+      configAbort = null;
       if (ctx) { try { ctx.close(); } catch (e) {} ctx = null; }
       if (stream) { try { stream.getTracks().forEach(function(t) { t.onended = null; t.stop(); }); } catch (e) {} stream = null; }
     }
@@ -2073,6 +2083,7 @@ function setApiStatus(state, message) {
     // the five-second timeout until getUserMedia resolves. A slow human
     // permission decision is not a transcription-provider failure.
     configAbort = typeof AbortController === 'function' ? new AbortController() : null;
+    if (configAbort) configRequests[mySession] = configAbort;
     var configFetch = fetch('/api/transcribe/config', configAbort ? { signal: configAbort.signal } : undefined).then(function(r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
@@ -2134,7 +2145,7 @@ function setApiStatus(state, message) {
         }, 5000);
       });
       configPromise = Promise.race([configFetch, configTimeout]).then(function(config) {
-        clearTimeout(configTimeoutId);
+        forgetConfigRequest();
         if (stale()) return tconf;
         tconf = config || tconf;
         configResolved = true;
@@ -2147,7 +2158,7 @@ function setApiStatus(state, message) {
         }
         return tconf;
       }).catch(function(err) {
-        clearTimeout(configTimeoutId);
+        forgetConfigRequest();
         if (!stale()) {
           configResolved = true;
           tconf = { provider: null, chunk: startupChunk };
@@ -2331,6 +2342,14 @@ function setApiStatus(state, message) {
   function stopListening() {
     isListening = false;
     sessionId++;
+    // Stop also owns any configuration request that is still pending after
+    // the microphone/worklet committed. The startup handle is no longer in
+    // pendingStartups then, so abort these session-scoped requests explicitly.
+    Object.keys(configRequests).forEach(function(key) {
+      var controller = configRequests[key];
+      delete configRequests[key];
+      if (controller) { try { controller.abort(); } catch (e) {} }
+    });
     // every pending startup is now stale: release what each one owns, now
     // (they hold nothing of the committed session)
     pendingStartups.splice(0).forEach(function(h) { h.release(); });
