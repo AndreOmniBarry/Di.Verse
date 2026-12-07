@@ -168,7 +168,7 @@ function matchWithExactFts(needle, code, limit) {
     const rows = db.prepare(`SELECT book, chapter, verse, verse_end, original_text
       FROM temp.diverse_exact_verses
       WHERE diverse_exact_verses MATCH ? AND translation = ?
-      ORDER BY book_num, chapter, verse
+      ORDER BY CAST(book_num AS INTEGER), CAST(chapter AS INTEGER), CAST(verse AS INTEGER)
       LIMIT ?`).all(phrase, code, limit);
     return rows.map(row => {
       const result = {
