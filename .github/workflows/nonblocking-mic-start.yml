@@ -77,7 +77,15 @@ jobs:
           unzip -t "$MAC_ZIP"
           unzip -t "$WIN_ZIP"
           TMP="$(mktemp -d)"
-          trap 'rm -rf "$TMP"' EXIT
+          SERVER_PID=""
+          cleanup() {
+            if [[ -n "$SERVER_PID" ]]; then
+              kill "$SERVER_PID" 2>/dev/null || true
+              wait "$SERVER_PID" 2>/dev/null || true
+            fi
+            rm -rf "$TMP"
+          }
+          trap cleanup EXIT
           unzip -q "$MAC_ZIP" -d "$TMP/mac"
           APP="$TMP/mac/Di.Verse.app"
           test -x "$APP/Contents/MacOS/Di.Verse"
@@ -89,6 +97,45 @@ jobs:
           # Actually launch the packaged Intel runtime on this Intel runner.
           # This verifies more than the architecture label in the archive.
           "$APP/Contents/Resources/node-x64/node" --version
+
+          # Boot the extracted production app with an isolated writable data
+          # folder and the Bible database shipped inside the bundle.
+          mkdir -p "$TMP/data"
+          PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+          export DIVERSE_DATA="$TMP/data"
+          export DIVERSE_BUNDLED_DB="$APP/Contents/Resources/bible.db"
+          export DIVERSE_NO_BROWSER=1
+          export DIVERSE_STATE_FILE="$TMP/data/db/screen-state.json"
+          export PORT VMIX_URL=
+          export GROQ_API_KEY= OPENAI_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY= APIBIBLE_KEY=
+          "$APP/Contents/Resources/node-x64/node" "$APP/Contents/Resources/app/server.js" > "$TMP/server.log" 2>&1 &
+          SERVER_PID=$!
+          READY=0
+          for attempt in $(seq 1 80); do
+            if curl -fsS --max-time 1 "http://127.0.0.1:$PORT/api/version" > "$TMP/version.json"; then
+              READY=1
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              cat "$TMP/server.log"
+              exit 1
+            fi
+            sleep 0.25
+          done
+          if [[ "$READY" != "1" ]]; then
+            cat "$TMP/server.log"
+            echo "Packaged Intel Di.Verse server did not become ready."
+            exit 1
+          fi
+          grep -q '"version"' "$TMP/version.json"
+          curl -fsS --max-time 3 "http://127.0.0.1:$PORT/operator" > /dev/null
+          curl -fsS --max-time 3 "http://127.0.0.1:$PORT/projection" > /dev/null
+          curl -fsS --max-time 3 "http://127.0.0.1:$PORT/preacher" > /dev/null
+          echo "Packaged Intel app smoke test passed: API, Operator, Projection and Preacher routes responded."
+          kill "$SERVER_PID"
+          wait "$SERVER_PID" || true
+          SERVER_PID=""
+
           unzip -q "$WIN_ZIP" -d "$TMP/windows"
           test -f "$TMP/windows/Di.Verse/node/node.exe"
           echo "Verified Di.Verse v${VERSION}: macOS 11+ Intel x64 + Apple Silicon arm64, Windows x64."
