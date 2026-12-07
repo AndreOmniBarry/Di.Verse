@@ -69,9 +69,9 @@ test('first useful utterance flushes promptly, then Groq batching resumes', () =
     data: { type: 'CONFIG', chunk: { minSeconds: 6, maxSeconds: 20 } }
   });
 
-  feed(processor, rate, 3.2, 0.04);
+  feed(processor, rate, 1.2, 0.04);
   feed(processor, rate, 0.8, 0);
-  assert.equal(chunksOf(processor).length, 1, 'the first short scripture sample is sent after its natural pause');
+  assert.equal(chunksOf(processor).length, 1, 'the first short scripture reference is sent after its natural pause');
 
   feed(processor, rate, 3.2, 0.04);
   feed(processor, rate, 0.8, 0);

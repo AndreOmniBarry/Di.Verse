@@ -31,7 +31,7 @@ class PCMProcessor extends AudioWorkletProcessor {
     // the opening scripture is not held while six seconds of speech accrues.
     // After that one request, restore the provider's normal batching threshold.
     this._firstChunkPending = true;
-    this._minSeconds = Math.min(this._configuredMinSeconds, DEFAULT_MIN_SECONDS);
+    this._minSeconds = Math.min(this._configuredMinSeconds, 1.5);
     this._maxSeconds = opts.maxSeconds || DEFAULT_MAX_SECONDS;
     this._ratio = sampleRate / OUT_RATE; // `sampleRate` is a worklet global
     this._pos = 0;                       // fractional read position for resampling
