@@ -2062,7 +2062,7 @@ function setApiStatus(state, message) {
     // readiness. Start with Groq's minimum billable chunk size and a short
     // initial maximum; the real provider settings are applied to the running
     // worklet as soon as this request completes.
-    var startupChunk = { minSeconds: 6, maxSeconds: 8 };
+    var startupChunk = { minSeconds: 6, maxSeconds: 20 };
     var tconf = { provider: null, chunk: startupChunk };
     var configResolved = false;
     whisperReady = false;
