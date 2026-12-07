@@ -287,5 +287,10 @@ function match(text) {
 
 module.exports = {
   match, matchInTranslation, invalidateTranslation, invalidateAllTranslations, warmUp, words,
-  _reset: () => { verses = null; index = null; exactIndexes.clear(); }
+  _reset: () => {
+    verses = null; index = null;
+    invalidateAllTranslations();
+    exactFtsDb = null;
+    exactFtsAvailable = null;
+  }
 };
