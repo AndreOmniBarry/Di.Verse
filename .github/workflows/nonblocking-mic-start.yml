@@ -1,12 +1,14 @@
 name: Di.Verse non-blocking microphone startup
 
 on:
-  push:
-    branches:
-      - fix/nonblocking-mic-start-v1.12.1
   pull_request:
     branches:
       - claude/critical-reliability-v1.12.1
+
+# Only the newest commit on this PR needs to consume runner time.
+concurrency:
+  group: nonblocking-mic-start-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
