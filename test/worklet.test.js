@@ -58,6 +58,24 @@ test('worklet keeps a spoken phrase intact until a natural pause and emits 16 kH
   assert.ok(pcm.some(sample => Math.abs(sample) > 1000), 'speech samples remain in the PCM output');
 });
 
+test('worklet accepts provider chunk settings after microphone capture has started', () => {
+  const rate = 48000;
+  const processor = createProcessor(rate, { minSeconds: 6, maxSeconds: 20 });
+
+  // Simulate /api/transcribe/config resolving after the processor is already
+  // running. The settings must update this live instance without a rebuild.
+  assert.equal(typeof processor.port.onmessage, 'function');
+  processor.port.onmessage({
+    data: { type: 'CONFIG', chunk: { minSeconds: 2.5, maxSeconds: 8 } }
+  });
+
+  feed(processor, rate, 3.2, 0.04);
+  feed(processor, rate, 0.8, 0);
+  const chunks = processor.port.messages.filter(message => message.pcm instanceof ArrayBuffer);
+  assert.equal(chunks.length, 1, 'the updated minimum allows a natural-pause chunk');
+  assert.equal(chunks[0].sampleRate, 16000);
+});
+
 test('worklet downmixes a voice on the right channel instead of dropping it', () => {
   const rate = 44100;
   const processor = createProcessor(rate, { minSeconds: 2.5, maxSeconds: 8 });
