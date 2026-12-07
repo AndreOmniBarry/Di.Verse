@@ -2034,7 +2034,10 @@ function setApiStatus(state, message) {
     try { fetch('/api/detect/reset', { method: 'POST' }).catch(function() {}); } catch (e) {}
     var stale = function() { return sessionId !== mySession; };
     var stream = null, ctx = null;
+    var configAbort = null, configTimeoutId = null;
     function releaseOwn() {   // idempotent; touches only this attempt's locals
+      if (configTimeoutId) { clearTimeout(configTimeoutId); configTimeoutId = null; }
+      if (configAbort) { try { configAbort.abort(); } catch (e) {} configAbort = null; }
       if (ctx) { try { ctx.close(); } catch (e) {} ctx = null; }
       if (stream) { try { stream.getTracks().forEach(function(t) { t.onended = null; t.stop(); }); } catch (e) {} stream = null; }
     }
@@ -2069,8 +2072,7 @@ function setApiStatus(state, message) {
     // Fetch settings in parallel with the permission prompt, but do not start
     // the five-second timeout until getUserMedia resolves. A slow human
     // permission decision is not a transcription-provider failure.
-    var configAbort = typeof AbortController === 'function' ? new AbortController() : null;
-    var configTimeoutId = null;
+    configAbort = typeof AbortController === 'function' ? new AbortController() : null;
     var configFetch = fetch('/api/transcribe/config', configAbort ? { signal: configAbort.signal } : undefined).then(function(r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
