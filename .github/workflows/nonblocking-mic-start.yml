@@ -40,7 +40,9 @@ jobs:
     needs:
       - tests
       - browser
-    runs-on: macos-15
+    # Build and execute the shipped Intel runtime on an Intel host.
+    # macos-15 without the -intel suffix is Apple Silicon (arm64).
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - name: Check out source
@@ -82,6 +84,9 @@ jobs:
           test "$(plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist")" = "11.0"
           file "$APP/Contents/Resources/node-x64/node" | grep -q 'x86_64'
           file "$APP/Contents/Resources/node-arm64/node" | grep -q 'arm64'
+          # Actually launch the packaged Intel runtime on this Intel runner.
+          # This verifies more than the architecture label in the archive.
+          "$APP/Contents/Resources/node-x64/node" --version
           unzip -q "$WIN_ZIP" -d "$TMP/windows"
           test -f "$TMP/windows/Di.Verse/node/node.exe"
           echo "Verified Di.Verse v${VERSION}: macOS 11+ Intel x64 + Apple Silicon arm64, Windows x64."
