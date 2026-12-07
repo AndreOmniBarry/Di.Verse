@@ -455,6 +455,30 @@ function instrument() {
         { note: `config response held: ${beforeConfigRelease.heldConfig}; listening: ${beforeConfigRelease.listening}; tracks: ${beforeConfigRelease.liveTracks}; AudioContexts: ${beforeConfigRelease.contexts}; audio running: ${beforeConfigRelease.audioRunning}; caption object: ${beforeConfigRelease.captionObject}; caption onstart fired: ${beforeConfigRelease.captionsStarted} after ${beforeConfigRelease.captionStartDelayMs} ms` });
       await stop();
 
+      // Stop after audio capture has committed must still abort its outstanding
+      // settings request and clear that request's timeout.
+      await reset();
+      await op.evaluate(() => { __hold.config = 1; });
+      const committedStartClicked = await clickButton();
+      const committedConfigHeld = await until(() => __held.config.length === 1, 3000);
+      const committedListening = await until(() => isListening, 3000);
+      const committedSignalBeforeStop = await op.evaluate(() => {
+        const signal = __configSignals[__configSignals.length - 1];
+        return !!signal && !signal.aborted;
+      });
+      const stopCommittedClicked = await clickButton();
+      const committedSignalAborted = await op.evaluate(() => {
+        const signal = __configSignals[__configSignals.length - 1];
+        return !!signal && signal.aborted;
+      });
+      await op.evaluate(() => __release('config'));
+      await until(() => __held.config.length === 0);
+      check('stop-aborts-config-after-capture-commits',
+        committedStartClicked && committedConfigHeld && committedListening && committedSignalBeforeStop &&
+        stopCommittedClicked && committedSignalAborted,
+        { note: `capture ready: ${committedListening}; config held: ${committedConfigHeld}; signal active before Stop: ${committedSignalBeforeStop}; signal aborted at Stop: ${committedSignalAborted}` });
+      await stop();
+
       // A human permission decision may take longer than the settings timeout.
       // Do not report Whisper/config failure while the microphone request is
       // still waiting for the browser permission prompt.
