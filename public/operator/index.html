@@ -1907,6 +1907,9 @@ function setApiStatus(state, message) {
   // have not committed yet. stopListening() releases them at once (Stop, or a
   // newer start). Each handle releases only its own attempt's resources.
   var pendingStartups = [];
+// Configuration fetches may outlive the startup function after capture commits.
+// Track them by session so Stop can abort the active session as well.
+var configRequests = {};
   function startInProgress() { return startingSession !== 0 && startingSession === sessionId; }
   async function toggleListening() {
     if (remoteAudioBridgeConnected) {
@@ -2034,7 +2037,26 @@ function setApiStatus(state, message) {
     try { fetch('/api/detect/reset', { method: 'POST' }).catch(function() {}); } catch (e) {}
     var stale = function() { return sessionId !== mySession; };
     var stream = null, ctx = null;
+    var configAbort = null, configTimeoutId = null, configRequestHandle = null;
+    function cancelConfigRequest() {
+      if (configTimeoutId) { clearTimeout(configTimeoutId); configTimeoutId = null; }
+      if (configAbort) { try { configAbort.abort(); } catch (e) {} }
+    }
+    function forgetConfigRequest() {
+      cancelConfigRequest();
+      if (configRequests[mySession] === configRequestHandle) delete configRequests[mySession];
+      configAbort = null;
+      configRequestHandle = null;
+    }
     function releaseOwn() {   // idempotent; touches only this attempt's locals
+      if (configRequests[mySession] === configRequestHandle && configRequestHandle) {
+        delete configRequests[mySession];
+        configRequestHandle.cancel();
+      } else {
+        cancelConfigRequest();
+      }
+      configAbort = null;
+      configRequestHandle = null;
       if (ctx) { try { ctx.close(); } catch (e) {} ctx = null; }
       if (stream) { try { stream.getTracks().forEach(function(t) { t.onended = null; t.stop(); }); } catch (e) {} stream = null; }
     }
@@ -2058,9 +2080,54 @@ function setApiStatus(state, message) {
     var clearPermissionTimers = function() { clearTimeout(permissionHint); clearTimeout(permissionGiveUp); };
     var startupAt = performance.now();
     var configStarted = performance.now();
-    var configPromise = fetch('/api/transcribe/config').then(function(r) { return r.json(); }).then(function(config) { dvLatencyRecord('mic.config.fetch', performance.now()-configStarted); return config; }).catch(function() { dvLatencyRecord('mic.config.fetch', performance.now()-configStarted); return { chunk: {} }; });
+    // Do not let a local transcription-settings request delay microphone
+    // readiness. Start with Groq's minimum billable chunk size and a short
+    // Groq-safe chunk window; the real provider settings are applied to the running
+    // worklet as soon as this request completes.
+    var startupChunk = { minSeconds: 6, maxSeconds: 20 };
+    var tconf = { provider: null, chunk: startupChunk };
+    var configResolved = false;
+    whisperReady = false;
+    // Fetch settings in parallel with the permission prompt, but do not start
+    // the five-second timeout until getUserMedia resolves. A slow human
+    // permission decision is not a transcription-provider failure.
+    configAbort = typeof AbortController === 'function' ? new AbortController() : null;
+    configRequestHandle = { cancel: cancelConfigRequest };
+    configRequests[mySession] = configRequestHandle;
+    var configFetch = fetch('/api/transcribe/config', configAbort ? { signal: configAbort.signal } : undefined).then(function(r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function(config) {
+      dvLatencyRecord('mic.config.fetch', performance.now()-configStarted);
+      return config;
+    }, function(err) {
+      dvLatencyRecord('mic.config.fetch', performance.now()-configStarted);
+      throw err;
+    });
+    // The response can fail while the permission prompt is still open. Mark
+    // the rejection handled now; the same promise is raced after permission
+    // resolves, where the operator can be told about a real settings failure.
+    configFetch.catch(function() {});
+    var configPromise = null;
 
     try {
+      // Create and request AudioContext activation in the Start-click call
+      // stack, before the asynchronous permission prompt can consume the
+      // browser's transient user activation. Retry after getUserMedia in
+      // case Chrome suspended the context while its permission UI was open.
+      var ctxStarted = performance.now();
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      dvLatencyRecord('mic.audioContext.create', performance.now()-ctxStarted);
+      var ctxResumeStarted = performance.now();
+      var ctxResumePromise = Promise.resolve();
+      if (ctx.state !== 'running') {
+        try {
+          ctxResumePromise = ctx.resume().catch(function() { return null; });
+        } catch (resumeError) {
+          ctxResumePromise = Promise.resolve(null);
+        }
+      }
+
       var audioInputId = document.getElementById('audioInputSelect').value || loadPref('audioInput') || '';
       var audioConstraints = {
         channelCount: 1,
@@ -2078,6 +2145,42 @@ function setApiStatus(state, message) {
       clearPermissionTimers();
       dvLatencyRecord('mic.getUserMedia', performance.now()-gumStarted);
       if (stale()) { releaseOwn(); return; }               // Stop (or a newer start) while the microphone was opening
+
+      // Permission is now granted. Only from this point does a slow or failed
+      // settings endpoint count toward the five-second degraded-mode timeout.
+      var configTimeout = new Promise(function(resolve, reject) {
+        configTimeoutId = setTimeout(function() {
+          if (configAbort) { try { configAbort.abort(); } catch (e) {} }
+          reject(new Error('Transcription settings request timed out after 5000 ms'));
+        }, 5000);
+      });
+      configPromise = Promise.race([configFetch, configTimeout]).then(function(config) {
+        forgetConfigRequest();
+        if (stale()) return tconf;
+        tconf = config || tconf;
+        configResolved = true;
+        whisperReady = !!tconf.provider;
+        if (!tconf.provider) reportProblem('No listening key yet — add a free Groq key in Settings (top right)');
+        // The worklet may already be processing audio. Update it in place,
+        // without stopping capture or discarding the first utterance.
+        if (workletNode && sessionId === mySession) {
+          workletNode.port.postMessage({ type: 'CONFIG', chunk: tconf.chunk || startupChunk });
+        }
+        return tconf;
+      }).catch(function(err) {
+        forgetConfigRequest();
+        if (!stale()) {
+          configResolved = true;
+          tconf = { provider: null, chunk: startupChunk };
+          whisperReady = false;
+          reportProblem('Transcription settings could not be loaded. Live captions and manual search remain available.');
+          if (workletNode && sessionId === mySession) {
+            workletNode.port.postMessage({ type: 'CONFIG', chunk: startupChunk });
+          }
+        }
+        return tconf;
+      });
+
       var refreshStarted = performance.now();
       refreshAudioInputs().then(function() { dvLatencyRecord('mic.deviceRefresh', performance.now()-refreshStarted); });
       var inputTrack = stream.getAudioTracks()[0];
@@ -2087,28 +2190,39 @@ function setApiStatus(state, message) {
         appendTranscription('[ Audio input: ' + inputName + (inputSettings.sampleRate ? ' · ' + inputSettings.sampleRate + ' Hz' : '') + ' ]', false, true);
       }
 
-      // Native rate; the worklet downsamples to 16 kHz itself
-      var ctxStarted = performance.now();
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      dvLatencyRecord('mic.audioContext.create', performance.now()-ctxStarted);
+      // The AudioContext was created and activation requested directly
+      // from Start above. Wait for that attempt, then retry once after the
+      // microphone permission prompt if Chrome had suspended it meanwhile.
+      await ctxResumePromise;
+      if (stale()) { releaseOwn(); return; }
+      if (ctx.state !== 'running') await ctx.resume();
+      dvLatencyRecord('mic.audioContext.resume', performance.now()-ctxResumeStarted);
+      if (ctx.state !== 'running') throw new Error('The browser audio engine did not enter the running state');
 
+      // Native rate; the worklet downsamples to 16 kHz itself
       // Worklet loading and config retrieval run concurrently.
       var workletStarted = performance.now();
       var workletPromise = ctx.audioWorklet.addModule('/worklets/pcm-processor.js');
-      var setupResults = await Promise.all([workletPromise, configPromise]);
+      // The audio engine itself is required for capture; provider settings are
+      // not. Waiting for /api/transcribe/config here can leave "Starting…"
+      // stuck even though Chrome has already granted the microphone.
+      await workletPromise;
       dvLatencyRecord('mic.worklet.load', performance.now()-workletStarted);
-      if (stale()) { releaseOwn(); return; }               // Stop (or a newer start) while the worklet / config loaded
+      if (stale()) { releaseOwn(); return; }               // Stop (or a newer start) while the worklet loaded
 
       // Commit point: nothing below awaits, so this attempt is the session
       forgetHandle();
       audioStream = stream; audioCtx = ctx; stream = null; ctx = null;
       activeUsesCustomAudioInput = useCustomInput;
-      var tconf = setupResults[1] || { chunk: {} };
       sourceNode = audioCtx.createMediaStreamSource(audioStream);
-      if (!tconf.provider) reportProblem('No listening key yet — add a free Groq key in Settings (top right)');
-      whisperReady = !!tconf.provider;
+      // If configuration arrived while the worklet module loaded, use it on
+      // construction. Otherwise begin capture with Groq-safe defaults and
+      // let configPromise update the active processor when it resolves.
+      whisperReady = configResolved && !!tconf.provider;
       var graphStarted = performance.now();
-      workletNode = new AudioWorkletNode(audioCtx, 'pcm-processor', { processorOptions: tconf.chunk || {} });
+      workletNode = new AudioWorkletNode(audioCtx, 'pcm-processor', {
+        processorOptions: configResolved ? (tconf.chunk || startupChunk) : startupChunk
+      });
       var firstHeartbeat = false;
 
       workletNode.port.onmessage = function(e) {
@@ -2238,6 +2352,14 @@ function setApiStatus(state, message) {
   function stopListening() {
     isListening = false;
     sessionId++;
+    // Stop also owns any configuration request that is still pending after
+    // the microphone/worklet committed. The startup handle is no longer in
+    // pendingStartups then, so abort these session-scoped requests explicitly.
+    Object.keys(configRequests).forEach(function(key) {
+      var request = configRequests[key];
+      delete configRequests[key];
+      if (request && typeof request.cancel === 'function') request.cancel();
+    });
     // every pending startup is now stale: release what each one owns, now
     // (they hold nothing of the committed session)
     pendingStartups.splice(0).forEach(function(h) { h.release(); });

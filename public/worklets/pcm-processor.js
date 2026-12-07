@@ -25,7 +25,13 @@ class PCMProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
     const opts = (options && options.processorOptions) || {};
-    this._minSeconds = opts.minSeconds || DEFAULT_MIN_SECONDS;
+    const configuredMin = Number(opts.minSeconds);
+    this._configuredMinSeconds = Number.isFinite(configuredMin) && configuredMin > 0 ? configuredMin : DEFAULT_MIN_SECONDS;
+    // Give the first useful utterance after Start a short flush threshold so
+    // the opening scripture is not held while six seconds of speech accrues.
+    // After that one request, restore the provider's normal batching threshold.
+    this._firstChunkPending = true;
+    this._minSeconds = Math.min(this._configuredMinSeconds, 1.5);
     this._maxSeconds = opts.maxSeconds || DEFAULT_MAX_SECONDS;
     this._ratio = sampleRate / OUT_RATE; // `sampleRate` is a worklet global
     this._pos = 0;                       // fractional read position for resampling
@@ -37,6 +43,19 @@ class PCMProcessor extends AudioWorkletProcessor {
     this._speechActive = false;
     this._mono = null;
     this._levels = [];                   // recent blocks: { pos (in _out), rms }
+    // Provider settings can arrive after capture has started; applying them
+    // live avoids holding the microphone startup on a config HTTP request.
+    this.port.onmessage = event => {
+      const message = event.data || {};
+      if (message.type !== 'CONFIG' || !message.chunk) return;
+      const min = Number(message.chunk.minSeconds);
+      const max = Number(message.chunk.maxSeconds);
+      if (Number.isFinite(min) && min > 0 && min <= 20) {
+        this._configuredMinSeconds = min;
+        if (!this._firstChunkPending) this._minSeconds = min;
+      }
+      if (Number.isFinite(max) && max >= this._minSeconds && max <= 60) this._maxSeconds = max;
+    };
   }
 
   process(inputs) {
@@ -137,6 +156,10 @@ class PCMProcessor extends AudioWorkletProcessor {
     if (this._speechSamples >= MIN_SPEECH_SECONDS * OUT_RATE) {
       const pcm = new Int16Array(this._out);
       this.port.postMessage({ pcm: pcm.buffer, sampleRate: OUT_RATE }, [pcm.buffer]);
+      if (this._firstChunkPending) {
+        this._firstChunkPending = false;
+        this._minSeconds = this._configuredMinSeconds;
+      }
     }
     this._reset();
   }

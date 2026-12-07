@@ -69,8 +69,12 @@ function instrument() {
   window.__release = (name, errName) => { const d = window.__held[name].shift(); if (!d) return false;
     if (errName) { const e = new Error('late ' + errName); e.name = errName; d.reject(e); } else d.resolve(); return true; };
   const realFetch = window.fetch.bind(window);
+  window.__configSignals = [];
   window.fetch = async function(url, opts) {
-    if (String(url).indexOf('/api/transcribe/config') >= 0) { const held = holdPoint('config'); if (held) await held; }
+    if (String(url).indexOf('/api/transcribe/config') >= 0) {
+      if (opts && opts.signal) window.__configSignals.push(opts.signal);
+      const held = holdPoint('config'); if (held) await held;
+    }
     return realFetch(url, opts);
   };
   const realAddModule = AudioWorklet.prototype.addModule;
@@ -198,8 +202,9 @@ function instrument() {
       await op.waitForFunction(() => typeof startClickedAt !== 'number' || Date.now() - startClickedAt >= startClickGuardMs, null, { timeout: 3000 }).catch(() => {});
       const clicked = await clickButton();                         // Stop
       const afterStop = await button();
-      check('ui-stop-cancels-pending-start', clicked && !(await op.evaluate(() => isListening)) && /start/i.test(afterStop.text) && /not listening/i.test(afterStop.label),
-        { note: clicked ? `button "${afterStop.text}", label "${afterStop.label}"` : 'the button could not be clicked' });
+      const configAbortedAtStop = await op.evaluate(() => __configSignals.length > 0 && __configSignals[__configSignals.length - 1].aborted);
+      check('ui-stop-cancels-pending-start', clicked && !(await op.evaluate(() => isListening)) && /start/i.test(afterStop.text) && /not listening/i.test(afterStop.label) && configAbortedAtStop,
+        { note: clicked ? `button "${afterStop.text}", label "${afterStop.label}", configuration fetch aborted: ${configAbortedAtStop}` : 'the button could not be clicked' });
       await op.evaluate(() => __release('gum'));                   // the permission/microphone answer arrives late
       const freed = await until(() => __liveTracks() === 0 && __openContexts() === 0);
       await op.evaluate(() => new Promise(r => setTimeout(() => setTimeout(r, 0), 0)));
@@ -419,6 +424,113 @@ function instrument() {
 
     async function raceScenarios() {
       await op.evaluate(() => { window.__guardWas = typeof startClickGuardMs === 'number' ? startClickGuardMs : null; if (window.__guardWas !== null) startClickGuardMs = 0; });
+
+      // Configuration is useful for Whisper chunking, but it must not gate
+      // microphone readiness. Hold the settings response while the worklet
+      // loads; the audio graph and live captions should still become active.
+      await reset();
+      await op.evaluate(() => { __hold.config = 1; __cap.startDelay = 350; });
+      const startClicked = await clickButton(); // real user activation, not page.evaluate()
+      const configHeld = await until(() => __held.config.length === 1, 3000);
+      // Listening may become active before Chrome finishes its own caption
+      // startup. Require the fake recognizer's actual onstart callback, not
+      // just the existence of a SpeechRecognition object.
+      const readyWithoutConfig = await until(() => isListening && __cap.live === recognition, 3000);
+      const beforeConfigRelease = await op.evaluate(() => ({
+        listening: isListening,
+        heldConfig: __held.config.length,
+        liveTracks: __liveTracks(),
+        contexts: __openContexts(),
+        audioRunning: __mic.contexts.some(ctx => ctx.state === 'running'),
+        captionObject: !!recognition,
+        captionsStarted: !!recognition && __cap.live === recognition,
+        captionStartDelayMs: 350
+      }));
+      await op.evaluate(() => __release('config'));
+      await until(() => __held.config.length === 0);
+      check('mic-start-does-not-wait-for-transcription-config',
+        startClicked && configHeld && readyWithoutConfig && beforeConfigRelease.listening &&
+        beforeConfigRelease.heldConfig === 1 && beforeConfigRelease.liveTracks === 1 &&
+        beforeConfigRelease.contexts === 1 && beforeConfigRelease.audioRunning && beforeConfigRelease.captionObject && beforeConfigRelease.captionsStarted,
+        { note: `config response held: ${beforeConfigRelease.heldConfig}; listening: ${beforeConfigRelease.listening}; tracks: ${beforeConfigRelease.liveTracks}; AudioContexts: ${beforeConfigRelease.contexts}; audio running: ${beforeConfigRelease.audioRunning}; caption object: ${beforeConfigRelease.captionObject}; caption onstart fired: ${beforeConfigRelease.captionsStarted} after ${beforeConfigRelease.captionStartDelayMs} ms` });
+      await stop();
+
+      // Stop after audio capture has committed must still abort its outstanding
+      // settings request and clear that request's timeout.
+      await reset();
+      await op.evaluate(() => { __hold.config = 1; });
+      const committedStartClicked = await clickButton();
+      const committedConfigHeld = await until(() => __held.config.length === 1, 3000);
+      const committedListening = await until(() => isListening, 3000);
+      const committedSignalBeforeStop = await op.evaluate(() => {
+        const signal = __configSignals[__configSignals.length - 1];
+        return !!signal && !signal.aborted;
+      });
+      const stopCommittedClicked = await clickButton();
+      const committedSignalAborted = await op.evaluate(() => {
+        const signal = __configSignals[__configSignals.length - 1];
+        return !!signal && signal.aborted;
+      });
+      await op.evaluate(() => __release('config'));
+      await until(() => __held.config.length === 0);
+      check('stop-aborts-config-after-capture-commits',
+        committedStartClicked && committedConfigHeld && committedListening && committedSignalBeforeStop &&
+        stopCommittedClicked && committedSignalAborted,
+        { note: `capture ready: ${committedListening}; config held: ${committedConfigHeld}; signal active before Stop: ${committedSignalBeforeStop}; signal aborted at Stop: ${committedSignalAborted}` });
+      await stop();
+
+      // A human permission decision may take longer than the settings timeout.
+      // Do not report Whisper/config failure while the microphone request is
+      // still waiting for the browser permission prompt.
+      await reset();
+      await op.evaluate(() => { __hold.gum = 1; __hold.config = 1; });
+      const permissionStartClicked = await clickButton();
+      await held('gum');
+      await held('config');
+      await op.evaluate(() => new Promise(resolve => setTimeout(resolve, 5200)));
+      const beforePermission = await state();
+      const falseTimeoutDuringPermission = beforePermission.alerts.some(message =>
+        /Transcription settings could not be loaded|No listening key yet/.test(message));
+      // Allow the settings request to finish while microphone permission is
+      // still pending, then grant permission and ensure Whisper becomes ready.
+      await op.evaluate(() => __release('config'));
+      await until(() => __held.config.length === 0);
+      await op.evaluate(() => __release('gum'));
+      const readyAfterPermission = await until(() => isListening && whisperReady);
+      const afterPermission = await state();
+      check('mic-config-timeout-starts-after-permission',
+        permissionStartClicked && !falseTimeoutDuringPermission && readyAfterPermission &&
+        afterPermission.listening && !afterPermission.alerts.some(message => /Transcription settings could not be loaded/.test(message)),
+        { note: `permission was held for 5.2 s; no premature config warning: ${!falseTimeoutDuringPermission}; listening: ${afterPermission.listening}; Whisper ready: ${await op.evaluate(() => whisperReady)}` });
+      await stop();
+
+      // A settings endpoint that never responds must also settle cleanly:
+      // listening remains active, the Whisper path is marked unavailable,
+      // and the operator receives a clear degraded-mode notice after 5 s.
+      await reset();
+      await op.evaluate(() => { __hold.config = 1; });
+      const timeoutStartClicked = await clickButton();
+      const timeoutConfigHeld = await until(() => __held.config.length === 1, 3000);
+      const timeoutListenReady = await until(() => isListening, 3000);
+      const configTimedOut = await op.waitForFunction(
+        () => !whisperReady &&
+          document.getElementById('alertContainer').textContent.indexOf('Transcription settings could not be loaded') >= 0,
+        null,
+        { timeout: 7000 }
+      ).then(() => true, () => false);
+      const timeoutState = await op.evaluate(() => ({
+        listening: isListening,
+        whisperReady,
+        alert: document.getElementById('alertContainer').textContent
+      }));
+      // Release the deliberately-held mock request before leaving this test.
+      await op.evaluate(() => __release('config'));
+      check('mic-config-timeout-degrades-without-stopping-listening',
+        timeoutStartClicked && timeoutConfigHeld && timeoutListenReady && configTimedOut &&
+        timeoutState.listening && !timeoutState.whisperReady &&
+        /Transcription settings could not be loaded/.test(timeoutState.alert),
+        { note: `config held: ${timeoutConfigHeld}; listening: ${timeoutState.listening}; Whisper ready: ${timeoutState.whisperReady}; degraded notice: ${/Transcription settings could not be loaded/.test(timeoutState.alert)}` });
+      await stop();
 
       // R1: Stop while the microphone is still being acquired
       await reset();

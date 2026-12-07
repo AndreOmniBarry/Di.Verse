@@ -1,0 +1,194 @@
+name: Di.Verse non-blocking microphone startup
+
+on:
+  pull_request:
+    branches:
+      - claude/critical-reliability-v1.12.1
+
+# Only the newest commit on this PR needs to consume runner time.
+concurrency:
+  group: nonblocking-mic-start-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Node and API regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install SQLite command-line tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes sqlite3
+      - name: Install dependencies
+        run: npm ci --omit=optional
+      - name: Seed public-domain starter translations
+        run: npm run seed
+      - name: Run unit and API tests
+        run: npm test
+
+  packages:
+    name: Build and inspect Mac and Windows installers
+    needs:
+      - tests
+      - browser
+    # Build and execute the shipped Intel runtime on an Intel host.
+    # macos-15 without the -intel suffix is Apple Silicon (arm64).
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --omit=optional
+      - name: Check macOS launcher syntax
+        run: bash -n packaging/mac/launcher.sh
+      - name: Check macOS deployment target
+        run: |
+          plutil -lint packaging/mac/Info.plist
+          test "$(plutil -extract LSMinimumSystemVersion raw packaging/mac/Info.plist)" = "11.0"
+      - name: Seed public-domain starter translations
+        run: npm run seed
+      - name: Add bundled BSB and WEB editions
+        run: npm run bibles -- add BSB WEB
+      - name: Build Mac and Windows packages
+        run: npm run build:apps
+      - name: Verify archive integrity and packaged runtimes
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          MAC_ZIP="dist/Di.Verse-${VERSION}-mac.zip"
+          WIN_ZIP="dist/Di.Verse-${VERSION}-windows.zip"
+          unzip -t "$MAC_ZIP"
+          unzip -t "$WIN_ZIP"
+          TMP="$(mktemp -d)"
+          SERVER_PID=""
+          cleanup() {
+            if [[ -n "$SERVER_PID" ]]; then
+              kill "$SERVER_PID" 2>/dev/null || true
+              wait "$SERVER_PID" 2>/dev/null || true
+            fi
+            rm -rf "$TMP"
+          }
+          trap cleanup EXIT
+          unzip -q "$MAC_ZIP" -d "$TMP/mac"
+          APP="$TMP/mac/Di.Verse.app"
+          test -x "$APP/Contents/MacOS/Di.Verse"
+          test -x "$APP/Contents/Resources/node-x64/node"
+          test -x "$APP/Contents/Resources/node-arm64/node"
+          test "$(plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist")" = "11.0"
+          file "$APP/Contents/Resources/node-x64/node" | grep -q 'x86_64'
+          file "$APP/Contents/Resources/node-arm64/node" | grep -q 'arm64'
+          # Actually launch the packaged Intel runtime on this Intel runner.
+          # This verifies more than the architecture label in the archive.
+          NODE_X64="$APP/Contents/Resources/node-x64/node"
+          "$NODE_X64" --version
+          # Verify the actual Intel Node executable's Mach-O minimum OS.
+          # The Info.plist alone cannot guarantee that a future Node 22 update
+          # has not raised its deployment target above the supported Big Sur floor.
+          NODE_MINIMUM="$(otool -l "$NODE_X64" | awk '
+            /cmd LC_BUILD_VERSION/ { build=1; next }
+            /cmd LC_VERSION_MIN_MACOSX/ { legacy=1; next }
+            build && /minos / { print $2; exit }
+            legacy && /version / { print $2; exit }
+          ')"
+          test "$NODE_MINIMUM" = "11.0"
+
+          # Boot the extracted production app with an isolated writable data
+          # folder and the Bible database shipped inside the bundle.
+          mkdir -p "$TMP/data"
+          PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+          export DIVERSE_DATA="$TMP/data"
+          export DIVERSE_BUNDLED_DB="$APP/Contents/Resources/bible.db"
+          export DIVERSE_NO_BROWSER=1
+          export DIVERSE_STATE_FILE="$TMP/data/db/screen-state.json"
+          export PORT VMIX_URL=
+          export GROQ_API_KEY= OPENAI_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY= APIBIBLE_KEY=
+          # The installed .app launches the supervisor, which owns server
+          # restarts and the packaged runtime. Exercise that same entry point.
+          "$APP/Contents/Resources/node-x64/node" "$APP/Contents/Resources/app/scripts/supervisor.js" > "$TMP/server.log" 2>&1 &
+          SERVER_PID=$!
+          READY=0
+          for attempt in $(seq 1 80); do
+            if curl -fsS --max-time 1 "http://127.0.0.1:$PORT/api/version" > "$TMP/version.json"; then
+              READY=1
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              cat "$TMP/server.log"
+              exit 1
+            fi
+            sleep 0.25
+          done
+          if [[ "$READY" != "1" ]]; then
+            cat "$TMP/server.log"
+            echo "Packaged Intel Di.Verse server did not become ready."
+            exit 1
+          fi
+          grep -q '"version"' "$TMP/version.json"
+          curl -fsS --max-time 3 "http://127.0.0.1:$PORT/operator" > /dev/null
+          curl -fsS --max-time 3 "http://127.0.0.1:$PORT/projection" > /dev/null
+          curl -fsS --max-time 3 "http://127.0.0.1:$PORT/preacher" > /dev/null
+          echo "Packaged Intel supervisor smoke test passed: API, Operator, Projection and Preacher routes responded."
+          kill "$SERVER_PID"
+          wait "$SERVER_PID" || true
+          SERVER_PID=""
+
+          unzip -q "$WIN_ZIP" -d "$TMP/windows"
+          test -f "$TMP/windows/Di.Verse/node/node.exe"
+          echo "Verified Di.Verse v${VERSION}: macOS 11+ Intel x64 + Apple Silicon arm64, Windows x64."
+      - name: Upload candidate installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: Di.Verse-candidate-installers-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/Di.Verse-*-*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  browser:
+    name: Playwright microphone and browser regression gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install SQLite command-line tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes sqlite3
+      - name: Install dependencies
+        run: npm ci --omit=optional
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Seed public-domain starter translations
+        run: npm run seed
+      - name: Run browser regression suites
+        run: npm run test:browser
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mic-start-browser-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: qa-output/browser/
+          if-no-files-found: warn
+          retention-days: 30
