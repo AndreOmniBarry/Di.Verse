@@ -450,6 +450,31 @@ function instrument() {
         { note: `config response held: ${beforeConfigRelease.heldConfig}; listening: ${beforeConfigRelease.listening}; tracks: ${beforeConfigRelease.liveTracks}; AudioContexts: ${beforeConfigRelease.contexts}; audio running: ${beforeConfigRelease.audioRunning}; caption object: ${beforeConfigRelease.captionObject}; caption onstart fired: ${beforeConfigRelease.captionsStarted} after ${beforeConfigRelease.captionStartDelayMs} ms` });
       await stop();
 
+      // A human permission decision may take longer than the settings timeout.
+      // Do not report Whisper/config failure while the microphone request is
+      // still waiting for the browser permission prompt.
+      await reset();
+      await op.evaluate(() => { __hold.gum = 1; __hold.config = 1; });
+      const permissionStartClicked = await clickButton();
+      await held('gum');
+      await held('config');
+      await op.evaluate(() => new Promise(resolve => setTimeout(resolve, 5200)));
+      const beforePermission = await state();
+      const falseTimeoutDuringPermission = beforePermission.alerts.some(message =>
+        /Transcription settings could not be loaded|No listening key yet/.test(message));
+      // Allow the settings request to finish while microphone permission is
+      // still pending, then grant permission and ensure Whisper becomes ready.
+      await op.evaluate(() => __release('config'));
+      await until(() => __held.config.length === 0);
+      await op.evaluate(() => __release('gum'));
+      const readyAfterPermission = await until(() => isListening && whisperReady);
+      const afterPermission = await state();
+      check('mic-config-timeout-starts-after-permission',
+        permissionStartClicked && !falseTimeoutDuringPermission && readyAfterPermission &&
+        afterPermission.listening && !afterPermission.alerts.some(message => /Transcription settings could not be loaded/.test(message)),
+        { note: `permission was held for 5.2 s; no premature config warning: ${!falseTimeoutDuringPermission}; listening: ${afterPermission.listening}; Whisper ready: ${await op.evaluate(() => whisperReady)}` });
+      await stop();
+
       // A settings endpoint that never responds must also settle cleanly:
       // listening remains active, the Whisper path is marked unavailable,
       // and the operator receives a clear degraded-mode notice after 5 s.

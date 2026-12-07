@@ -2066,50 +2066,26 @@ function setApiStatus(state, message) {
     var tconf = { provider: null, chunk: startupChunk };
     var configResolved = false;
     whisperReady = false;
-    // A failed or stalled local config request must not leave the Whisper
-    // path pending for the entire service. The microphone is already live;
-    // after five seconds, keep captions/manual search working and report the
-    // settings failure instead of waiting indefinitely.
+    // Fetch settings in parallel with the permission prompt, but do not start
+    // the five-second timeout until getUserMedia resolves. A slow human
+    // permission decision is not a transcription-provider failure.
     var configAbort = typeof AbortController === 'function' ? new AbortController() : null;
     var configTimeoutId = null;
     var configFetch = fetch('/api/transcribe/config', configAbort ? { signal: configAbort.signal } : undefined).then(function(r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
-    });
-    var configTimeout = new Promise(function(resolve, reject) {
-      configTimeoutId = setTimeout(function() {
-        if (configAbort) { try { configAbort.abort(); } catch (e) {} }
-        reject(new Error('Transcription settings request timed out after 5000 ms'));
-      }, 5000);
-    });
-    var configPromise = Promise.race([configFetch, configTimeout]).then(function(config) {
-      clearTimeout(configTimeoutId);
+    }).then(function(config) {
       dvLatencyRecord('mic.config.fetch', performance.now()-configStarted);
-      if (stale()) return tconf;
-      tconf = config || tconf;
-      configResolved = true;
-      whisperReady = !!tconf.provider;
-      if (!tconf.provider) reportProblem('No listening key yet — add a free Groq key in Settings (top right)');
-      // The worklet may already be processing audio. Update it in place,
-      // without stopping capture or discarding the first utterance.
-      if (workletNode && sessionId === mySession) {
-        workletNode.port.postMessage({ type: 'CONFIG', chunk: tconf.chunk || startupChunk });
-      }
-      return tconf;
-    }).catch(function(err) {
-      clearTimeout(configTimeoutId);
+      return config;
+    }, function(err) {
       dvLatencyRecord('mic.config.fetch', performance.now()-configStarted);
-      if (!stale()) {
-        configResolved = true;
-        tconf = { provider: null, chunk: startupChunk };
-        whisperReady = false;
-        reportProblem('Transcription settings could not be loaded. Live captions and manual search remain available.');
-        if (workletNode && sessionId === mySession) {
-          workletNode.port.postMessage({ type: 'CONFIG', chunk: startupChunk });
-        }
-      }
-      return tconf;
+      throw err;
     });
+    // The response can fail while the permission prompt is still open. Mark
+    // the rejection handled now; the same promise is raced after permission
+    // resolves, where the operator can be told about a real settings failure.
+    configFetch.catch(function() {});
+    var configPromise = null;
 
     try {
       // Create and request AudioContext activation in the Start-click call
@@ -2146,6 +2122,42 @@ function setApiStatus(state, message) {
       clearPermissionTimers();
       dvLatencyRecord('mic.getUserMedia', performance.now()-gumStarted);
       if (stale()) { releaseOwn(); return; }               // Stop (or a newer start) while the microphone was opening
+
+      // Permission is now granted. Only from this point does a slow or failed
+      // settings endpoint count toward the five-second degraded-mode timeout.
+      var configTimeout = new Promise(function(resolve, reject) {
+        configTimeoutId = setTimeout(function() {
+          if (configAbort) { try { configAbort.abort(); } catch (e) {} }
+          reject(new Error('Transcription settings request timed out after 5000 ms'));
+        }, 5000);
+      });
+      configPromise = Promise.race([configFetch, configTimeout]).then(function(config) {
+        clearTimeout(configTimeoutId);
+        if (stale()) return tconf;
+        tconf = config || tconf;
+        configResolved = true;
+        whisperReady = !!tconf.provider;
+        if (!tconf.provider) reportProblem('No listening key yet — add a free Groq key in Settings (top right)');
+        // The worklet may already be processing audio. Update it in place,
+        // without stopping capture or discarding the first utterance.
+        if (workletNode && sessionId === mySession) {
+          workletNode.port.postMessage({ type: 'CONFIG', chunk: tconf.chunk || startupChunk });
+        }
+        return tconf;
+      }).catch(function(err) {
+        clearTimeout(configTimeoutId);
+        if (!stale()) {
+          configResolved = true;
+          tconf = { provider: null, chunk: startupChunk };
+          whisperReady = false;
+          reportProblem('Transcription settings could not be loaded. Live captions and manual search remain available.');
+          if (workletNode && sessionId === mySession) {
+            workletNode.port.postMessage({ type: 'CONFIG', chunk: startupChunk });
+          }
+        }
+        return tconf;
+      });
+
       var refreshStarted = performance.now();
       refreshAudioInputs().then(function() { dvLatencyRecord('mic.deviceRefresh', performance.now()-refreshStarted); });
       var inputTrack = stream.getAudioTracks()[0];
