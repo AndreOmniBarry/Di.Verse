@@ -69,8 +69,12 @@ function instrument() {
   window.__release = (name, errName) => { const d = window.__held[name].shift(); if (!d) return false;
     if (errName) { const e = new Error('late ' + errName); e.name = errName; d.reject(e); } else d.resolve(); return true; };
   const realFetch = window.fetch.bind(window);
+  window.__configSignals = [];
   window.fetch = async function(url, opts) {
-    if (String(url).indexOf('/api/transcribe/config') >= 0) { const held = holdPoint('config'); if (held) await held; }
+    if (String(url).indexOf('/api/transcribe/config') >= 0) {
+      if (opts && opts.signal) window.__configSignals.push(opts.signal);
+      const held = holdPoint('config'); if (held) await held;
+    }
     return realFetch(url, opts);
   };
   const realAddModule = AudioWorklet.prototype.addModule;
@@ -198,8 +202,9 @@ function instrument() {
       await op.waitForFunction(() => typeof startClickedAt !== 'number' || Date.now() - startClickedAt >= startClickGuardMs, null, { timeout: 3000 }).catch(() => {});
       const clicked = await clickButton();                         // Stop
       const afterStop = await button();
-      check('ui-stop-cancels-pending-start', clicked && !(await op.evaluate(() => isListening)) && /start/i.test(afterStop.text) && /not listening/i.test(afterStop.label),
-        { note: clicked ? `button "${afterStop.text}", label "${afterStop.label}"` : 'the button could not be clicked' });
+      const configAbortedAtStop = await op.evaluate(() => __configSignals.length > 0 && __configSignals[__configSignals.length - 1].aborted);
+      check('ui-stop-cancels-pending-start', clicked && !(await op.evaluate(() => isListening)) && /start/i.test(afterStop.text) && /not listening/i.test(afterStop.label) && configAbortedAtStop,
+        { note: clicked ? `button "${afterStop.text}", label "${afterStop.label}", configuration fetch aborted: ${configAbortedAtStop}` : 'the button could not be clicked' });
       await op.evaluate(() => __release('gum'));                   // the permission/microphone answer arrives late
       const freed = await until(() => __liveTracks() === 0 && __openContexts() === 0);
       await op.evaluate(() => new Promise(r => setTimeout(() => setTimeout(r, 0), 0)));
