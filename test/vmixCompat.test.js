@@ -27,11 +27,65 @@ const CHECKS = [
 
 for (const [file, src] of files) {
   test(`${file} uses only features vMix's browser supports`, () => {
-    // ignore comments, which may name the features
+    // Ignore comments so a note about a forbidden feature does not fail the check.
     const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '');
     for (const [re, what] of CHECKS) assert.ok(!re.test(code), `${file}: ${what}`);
   });
 }
+
+// vMix's embedded browser is Chrome/CEF 86-era. The projection is intentionally
+// kept ES5, but the legacy regex list above cannot catch newer built-in APIs or
+// every modern CSS feature. Check executable script text after removing comments
+// and quoted strings, and check CSS-only features directly in the markup.
+const projectionHtml = files.find(f => f[0] === 'public/projection/index.html')[1];
+const inlineScripts = [...projectionHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
+  .map(match => ['public/projection/index.html inline script', match[1]]);
+const scriptSources = [
+  ...inlineScripts,
+  ['public/projection/backgrounds.js', files.find(f => f[0] === 'public/projection/backgrounds.js')[1]]
+];
+
+const MODERN_JS = [
+  [/\.at\s*\(/, 'Array/String .at() (Chrome 92)'],
+  [/\bObject\.hasOwn\s*\(/, 'Object.hasOwn (Chrome 93)'],
+  [/\.findLast(?:Index)?\s*\(/, 'Array findLast / findLastIndex (Chrome 97)'],
+  [/\bstructuredClone\s*\(/, 'structuredClone (Chrome 98)'],
+  [/\.toSorted\s*\(|\.toReversed\s*\(|\.toSpliced\s*\(/, 'copying array methods (Chrome 110)'],
+  [/\bObject\.groupBy\s*\(/, 'Object.groupBy (Chrome 117)'],
+  [/\bPromise\.withResolvers\s*\(/, 'Promise.withResolvers (Chrome 119)'],
+  [/\bimport\s*\(/, 'dynamic import()'],
+  [/\bfor\s+await\b/, 'for await...of'],
+];
+
+for (const [file, src] of scriptSources) {
+  test(`${file} avoids post-Chrome-86 JavaScript APIs`, () => {
+    const code = src
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/'(?:[^'\\\\]|\\\\.)*'|"(?:[^"\\\\]|\\\\.)*"|`(?:[^\`\\\\]|\\\\.)*`/g, "''");
+    for (const [re, what] of MODERN_JS) {
+      assert.ok(!re.test(code), `${file}: ${what}`);
+    }
+  });
+}
+
+const CSS_CHECKS = [
+  [/:has\s*\(/, 'CSS :has() (Chrome 105)'],
+  [/@container\b/, 'CSS container queries (Chrome 105)'],
+  [/color-mix\s*\(/, 'CSS color-mix() (Chrome 111)'],
+  [/@layer\b/, 'CSS cascade layers (Chrome 99)'],
+  [/\b(?:dvh|svh|lvh)\b/, 'dynamic/small/large viewport units (Chrome 108)'],
+  [/text-wrap\s*:\s*balance/, 'text-wrap: balance (Chrome 114)'],
+  [/scrollbar-gutter\s*:/, 'scrollbar-gutter (Chrome 94)'],
+  [/accent-color\s*:/, 'accent-color (Chrome 93)'],
+];
+
+test('projection CSS avoids features newer than the vMix Chrome 86 baseline', () => {
+  const css = projectionHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const [re, what] of CSS_CHECKS) assert.ok(!re.test(css), what);
+});
 
 // Every function the projection page calls must exist (a refactor once
 // deleted updateSqueezeClip and the projector page lost its background)
