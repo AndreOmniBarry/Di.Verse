@@ -42,7 +42,8 @@ const inlineScripts = [...projectionHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/s
   .map(match => ['public/projection/index.html inline script', match[1]]);
 const scriptSources = [
   ...inlineScripts,
-  ['public/projection/backgrounds.js', files.find(f => f[0] === 'public/projection/backgrounds.js')[1]]
+  ['public/projection/backgrounds.js', files.find(f => f[0] === 'public/projection/backgrounds.js')[1]],
+  ['public/scripture-text.js', fs.readFileSync(path.join(__dirname, '..', 'public/scripture-text.js'), 'utf8')]
 ];
 
 const MODERN_JS = [
@@ -82,7 +83,9 @@ const CSS_CHECKS = [
 ];
 
 test('projection CSS avoids features newer than the vMix Chrome 86 baseline', () => {
+  const backgrounds = files.find(f => f[0] === 'public/projection/backgrounds.js')[1];
   const css = projectionHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '') + '\n' + backgrounds
     .replace(/\/\*[\s\S]*?\*\//g, '');
   for (const [re, what] of CSS_CHECKS) assert.ok(!re.test(css), what);
 });
