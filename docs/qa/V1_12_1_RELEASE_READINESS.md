@@ -1,3 +1,7 @@
+> **Historical source-branch report — superseded for current v1.12.1 release acceptance.** This document records the earlier `integration/v1.12.1-rc` integration work and its evidence. The active compatibility candidate is now [PR #29](https://github.com/AndreOmniBarry/Di.Verse/pull/29) on `integration/compatibility-v1.12.1`. For current OS/browser support, packaging evidence, the patched `ws` dependency and the owner acceptance gates, use [`V1_12_1_COMPATIBILITY_MATRIX.md`](V1_12_1_COMPATIBILITY_MATRIX.md) and [`OWNER_RUN_ON_MAC.md`](OWNER_RUN_ON_MAC.md). Do not treat the historical test totals or dependency statement below as results for the current candidate.
+
+---
+
 # Di.Verse v1.12.1: integration, accuracy and release readiness
 
 **Branch:** `integration/v1.12.1-rc`. Nothing is merged, installed or published.
