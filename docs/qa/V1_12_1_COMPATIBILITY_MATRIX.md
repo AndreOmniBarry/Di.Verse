@@ -11,10 +11,10 @@ This document separates application packaging compatibility from browser support
 
 | Target | Evidence available | Status / limitation |
 |---|---|---|
-| macOS Intel x64 app | Bundle metadata declares macOS 11.0; CI on an Intel macOS runner executes the packaged x64 Node runtime, checks its Mach-O minimum OS, boots the extracted supervisor and probes API, Operator, Projection and Preacher routes | **Hosted smoke passed.** Actual launch on the owner's Mac and macOS 11 has not been evidenced |
+| macOS Intel x64 app | Bundle metadata declares macOS 11.0; Node 22 x64 binary is built with an 11.0 deployment target; CI on an Intel macOS runner executes the packaged runtime, boots the extracted supervisor and probes API, Operator, Projection and Preacher routes | **Hosted smoke passed; macOS 11 is legacy/best-effort only, not an officially supported production OS.** Node 22's own platform policy excludes vendor-EOL operating systems even when the binary target is 11.0. Actual owner-Mac launch is not evidenced |
 | macOS Apple Silicon arm64 app | arm64 Node runtime is included in the Mac package and its architecture is checked in CI | **Archive/architecture checked.** No physical Apple Silicon launch evidence |
-| macOS 11 + Chrome live captions | Chrome 138 was the last release supporting macOS 11. Chrome 139 removed macOS 11 support; Chrome 138 continues to work but no longer receives updates | **Legacy / not fully supported.** The app may launch, but a current, security-maintained Chrome live-caption environment is unavailable on macOS 11 |
-| macOS 13+ + current Chrome | Google's current Chrome system requirements list macOS 13 or later; Chrome 151 removed macOS 12 support | **Required target for current Chrome live captions.** Must be physically verified on the chosen Mac and Chrome version |
+| macOS 11 + Chrome live captions | Apple's security-release page lists Big Sur 11.7.11 as its last listed update on 2 February 2026. Chrome 138 was the last release supporting macOS 11; Chrome 139 removed support. Node 22's official policy says vendor-EOL OS versions are not supported, irrespective of the binary's 11.0 deployment target | **Unsupported for production.** App startup and Whisper fallback may be technically possible, but neither makes the EOL operating system or unpatched Chrome a supported secure live-caption environment |
+| macOS 13/14 + current Chrome | Chrome 151 runs on macOS 13+, but Apple's current security-release page no longer lists Ventura 13 or Sonoma 14 among maintained releases | **Not sufficient for production sign-off.** Meeting Chrome's minimum does not mean the host OS remains vendor-supported |\n| macOS 15.8.3+ or another currently Apple-supported macOS | As of 8 December 2026, Apple's security list includes Sequoia 15.8.3, Tahoe 26.7.3 and Golden Gate 27.2.1. Sequoia supports selected Intel Macs including MacBook Pro 2018+, Mac mini 2018+, iMac 2019+, iMac Pro 2017 and Mac Pro 2019 | **Recommended production target.** Use the newest Apple-supported version the exact Mac model supports; for Intel hardware this is generally Sequoia 15.8.3 if the model is on Apple's list. Confirm the model before planning an OS upgrade |
 | Local Playwright on macOS 11 | Owner's 6 December log shows Playwright 1.63 could not install Chromium on macOS 11. Current Playwright system requirements list macOS 14 or later | **Do not run this browser gate on macOS 11.** Use hosted CI. This is a test-runner limitation, not an application launch result |
 | Windows x64 package | Windows CI executes the packaged Node runtime and packaged supervisor, then probes API, Operator, Projection and Preacher routes | **Hosted smoke passed.** Actual church Windows installation and audio bridge/Focusrite path remain untested |
 | vMix / CEF 86 projection | Static compatibility tests check projection files for the supported ES5 feature set | **Static check only.** A real vMix instance and physical overlay/projector path have not been exercised |
@@ -46,7 +46,7 @@ The earlier high-severity production advisory in `ws@8.21.0` was fixed by requir
 ## Browser and OS support references
 
 - Google: [Chrome 139 removes macOS 11 support; Chrome 138 is last supported](https://developer.chrome.com/release-notes/139).
-- Google: [Chrome 151 removes macOS 12 support; macOS 13+ required](https://developer.chrome.com/release-notes/151).
+- Google: [Chrome 151 removes macOS 12 support; macOS 13+ required](https://developer.chrome.com/release-notes/151).\n- Node.js 22: [supported-platform policy and macOS binary deployment target](https://github.com/nodejs/node/blob/v22.x/BUILDING.md) — EOL vendor platforms are not supported even when the binary minimum is lower.\n- Apple: [security releases](https://support.apple.com/en-us/100100) — latest listed macOS security releases as of 8 December 2026 include Sequoia 15.8.3, Tahoe 26.7.3 and Golden Gate 27.2.1; Big Sur 11.7.11 was listed on 2 February 2026.\n- Apple: [macOS Sequoia compatible Macs](https://support.apple.com/en-us/120282).
 - Google: [Current Chrome system requirements](https://support.google.com/chrome/answer/95414).
 - Playwright: [Current system requirements — macOS 14 or later](https://playwright.dev/docs/intro).
 
@@ -63,7 +63,7 @@ This is valuable owner-side baseline evidence, not an exact-head acceptance resu
 
 ## Required physical acceptance before release
 
-1. Record the Mac model identifier, macOS version and Chrome version. Determine whether the actual Mac can run macOS 13 or later. Do not infer this from the 1.4 GHz processor description alone.
+1. Record the Mac model identifier, macOS version and Chrome version. Determine whether the actual Mac is officially supported for macOS 15.8.3 or a newer currently Apple-supported release. Do not infer this from the 1.4 GHz processor description alone; Apple's Sequoia Intel compatibility list includes selected 2017–2020 models, not every Intel Mac.
 2. Install the candidate without replacing the existing working app or touching its data. Confirm version, data/library counts and startup.
 3. Run `scripts/qa-full-catalogue.js` against a read-only copy of the owner's 57+ edition database; verify the manifest and owner-reported NKJV phrase cases. Do not upload the Bible database or verse text.
 4. Test the full real speech path: Chrome microphone permission, USB interface/desk feed, first short scripture after Start, configured follow-on Groq batching, Stop during startup, repeated Stop/Start, translation switching/ranges and TLB AI-match provenance.
@@ -74,6 +74,6 @@ This is valuable owner-side baseline evidence, not an exact-head acceptance resu
 
 ## Release decision
 
-The hosted package and regression gates—including the patched dependency audit—are strong enough to move into final owner/hardware acceptance, but **they do not close release acceptance**. The most important compatibility decision is the macOS 11 browser limitation: if the church Mac cannot run macOS 13+, it cannot provide an up-to-date Chrome live-caption environment. This must be explicitly resolved in the deployment plan rather than hidden behind the app's macOS 11 package minimum.
+The hosted package and regression gates—including the patched dependency audit—are strong enough to move into final owner/hardware acceptance, but **they do not close release acceptance**. The most important compatibility decision is the host OS support floor: Big Sur 11 is vendor-EOL, and Ventura 13 / Sonoma 14 also no longer appear in Apple's current security-release list. The live operator should run on an Apple-supported OS (currently Sequoia 15.8.3 or later) with current Chrome. This must be explicitly resolved in the deployment plan rather than hidden behind the app's macOS 11 package minimum.
 
 Groq remains the primary AI provider. No provider replacement or new paid recurring dependency is part of this candidate.
