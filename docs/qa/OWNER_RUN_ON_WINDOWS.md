@@ -20,7 +20,7 @@ For the actual servicing state, open **Settings → Windows Update** and confirm
 
 ## 2. Install the candidate without disturbing the current setup
 
-1. Download the Windows zip from the [validated candidate installer artifact](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48085086022/artifacts/16178554605).
+1. Download the Windows zip from the [validated candidate installer artifact](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48094899125/artifacts/16181999612).
 2. Extract it to a new folder. Do not overwrite the existing Di.Verse install or its data folder.
 3. Follow the included `READ ME FIRST.txt` and installer instructions.
 4. Launch the candidate and confirm the Operator page opens and reports version 1.12.1.

@@ -3,7 +3,7 @@
 **Review date:** 8 December 2026  
 **Candidate:** `integration/compatibility-v1.12.1`  
 **Pull request:** [#29](https://github.com/AndreOmniBarry/Di.Verse/pull/29)  
-**Release status:** **Not approved for production deployment yet.** The latest fully green four-job stable release workflow is [48085086022](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48085086022), on application/test head `e06dedb`. The current branch head is `04264fa4`; [exact-head run 48090609198](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48090609198) has passed Node/API and dependency-security checks, and its browser regression job is still running. The only changes since the four-job green code build are CI housekeeping (using preinstalled SQLite and cancelling superseded runs). Actual operator-machine, church microphone, Windows audio and vMix acceptance remain open.
+**Release status:** **Not approved for production deployment yet.** The latest exact-head stable release run is [48094899125](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48094899125) on `221c240a`; all four jobs passed. Actual operator-machine, church microphone, Windows audio and vMix acceptance remain open.
 
 This document separates application package/launch compatibility from supported operating-system, browser and physical live-service compatibility. A package that launches is not automatically a supported production configuration.
 
@@ -27,7 +27,7 @@ This document separates application package/launch compatibility from supported 
 
 ## Latest fully green hosted CI evidence
 
-[Workflow run 48085086022](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48085086022), on application/test head `e06dedb`, completed all four stable release jobs successfully on 8 December 2026:
+[Workflow run 48094899125](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48094899125), on exact branch head `221c240a`, completed all four stable release jobs successfully on 8 December 2026:
 
 - Node/API: **291 tests, 286 passed, 0 failed, 5 documented skips**.
 - Security audit: **0 total advisories** across all installed dependencies and **0 total advisories** across production dependencies (including optional dependencies).
@@ -38,10 +38,10 @@ This document separates application package/launch compatibility from supported 
 - Release publish job correctly skipped because the PR run was not a version-tag push.
 
 Artifacts:
-- [Mac + Windows candidate installers (~142 MB)](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48085086022/artifacts/16178554605)
-- [Browser regression evidence (~4.1 MB)](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48085086022/artifacts/16179632091)
+- [Mac + Windows candidate installers (~142 MB)](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48094899125/artifacts/16181999612)
+- [Browser regression evidence (~4.1 MB)](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48094899125/artifacts/16183549770)
 
-The browser evidence was downloaded and inspected. In the mic-lifecycle suite:
+The browser evidence for this exact head was downloaded and inspected. In the mic-lifecycle suite:
 - Cold start reached Listening in **51 ms** in the synthetic harness.
 - 12 Stop/Start cycles had **15.4 ms median / 16.8 ms p95** start time.
 - Caption-final-to-queue was **54 ms** in the measured sample.
@@ -51,7 +51,7 @@ The browser evidence was downloaded and inspected. In the mic-lifecycle suite:
 - The spoken Ephesians 2:8 reference produced one push, appeared in the projection, and received a matching screen acknowledgement.
 - Prolonged synthetic listening completed with no microphone leak and no page errors.
 
-These are hosted synthetic-browser measurements. They are not physical CoreAudio, real Chrome speech-caption, Groq network or vMix latency claims.
+The exact-head run also recorded Ephesians 2:8 speech-to-screen paint at 5 ms and matching trace push acknowledgement; synthetic microphone start was 68.8 ms. These are hosted synthetic-browser measurements, not physical CoreAudio, real Chrome speech-caption, Groq network or vMix latency claims.
 
 ## Current exact-head recheck
 
