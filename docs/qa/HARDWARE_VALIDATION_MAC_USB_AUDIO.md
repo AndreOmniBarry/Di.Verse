@@ -1,6 +1,6 @@
-# Hardware validation: Mac + Chrome + USB audio interface (v1.12.0 RC2, Track B)
+# Hardware validation: Di.Verse 1.12.1 candidate — Mac + Chrome + USB audio interface
 
-For the church Mac running Di.Verse, with the preacher's microphone reaching it through a USB audio interface: a Focusrite, the mixer's own USB output, or a sound-desk feed into an interface. Run it on the RC2 candidate in a separate Chrome profile or window. Leave the live v1.11.1 installation untouched.
+For the church Mac running Di.Verse, with the preacher's microphone reaching it through a USB audio interface: a Focusrite, the mixer's own USB output, or a sound-desk feed into an interface. Run it on the PR #29 integration candidate in a separate Chrome profile or window. Leave the existing working installation and its data untouched.
 
 Record **outcome codes and timings only**. Do not keep recordings, transcripts or sermon text. The timing figures come from the Operator page itself. Only outcome codes, timings and device names go in the results table.
 
@@ -68,7 +68,26 @@ Choosing the interface in Di.Verse's own list still works, but every reference t
 | H17 | **Display sleep:** let the Mac's display sleep for 2 minutes while listening, then wake it | Listening continues, or restarts by itself within about 30 s (watchdog) | Outcome, seconds to recover |
 | H18 | **No signal:** mute the desk send while listening for 1 minute | Meter flat, "VAD: silence"; listening state unchanged (Di.Verse can't tell a muted desk from silence: watch the meter) | Outcome |
 
-## 4. Results table
+
+## 4. Candidate-specific checks for 1.12.1
+
+Run these after the existing H1–H18 checks. They target the fixes in the current integration candidate.
+
+| # | Step | Expected | Record |
+|---|---|---|---|
+| H19 | **First short scripture after Start:** Start listening, wait for the meter, then say one short explicit reference and pause naturally | The first useful utterance is submitted without waiting for the normal six-second follow-on batch; the correct reference is queued once | Outcome; `mic.start.ready`, `mic.firstAudioHeartbeat`, sentence-end-to-queue |
+| H20 | **Follow-on batching:** while still listening, read several short references with natural pauses | Later audio continues using the configured Groq batching; no burst of tiny requests or duplicate queue cards | Outcome; Whisper request count and time-to-queue |
+| H21 | **Slow config / permission:** on a separate test profile, trigger a slow microphone permission decision and allow it after several seconds | No premature “Whisper unavailable” warning while the permission prompt is unanswered; listening begins after permission is granted | Outcome; permission wait and `mic.config.fetch` |
+| H22 | **Stop during startup:** press Stop while permission is pending, then allow the prompt | The cancelled session does not start later; microphone indicator turns off; a new Start works normally | Outcome; tracks/contexts released |
+| H23 | **Stop after Listening:** delay the settings request in a test environment, Start, then Stop while Listening | The outstanding config request is cancelled; no late response changes the stopped session | Outcome |
+| H24 | **Selected-edition phrase search:** select a locally installed edition, search a distinctive phrase, then repeat while switching editions during a deliberately delayed search in a test environment | Search is bound to the selected edition at submission; a stale response does not push after an edition or screen change | Outcome; edition and reference only |
+| H25 | **TLB AI implicit match:** repeat the successful TLB wording/query scenario previously observed | The intended scripture is found through the AI-assisted route; the operator UI accurately identifies the provenance and does not falsely claim verbatim local TLB text if only an AI reconstruction was returned | Outcome; confidence/provenance status only |
+| H26 | **Translation-only switch and range:** while a known passage is displayed, request another installed edition and preserve the same range | The selected edition's text is fetched and projected; unavailable passages are reported honestly and do not silently display KJV under another label | Outcome; reference, edition, latency |
+| H27 | **Stop/start repetition:** perform ten normal Start/Stop cycles after the other checks | Every cycle starts; the microphone permission indicator and audio resources are released after Stop | Outcome; median and P95 start time |
+
+Keep the 1.12.1 browser measurements separate from the physical Mac measurements. The hosted Chromium suite uses synthetic audio and cannot establish real CoreAudio, Chrome caption-network, Groq or vMix latency.
+
+## 5. Results table
 
 | Date | Mac / macOS | Chrome | Interface + routing | Step | Outcome | Timing | Notes (no transcript text) |
 |---|---|---|---|---|---|---|---|

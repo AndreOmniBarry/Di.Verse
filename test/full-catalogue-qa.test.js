@@ -33,6 +33,19 @@ const MIN = Number(process.env.DIVERSE_QA_MIN || 57);
 const fp = text => crypto.createHash('sha256').update(String(text || '').trim()).digest('hex').slice(0, 8);
 const PREFERRED = [['John', 3, 16], ['Psalms', 23, 1], ['Romans', 8, 28], ['Philippians', 4, 13], ['Matthew', 5, 3], ['Genesis', 1, 1], ['Mark', 1, 1], ['Titus', 3, 5]];
 
+test('owner-reported exact phrases resolve against the installed NKJV text', { skip: !ENABLED ? 'run through scripts/qa-full-catalogue.js' : false }, () => {
+  const db = require('../services/bibleDb').getDb();
+  const installed = db.prepare("SELECT COUNT(*) AS n FROM verses WHERE translation = 'NKJV' AND substr(COALESCE(source, ''), 1, 3) != 'ai_'").get().n;
+  if (!installed) return; // This library does not contain a local NKJV edition.
+  const quotes = require('../services/quoteMatch');
+  const anxious = quotes.matchInTranslation('Be anxious for nothing', 'NKJV');
+  const bones = quotes.matchInTranslation('Can these bones live?', 'NKJV');
+  assert.ok(anxious.some(r => r.book === 'Philippians' && r.chapter === 4 && r.verse === 6),
+    'NKJV exact phrase should resolve to Philippians 4:6');
+  assert.ok(bones.some(r => r.book === 'Ezekiel' && r.chapter === 37 && r.verse === 3),
+    'NKJV exact phrase should resolve to Ezekiel 37:3');
+});
+
 async function freePort() {
   const p = net.createServer();
   await new Promise((res, rej) => { p.once('error', rej); p.listen(0, '127.0.0.1', res); });

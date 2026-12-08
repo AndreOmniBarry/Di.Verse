@@ -126,6 +126,7 @@ function swapIn(from) {
 
 function afterReopen() {
   try { require('./navigation')._reset(); } catch (e) {}
+  try { require('./quoteMatch').invalidateAllTranslations(); } catch (e) {}
   bibleDb.invalidateTranslations();
 }
 

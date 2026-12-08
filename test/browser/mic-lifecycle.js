@@ -69,8 +69,12 @@ function instrument() {
   window.__release = (name, errName) => { const d = window.__held[name].shift(); if (!d) return false;
     if (errName) { const e = new Error('late ' + errName); e.name = errName; d.reject(e); } else d.resolve(); return true; };
   const realFetch = window.fetch.bind(window);
+  window.__configSignals = [];
   window.fetch = async function(url, opts) {
-    if (String(url).indexOf('/api/transcribe/config') >= 0) { const held = holdPoint('config'); if (held) await held; }
+    if (String(url).indexOf('/api/transcribe/config') >= 0) {
+      if (opts && opts.signal) window.__configSignals.push(opts.signal);
+      const held = holdPoint('config'); if (held) await held;
+    }
     return realFetch(url, opts);
   };
   const realAddModule = AudioWorklet.prototype.addModule;
@@ -189,18 +193,20 @@ function instrument() {
       // U1: Start, then Stop while the microphone request is still pending
       await reset();
       let base = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
-      await op.evaluate(() => { __hold.gum = 1; });
+      await op.evaluate(() => { __hold.gum = 1; __hold.config = 1; });
       await clickButton();                                         // Start
       await held('gum');
+      await held('config');
       const pending = await button();
       const usable = pending.visible && !pending.disabled && /stop/i.test(pending.text);
       check('ui-pending-start-shows-usable-stop', usable, { note: `button "${pending.text}", disabled ${pending.disabled}, label "${pending.label}"` });
       await op.waitForFunction(() => typeof startClickedAt !== 'number' || Date.now() - startClickedAt >= startClickGuardMs, null, { timeout: 3000 }).catch(() => {});
       const clicked = await clickButton();                         // Stop
       const afterStop = await button();
-      check('ui-stop-cancels-pending-start', clicked && !(await op.evaluate(() => isListening)) && /start/i.test(afterStop.text) && /not listening/i.test(afterStop.label),
-        { note: clicked ? `button "${afterStop.text}", label "${afterStop.label}"` : 'the button could not be clicked' });
-      await op.evaluate(() => __release('gum'));                   // the permission/microphone answer arrives late
+      const configAbortedAtStop = await op.evaluate(() => __configSignals.length > 0 && __configSignals[__configSignals.length - 1].aborted);
+      check('ui-stop-cancels-pending-start', clicked && !(await op.evaluate(() => isListening)) && /start/i.test(afterStop.text) && /not listening/i.test(afterStop.label) && configAbortedAtStop,
+        { note: clicked ? `button "${afterStop.text}", label "${afterStop.label}", configuration fetch aborted: ${configAbortedAtStop}` : 'the button could not be clicked' });
+      await op.evaluate(() => { __release('config'); __release('gum'); }); // release both held requests after verifying cancellation
       const freed = await until(() => __liveTracks() === 0 && __openContexts() === 0);
       await op.evaluate(() => new Promise(r => setTimeout(() => setTimeout(r, 0), 0)));
       const st = await state(); const after = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts, restart: typeof restartTimer !== 'undefined' && !!restartTimer }));
@@ -420,6 +426,113 @@ function instrument() {
     async function raceScenarios() {
       await op.evaluate(() => { window.__guardWas = typeof startClickGuardMs === 'number' ? startClickGuardMs : null; if (window.__guardWas !== null) startClickGuardMs = 0; });
 
+      // Configuration is useful for Whisper chunking, but it must not gate
+      // microphone readiness. Hold the settings response while the worklet
+      // loads; the audio graph and live captions should still become active.
+      await reset();
+      await op.evaluate(() => { __hold.config = 1; __cap.startDelay = 350; });
+      const startClicked = await clickButton(); // real user activation, not page.evaluate()
+      const configHeld = await until(() => __held.config.length === 1, 3000);
+      // Listening may become active before Chrome finishes its own caption
+      // startup. Require the fake recognizer's actual onstart callback, not
+      // just the existence of a SpeechRecognition object.
+      const readyWithoutConfig = await until(() => isListening && __cap.live === recognition, 3000);
+      const beforeConfigRelease = await op.evaluate(() => ({
+        listening: isListening,
+        heldConfig: __held.config.length,
+        liveTracks: __liveTracks(),
+        contexts: __openContexts(),
+        audioRunning: __mic.contexts.some(ctx => ctx.state === 'running'),
+        captionObject: !!recognition,
+        captionsStarted: !!recognition && __cap.live === recognition,
+        captionStartDelayMs: 350
+      }));
+      await op.evaluate(() => __release('config'));
+      await until(() => __held.config.length === 0);
+      check('mic-start-does-not-wait-for-transcription-config',
+        startClicked && configHeld && readyWithoutConfig && beforeConfigRelease.listening &&
+        beforeConfigRelease.heldConfig === 1 && beforeConfigRelease.liveTracks === 1 &&
+        beforeConfigRelease.contexts === 1 && beforeConfigRelease.audioRunning && beforeConfigRelease.captionObject && beforeConfigRelease.captionsStarted,
+        { note: `config response held: ${beforeConfigRelease.heldConfig}; listening: ${beforeConfigRelease.listening}; tracks: ${beforeConfigRelease.liveTracks}; AudioContexts: ${beforeConfigRelease.contexts}; audio running: ${beforeConfigRelease.audioRunning}; caption object: ${beforeConfigRelease.captionObject}; caption onstart fired: ${beforeConfigRelease.captionsStarted} after ${beforeConfigRelease.captionStartDelayMs} ms` });
+      await stop();
+
+      // Stop after audio capture has committed must still abort its outstanding
+      // settings request and clear that request's timeout.
+      await reset();
+      await op.evaluate(() => { __hold.config = 1; });
+      const committedStartClicked = await clickButton();
+      const committedConfigHeld = await until(() => __held.config.length === 1, 3000);
+      const committedListening = await until(() => isListening, 3000);
+      const committedSignalBeforeStop = await op.evaluate(() => {
+        const signal = __configSignals[__configSignals.length - 1];
+        return !!signal && !signal.aborted;
+      });
+      const stopCommittedClicked = await clickButton();
+      const committedSignalAborted = await op.evaluate(() => {
+        const signal = __configSignals[__configSignals.length - 1];
+        return !!signal && signal.aborted;
+      });
+      await op.evaluate(() => __release('config'));
+      await until(() => __held.config.length === 0);
+      check('stop-aborts-config-after-capture-commits',
+        committedStartClicked && committedConfigHeld && committedListening && committedSignalBeforeStop &&
+        stopCommittedClicked && committedSignalAborted,
+        { note: `capture ready: ${committedListening}; config held: ${committedConfigHeld}; signal active before Stop: ${committedSignalBeforeStop}; signal aborted at Stop: ${committedSignalAborted}` });
+      await stop();
+
+      // A human permission decision may take longer than the settings timeout.
+      // Do not report Whisper/config failure while the microphone request is
+      // still waiting for the browser permission prompt.
+      await reset();
+      await op.evaluate(() => { __hold.gum = 1; __hold.config = 1; });
+      const permissionStartClicked = await clickButton();
+      await held('gum');
+      await held('config');
+      await op.evaluate(() => new Promise(resolve => setTimeout(resolve, 5200)));
+      const beforePermission = await state();
+      const falseTimeoutDuringPermission = beforePermission.alerts.some(message =>
+        /Transcription settings could not be loaded|No listening key yet/.test(message));
+      // Allow the settings request to finish while microphone permission is
+      // still pending, then grant permission and ensure Whisper becomes ready.
+      await op.evaluate(() => __release('config'));
+      await until(() => __held.config.length === 0);
+      await op.evaluate(() => __release('gum'));
+      const readyAfterPermission = await until(() => isListening && whisperReady);
+      const afterPermission = await state();
+      check('mic-config-timeout-starts-after-permission',
+        permissionStartClicked && !falseTimeoutDuringPermission && readyAfterPermission &&
+        afterPermission.listening && !afterPermission.alerts.some(message => /Transcription settings could not be loaded/.test(message)),
+        { note: `permission was held for 5.2 s; no premature config warning: ${!falseTimeoutDuringPermission}; listening: ${afterPermission.listening}; Whisper ready: ${await op.evaluate(() => whisperReady)}` });
+      await stop();
+
+      // A settings endpoint that never responds must also settle cleanly:
+      // listening remains active, the Whisper path is marked unavailable,
+      // and the operator receives a clear degraded-mode notice after 5 s.
+      await reset();
+      await op.evaluate(() => { __hold.config = 1; });
+      const timeoutStartClicked = await clickButton();
+      const timeoutConfigHeld = await until(() => __held.config.length === 1, 3000);
+      const timeoutListenReady = await until(() => isListening, 3000);
+      const configTimedOut = await op.waitForFunction(
+        () => !whisperReady &&
+          document.getElementById('alertContainer').textContent.indexOf('Transcription settings could not be loaded') >= 0,
+        null,
+        { timeout: 7000 }
+      ).then(() => true, () => false);
+      const timeoutState = await op.evaluate(() => ({
+        listening: isListening,
+        whisperReady,
+        alert: document.getElementById('alertContainer').textContent
+      }));
+      // Release the deliberately-held mock request before leaving this test.
+      await op.evaluate(() => __release('config'));
+      check('mic-config-timeout-degrades-without-stopping-listening',
+        timeoutStartClicked && timeoutConfigHeld && timeoutListenReady && configTimedOut &&
+        timeoutState.listening && !timeoutState.whisperReady &&
+        /Transcription settings could not be loaded/.test(timeoutState.alert),
+        { note: `config held: ${timeoutConfigHeld}; listening: ${timeoutState.listening}; Whisper ready: ${timeoutState.whisperReady}; degraded notice: ${/Transcription settings could not be loaded/.test(timeoutState.alert)}` });
+      await stop();
+
       // R1: Stop while the microphone is still being acquired
       await reset();
       let base = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
@@ -604,15 +717,30 @@ function instrument() {
     // second listen: exactly one request for the unsent sentence, never twice
     // the unclear sentence is identified by a hash of its audio (the following
     // sentences also go to Whisper for 8 s by design: "listening harder")
-    const target = await op.evaluate(() => { if (!lastChunk) return null; lastChunk.sent = false; lastChunk.at = Date.now();
-      const u8 = new Uint8Array(lastChunk.pcm.buffer); let bin = ''; for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(bin); });
-    const targetHash = target && crypto.createHash('sha1').update(target).digest('hex');
     const sysBefore = (await sys()).filter(t => /listened again/.test(t)).length;
     const hashesBefore = tx.hashes.length;   // the synthetic audio loops: identical chunks were sent earlier in the run
-    await op.evaluate(() => { handleDetection({ type: 'none', listenAgain: true }); handleDetection({ type: 'none', listenAgain: true }); });
+    // Snapshot the unclear chunk and fire both signals in the same browser task.
+    // Otherwise another AudioWorklet message can replace lastChunk between the
+    // snapshot and the next Playwright round-trip, making the assertion compare
+    // a valid submission with the wrong chunk.
+    const target = await op.evaluate(() => {
+      if (!lastChunk) return null;
+      lastChunk.sent = false;
+      lastChunk.at = Date.now();
+      const u8 = new Uint8Array(lastChunk.pcm.buffer);
+      let bin = '';
+      for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+      const audio = btoa(bin);
+      const state = { listening: isListening, whisperReady: whisperReady };
+      handleDetection({ type: 'none', listenAgain: true });
+      handleDetection({ type: 'none', listenAgain: true });
+      return { audio, state };
+    });
+    const targetHash = target && crypto.createHash('sha1').update(target.audio).digest('hex');
     await wait(1500);
-    const sameAudio = tx.hashes.slice(hashesBefore).filter(h => h === targetHash).length;
-    check('second-listen-exactly-once', !!target && sameAudio === 1, { note: `the unclear sentence was sent ${sameAudio} time(s) for two listen-again signals` });
+    const sameAudio = targetHash ? tx.hashes.slice(hashesBefore).filter(h => h === targetHash).length : 0;
+    check('second-listen-exactly-once', !!target && target.state.listening && target.state.whisperReady && sameAudio === 1,
+      { note: `the unclear sentence was sent ${sameAudio} time(s) for two listen-again signals; listening: ${!!(target && target.state.listening)}, Whisper ready: ${!!(target && target.state.whisperReady)}` });
     const listened = (await sys()).filter(t => /listened again/.test(t)).length - sysBefore;
     check('second-listen-reaches-detection', listened >= 1, { note: `${listened} "listened again" line(s) (the unclear sentence, plus any sentence in the next 8 s)` });
     await op.evaluate(() => clearInterval(window.__capTimer));
@@ -701,19 +829,64 @@ function instrument() {
       check('trace-push-to-painted', manual.length === 20 && manual.every(t => t.screens.length >= 1 && painted.includes(t.id) && t.stagesMs.pushAck >= 0),
         { timing: { pushToPaintedMs: stats(manual.map(t => t.screens[0] && t.screens[0].afterPushMs).filter(x => x != null)), screenPaintMs: stats(manual.map(t => t.screens[0] && t.screens[0].paintMs).filter(x => x != null)) },
           note: `${manual.filter(t => t.screens.length).length}/20 pushes acknowledged by the screen, same ids on both sides: ${manual.every(t => painted.includes(t.id))}` });
-      // a spoken reference: speech heard → transcribed → detected → pushed → acknowledged → painted, one id
+      // a spoken reference: observe the real HTTP push, not a replacement of
+      // window.broadcast (classic-script global bindings need not follow that
+      // property assignment). Then independently verify that the projection
+      // rendered the reference and that its RENDER_ACK reached the Operator.
+      const spokenPushes = [];
+      const observeSpokenPush = request => {
+        if (request.method() !== 'POST' || request.url().indexOf('/api/push') < 0) return;
+        try {
+          const payload = JSON.parse(request.postData() || '{}');
+          if (payload.action === 'SHOW_VERSE') spokenPushes.push({
+            ref: payload.verse && payload.verse.reference,
+            why: payload.why,
+            trace: payload.trace && payload.trace.id,
+            at: Date.now()
+          });
+        } catch (e) {}
+      };
+      op.on('request', observeSpokenPush);
+      // Wait for the actual push request instead of assuming detection and the
+      // browser event loop always finish within 2.5 s. Under parallel CI load,
+      // the request can legitimately arrive later even when the pipeline works.
+      const pushSeen = op.waitForRequest(request => {
+        if (request.method() !== 'POST' || request.url().indexOf('/api/push') < 0) return false;
+        try { return JSON.parse(request.postData() || '{}').action === 'SHOW_VERSE'; } catch (e) { return false; }
+      }, { timeout: 10000 }).then(() => true, () => false);
       await op.evaluate(() => { autoPush = true; queue.length = 0; renderQueue(); recentlyQueued = {}; lastScreenChange = Date.now() - 60000; });
-      await op.evaluate(() => { window.__pushLog = []; if (!window.__pushLogWrapped) { window.__pushLogWrapped = true; const real = broadcast; window.broadcast = function(p) { if (p && p.action === 'SHOW_VERSE') window.__pushLog.push({ ref: p.verse.reference, tr: p.verse.translation, why: p.why, trace: p.trace && p.trace.id, at: Date.now() }); return real.apply(this, arguments); }; } });
       await op.evaluate(() => __caption('turn with me to Ephesians 2:8', true));
-      await wait(2500);
-      const pushLog = await op.evaluate(() => window.__pushLog);
-      check('spoken-reference-pushed-once-not-replaced', pushLog.length === 1 && pushLog[0].ref === 'Ephesians 2:8',
-        { note: `pushes after "turn with me to Ephesians 2:8": ${JSON.stringify(pushLog.map(p => p.ref + ' (' + p.why + ')'))}` });
+      const pushReceived = await pushSeen;
+      // Keep a short duplicate-observation window after the first push.
+      if (pushReceived) await wait(500);
+      op.off('request', observeSpokenPush);
+      check('spoken-reference-pushed-once-not-replaced', pushReceived && spokenPushes.length === 1 && spokenPushes[0].ref === 'Ephesians 2:8',
+        { note: `push received: ${pushReceived}; SHOW_VERSE requests: ${JSON.stringify(spokenPushes)}` });
+
+      const projectionPainted = await scr.waitForFunction(
+        ref => (window.__seen || []).some(x => x.ref === ref),
+        'Ephesians 2:8',
+        { timeout: 6000 }
+      ).then(() => true, () => false);
+      const renderedEphesians = projectionPainted
+        ? await scr.evaluate(() => (window.__seen || []).find(x => x.ref === 'Ephesians 2:8') || null)
+        : null;
+      check('spoken-reference-rendered-on-projection', !!renderedEphesians, {
+        timing: renderedEphesians ? { pushToPaintMs: renderedEphesians.at - (spokenPushes[0] && spokenPushes[0].at || 0) } : undefined,
+        note: renderedEphesians ? 'Ephesians 2:8 observed in the projection DOM' : 'Ephesians 2:8 was not observed in the projection DOM within 6 s'
+      });
+      const traceId = spokenPushes[0] && spokenPushes[0].trace;
+      const traceAcknowledged = traceId ? await op.waitForFunction(id => {
+        const t = DiVerseTraceLog().find(x => x.id === id);
+        return !!(t && t.screens && t.screens.length >= 1);
+      }, traceId, { timeout: 6000 }).then(() => true, () => false) : false;
       const tlog2 = await op.evaluate(() => DiVerseTraceLog());
-      const sp = tlog2.filter(t => t.origin === 'speech' && typeof t.stagesMs.heard === 'number').pop();
+      const sp = traceId ? tlog2.find(t => t.id === traceId) : null;
       const st = sp && sp.stagesMs, order = st && ['heard', 'transcribed', 'detectSent', 'detected', 'pushStart', 'pushAck'];
       const ordered = !!st && order.every(k => typeof st[k] === 'number') && order.every((k, i) => i === 0 || st[k] >= st[order[i - 1]]);
-      check('trace-speech-to-painted', ordered && sp.screens.length >= 1, { timing: st ? Object.assign({}, st, { painted: sp.screens[0] && sp.screens[0].afterSpeechMs }) : undefined, note: sp ? `stages ${JSON.stringify(st)}, ${sp.screens.length} screen ack(s)` : 'no speech trace' });
+      check('trace-speech-to-painted', ordered && traceAcknowledged && !!renderedEphesians,
+        { timing: st ? Object.assign({}, st, { painted: sp.screens[0] && sp.screens[0].afterSpeechMs }) : undefined,
+          note: sp ? `stages ${JSON.stringify(st)}, ${sp.screens.length} screen ack(s), projection rendered: ${!!renderedEphesians}, ack wait: ${traceAcknowledged}` : 'no matching speech trace' });
       const blob = JSON.stringify(tlog2) + JSON.stringify(await scr.evaluate(() => DiVerseRenderLog()));
       check('trace-holds-no-wording', !/Ephesians|Psalms|turn with me|grace/i.test(blob), { note: `${blob.length} bytes of trace data, ids and milliseconds only` });
       record('trace-e2e-report', 'INFO', { timing: await op.evaluate(() => { const r = DiVerseLatencyReport(), o = {}; Object.keys(r).filter(k => k.indexOf('e2e.') === 0).forEach(k => o[k] = r[k]); return o; }) });

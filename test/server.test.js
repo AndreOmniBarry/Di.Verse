@@ -451,6 +451,32 @@ test('manual box: words of a verse find it', async () => {
   assert.ok(r.results[0].text.startsWith('Then Isaac sowed'));
 });
 
+test('manual phrase search prioritises exact wording in the selected edition', async () => {
+  const db = require('../services/bibleDb').getDb();
+  db.prepare("DELETE FROM verses WHERE translation = 'ZZSEARCH'").run();
+  const insert = db.prepare('INSERT INTO verses (translation, book, book_num, chapter, verse, text, source) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  insert.run('ZZSEARCH', 'Philippians', 50, 4, 6, 'Be anxious for nothing, but in everything by prayer and supplication.', 'qa_fixture');
+  insert.run('ZZSEARCH', 'Ezekiel', 26, 37, 3, 'Son of man, can these bones live?', 'qa_fixture');
+  try {
+    const anxious = await (await fetch(base + '/api/search?' + new URLSearchParams({ q: 'Be anxious for nothing', translation: 'ZZSEARCH' }))).json();
+    assert.strictEqual(anxious.best, 'Philippians 4:6');
+    assert.deepStrictEqual(anxious.results.map(r => r.reference), ['Philippians 4:6']);
+    assert.strictEqual(anxious.results[0].how, 'exact-selected');
+
+    const bones = await (await fetch(base + '/api/search?' + new URLSearchParams({ q: 'Can these bones live?', translation: 'ZZSEARCH' }))).json();
+    assert.strictEqual(bones.best, 'Ezekiel 37:3');
+    assert.deepStrictEqual(bones.results.map(r => r.reference), ['Ezekiel 37:3']);
+
+    const fs = require('fs');
+    const operator = fs.readFileSync(path.join(__dirname, '../public/operator/index.html'), 'utf8');
+    assert.match(operator, /new URLSearchParams\(\{ q: q, translation: requestedTranslation \}\)/,
+      'Operator phrase search sends the snapshotted selected edition to /api/search');
+  } finally {
+    db.prepare("DELETE FROM verses WHERE translation = 'ZZSEARCH'").run();
+    require('../services/quoteMatch').invalidateTranslation('ZZSEARCH');
+  }
+});
+
 test('a misheard paraphrase in the sermon is shown', async () => {
   const d = await fetch(base + '/api/detect', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: 'then Isaac souled in that land and received in the same year an hundredfold', fast: true }) }).then(r => r.json());

@@ -552,6 +552,8 @@
 // ===== State =====
 var displayMode = 'lower-third';
 var activeTranslation = 'KJV';
+// Monotonic edition-selection version; switching away and back invalidates late callbacks.
+var translationSelectionSeq = 0;
 var isListening = false;
 var currentVerse = null;
 var queue = [];
@@ -775,7 +777,9 @@ function loadTranslations() {
         sel.value = activeTranslation;
       } else {
         var gone = activeTranslation;
-        activeTranslation = translations.KJV && translations.KJV.available ? 'KJV' : (list.find(function(t) { return t.available; }) || {}).code || 'KJV';
+        var nextTranslation = translations.KJV && translations.KJV.available ? 'KJV' : (list.find(function(t) { return t.available; }) || {}).code || 'KJV';
+        if (nextTranslation !== activeTranslation) translationSelectionSeq++;
+        activeTranslation = nextTranslation;
         sel.value = activeTranslation;
         if (hadList && gone !== activeTranslation) showAlert(gone + ' is no longer available, so new verses use ' + activeTranslation + '. What is on screen now is unchanged.');
       }
@@ -799,6 +803,7 @@ if (!window.__translationRefresh) {
 // what comes next; a spoken request ("can we have that in the NKJV?") also
 // re-shows the verse on screen in that translation (switchTranslation).
 function adoptTranslation(code) {
+  if (code !== activeTranslation) translationSelectionSeq++;
   activeTranslation = code;
   document.getElementById('translationSelect').value = code;
 }
@@ -854,6 +859,8 @@ async function switchTranslation(code) {
   code = String(code || '').toUpperCase();
   if (!code || code === switchingTo) return; // heard again (captions and Whisper) while loading
   var mine = ++switchSeq;
+  // A spoken edition change invalidates older late manual-lookup callbacks immediately.
+  translationSelectionSeq++;
   switchingTo = code;
   var switchStarted = Date.now();
   setSwitchStatus('busy', 'Loading ' + code + '…');
@@ -1053,19 +1060,59 @@ async function quickGo() {
     var m = text.match(/^([1-3]?\s*[a-z][a-z .]*?)\s*(\d{1,3})(?:\s*[:., v]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?\s*$/i);
     if (!m) { await phraseSearch(box, { signal: controller.signal, current: current, t0: t0 }); return; }
     var url = '/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) + '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : '');
-    var item = await fetchVerseFast(url, activeTranslation, function(late) {
-      if (currentVerse && currentVerse.reference === late.reference) pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
-    }, { signal: controller.signal, throwNetwork: true });
+    var requestedTranslation = activeTranslation;
+    var requestedSelectionSeq = translationSelectionSeq;
+    var submittedScreenChange = screenChangeCount;
+    // The original lookup promise completes after the KJV fallback is pushed.
+    // Its late exact-edition response may therefore arrive after lookupInFlight
+    // is cleared. A later request, edition choice, or screen change wins.
+    var lateUpgrade = { eligible: false, pending: null, screenChange: null };
+    function acceptLateEdition(late) {
+      if (late.fallback || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
+      if (!lateUpgrade.eligible) { lateUpgrade.pending = late; return; }
+      if (lookupSeq !== mine.seq || translationSelectionSeq !== requestedSelectionSeq ||
+          baseTranslation(activeTranslation) !== baseTranslation(requestedTranslation) ||
+          screenChangeCount !== lateUpgrade.screenChange || !currentVerse ||
+          currentVerse.reference !== late.reference || !currentVerse.pendingTranslation ||
+          baseTranslation(currentVerse.requestedTranslation) !== baseTranslation(requestedTranslation)) return;
+      pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
+    }
+    var item = await fetchVerseFast(url, requestedTranslation, acceptLateEdition,
+      { signal: controller.signal, throwNetwork: true });
     if (!current()) return;                                            // superseded while waiting
     dvLatencyRecord('manual.http', performance.now() - t0);
     if (!item) { dvLatencyFail('manual.lookup', 'not found'); return; }   // already reported (missing verse, nearest offered)
     clearTimeout(timer);
-    if (item.fallback) noteOnce((item.requestedTranslation || activeTranslation) + ' could not give ' + item.reference + (item.fallbackReason ? ': ' + item.fallbackReason : '') + ' — showing KJV.');
+    if (item.fallback) noteOnce((item.requestedTranslation || requestedTranslation) + ' could not give ' + item.reference + (item.fallbackReason ? ': ' + item.fallbackReason : '') + ' — showing KJV.');
     item = Object.assign({}, item, { confidence: 1, type: 'manual' });
     addToQueue(item);
+
+    // A user may have changed the screen or edition during the network request.
+    // Retain the result in the queue instead of putting stale text on screen.
+    if (screenChangeCount !== submittedScreenChange ||
+        translationSelectionSeq !== requestedSelectionSeq ||
+        baseTranslation(activeTranslation) !== baseTranslation(requestedTranslation)) {
+      noteOnce(item.reference + ' finished loading after the screen or edition changed. It is in the queue; push it when ready.');
+      return;
+    }
+
     dvLatencyRecord('manual.submitToRendered', performance.now() - t0);
+    var beforePush = screenChangeCount;
     await pushVerse(item);
     dvLatencyRecord('manual.submitToPushed', performance.now() - t0);
+    var fallbackAccepted = !!item.pendingTranslation && current() && currentVerse &&
+      currentVerse.reference === item.reference && currentVerse.pendingTranslation &&
+      baseTranslation(currentVerse.requestedTranslation) === baseTranslation(requestedTranslation) &&
+      screenChangeCount > beforePush;
+    if (fallbackAccepted) {
+      lateUpgrade.eligible = true;
+      lateUpgrade.screenChange = screenChangeCount;
+      if (lateUpgrade.pending) {
+        var pendingLate = lateUpgrade.pending;
+        lateUpgrade.pending = null;
+        acceptLateEdition(pendingLate);
+      }
+    }
     if (current() && box.value.trim().toLowerCase().replace(/\s+/g, ' ') === key) box.value = '';
   } catch (err) {
     if (!current()) return;                                            // cancelled by a newer submission
@@ -1086,26 +1133,59 @@ async function phraseSearch(box, ctl) {
   var current = ctl.current || function() { return true; };
   var q = box.value.trim();
   if (q.split(/\s+/).length < 2) { showAlert('Type a reference (rom 8 28) or a few words of the verse.'); return; }
+
+  // Bind every asynchronous phase to the edition and screen generation that
+  // existed when the operator submitted the phrase. A late search response
+  // must never be fetched or projected under a different selected edition.
+  var requestedTranslation = activeTranslation;
+  var requestedSelectionSeq = translationSelectionSeq;
+  var submittedScreenChange = screenChangeCount;
+  function sameEdition() {
+    return translationSelectionSeq === requestedSelectionSeq &&
+      baseTranslation(activeTranslation) === baseTranslation(requestedTranslation);
+  }
+
   try {
-    var res = await fetch('/api/search?q=' + encodeURIComponent(q), ctl.signal ? { signal: ctl.signal } : undefined);
+    var searchUrl = '/api/search?' + new URLSearchParams({ q: q, translation: requestedTranslation }).toString();
+    var res = await fetch(searchUrl, ctl.signal ? { signal: ctl.signal } : undefined);
     var data = await res.json();
     if (!current()) return;
+    if (!sameEdition()) {
+      noteOnce('The selected Bible edition changed while that phrase was being searched. Submit the phrase again in the new edition.');
+      return;
+    }
     if (!res.ok) { showAlert(data.error); return; }
     if (!data.results.length) { showAlert('No verse found for "' + q + '" — try a few more of its words.'); return; }
-    // fetch in the chosen translation (quickly, KJV if it's slow)
+
+    // Fetch the verse in the exact edition used by the search request.
     var picks = data.best ? data.results.slice(0, 1) : data.results.slice(0, 3);
     for (var i = picks.length - 1; i >= 0; i--) {
       var r = picks[i];
-      var item = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(r.book) + '&chapter=' + r.chapter + '&verse=' + r.verse, activeTranslation, null, ctl.signal ? { signal: ctl.signal } : undefined);
+      var verseUrl = '/api/verse?book=' + encodeURIComponent(r.book) + '&chapter=' + r.chapter + '&verse=' + r.verse +
+        (r.verseEnd ? '&verseEnd=' + r.verseEnd : '');
+      var item = await fetchVerseFast(verseUrl, requestedTranslation, null, ctl.signal ? { signal: ctl.signal } : undefined);
       if (!current()) return;
+      if (!sameEdition()) {
+        noteOnce('The selected Bible edition changed before the phrase result arrived. No stale text was projected.');
+        return;
+      }
       if (!item) continue;
       item = Object.assign({}, item, { confidence: data.best ? 1 : 0.7, type: data.best ? 'manual' : 'implicit', note: data.best ? 'found from the words typed' : 'possible match — check before pushing' });
       addToQueue(item);
-      if (data.best) await pushVerse(item);
+
+      // Suggestions may safely remain in the queue, but a definite match
+      // cannot take over a screen that changed while the request was pending.
+      if (data.best) {
+        if (screenChangeCount !== submittedScreenChange) {
+          noteOnce(item.reference + ' matched the submitted phrase, but the screen changed while it loaded. It is in the queue for review.');
+        } else {
+          await pushVerse(item);
+        }
+      }
     }
     if (!data.best) noteOnce('Not sure which verse — the closest ' + picks.length + ' are in the queue. Click one and push.');
     if (ctl.t0) dvLatencyRecord('manual.phraseSearch', performance.now() - ctl.t0);
-    box.value = '';
+    if (current() && sameEdition()) box.value = '';
   } catch (err) { if (ctl.signal) throw err; showAlert('Search failed: ' + err.message); }
 }
 
@@ -1388,6 +1468,9 @@ async function fetchVerseFast(url, translation, onLate, opts) {
     var r = await fetch(withT('KJV'), signal ? { signal: signal } : undefined); var d = await r.json();
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
     if (first === 'slow') {
+      // A temporary placeholder, not a genuine unavailable-edition fallback.
+      // Manual lookup may upgrade it only while it still owns the visible screen.
+      d = Object.assign({}, d, { pendingTranslation: true, requestedTranslation: translation });
       noteOnce(translation + ' is taking a moment — showing KJV, it will switch to ' + translation + ' when it arrives.');
       main.then(function(late) { if (onLate) onLate(late); }).catch(function() {});
     } else noteOnce(translation + ' unavailable (' + first.err.message + ') — showing KJV.');
@@ -1907,6 +1990,9 @@ function setApiStatus(state, message) {
   // have not committed yet. stopListening() releases them at once (Stop, or a
   // newer start). Each handle releases only its own attempt's resources.
   var pendingStartups = [];
+// Configuration fetches may outlive the startup function after capture commits.
+// Track them by session so Stop can abort the active session as well.
+var configRequests = {};
   function startInProgress() { return startingSession !== 0 && startingSession === sessionId; }
   async function toggleListening() {
     if (remoteAudioBridgeConnected) {
@@ -2034,7 +2120,26 @@ function setApiStatus(state, message) {
     try { fetch('/api/detect/reset', { method: 'POST' }).catch(function() {}); } catch (e) {}
     var stale = function() { return sessionId !== mySession; };
     var stream = null, ctx = null;
+    var configAbort = null, configTimeoutId = null, configRequestHandle = null;
+    function cancelConfigRequest() {
+      if (configTimeoutId) { clearTimeout(configTimeoutId); configTimeoutId = null; }
+      if (configAbort) { try { configAbort.abort(); } catch (e) {} }
+    }
+    function forgetConfigRequest() {
+      cancelConfigRequest();
+      if (configRequests[mySession] === configRequestHandle) delete configRequests[mySession];
+      configAbort = null;
+      configRequestHandle = null;
+    }
     function releaseOwn() {   // idempotent; touches only this attempt's locals
+      if (configRequests[mySession] === configRequestHandle && configRequestHandle) {
+        delete configRequests[mySession];
+        configRequestHandle.cancel();
+      } else {
+        cancelConfigRequest();
+      }
+      configAbort = null;
+      configRequestHandle = null;
       if (ctx) { try { ctx.close(); } catch (e) {} ctx = null; }
       if (stream) { try { stream.getTracks().forEach(function(t) { t.onended = null; t.stop(); }); } catch (e) {} stream = null; }
     }
@@ -2058,9 +2163,54 @@ function setApiStatus(state, message) {
     var clearPermissionTimers = function() { clearTimeout(permissionHint); clearTimeout(permissionGiveUp); };
     var startupAt = performance.now();
     var configStarted = performance.now();
-    var configPromise = fetch('/api/transcribe/config').then(function(r) { return r.json(); }).then(function(config) { dvLatencyRecord('mic.config.fetch', performance.now()-configStarted); return config; }).catch(function() { dvLatencyRecord('mic.config.fetch', performance.now()-configStarted); return { chunk: {} }; });
+    // Do not let a local transcription-settings request delay microphone
+    // readiness. Start with Groq's minimum billable chunk size and a short
+    // Groq-safe chunk window; the real provider settings are applied to the running
+    // worklet as soon as this request completes.
+    var startupChunk = { minSeconds: 6, maxSeconds: 20 };
+    var tconf = { provider: null, chunk: startupChunk };
+    var configResolved = false;
+    whisperReady = false;
+    // Fetch settings in parallel with the permission prompt, but do not start
+    // the five-second timeout until getUserMedia resolves. A slow human
+    // permission decision is not a transcription-provider failure.
+    configAbort = typeof AbortController === 'function' ? new AbortController() : null;
+    configRequestHandle = { cancel: cancelConfigRequest };
+    configRequests[mySession] = configRequestHandle;
+    var configFetch = fetch('/api/transcribe/config', configAbort ? { signal: configAbort.signal } : undefined).then(function(r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function(config) {
+      dvLatencyRecord('mic.config.fetch', performance.now()-configStarted);
+      return config;
+    }, function(err) {
+      dvLatencyRecord('mic.config.fetch', performance.now()-configStarted);
+      throw err;
+    });
+    // The response can fail while the permission prompt is still open. Mark
+    // the rejection handled now; the same promise is raced after permission
+    // resolves, where the operator can be told about a real settings failure.
+    configFetch.catch(function() {});
+    var configPromise = null;
 
     try {
+      // Create and request AudioContext activation in the Start-click call
+      // stack, before the asynchronous permission prompt can consume the
+      // browser's transient user activation. Retry after getUserMedia in
+      // case Chrome suspended the context while its permission UI was open.
+      var ctxStarted = performance.now();
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      dvLatencyRecord('mic.audioContext.create', performance.now()-ctxStarted);
+      var ctxResumeStarted = performance.now();
+      var ctxResumePromise = Promise.resolve();
+      if (ctx.state !== 'running') {
+        try {
+          ctxResumePromise = ctx.resume().catch(function() { return null; });
+        } catch (resumeError) {
+          ctxResumePromise = Promise.resolve(null);
+        }
+      }
+
       var audioInputId = document.getElementById('audioInputSelect').value || loadPref('audioInput') || '';
       var audioConstraints = {
         channelCount: 1,
@@ -2078,6 +2228,42 @@ function setApiStatus(state, message) {
       clearPermissionTimers();
       dvLatencyRecord('mic.getUserMedia', performance.now()-gumStarted);
       if (stale()) { releaseOwn(); return; }               // Stop (or a newer start) while the microphone was opening
+
+      // Permission is now granted. Only from this point does a slow or failed
+      // settings endpoint count toward the five-second degraded-mode timeout.
+      var configTimeout = new Promise(function(resolve, reject) {
+        configTimeoutId = setTimeout(function() {
+          if (configAbort) { try { configAbort.abort(); } catch (e) {} }
+          reject(new Error('Transcription settings request timed out after 5000 ms'));
+        }, 5000);
+      });
+      configPromise = Promise.race([configFetch, configTimeout]).then(function(config) {
+        forgetConfigRequest();
+        if (stale()) return tconf;
+        tconf = config || tconf;
+        configResolved = true;
+        whisperReady = !!tconf.provider;
+        if (!tconf.provider) reportProblem('No listening key yet — add a free Groq key in Settings (top right)');
+        // The worklet may already be processing audio. Update it in place,
+        // without stopping capture or discarding the first utterance.
+        if (workletNode && sessionId === mySession) {
+          workletNode.port.postMessage({ type: 'CONFIG', chunk: tconf.chunk || startupChunk });
+        }
+        return tconf;
+      }).catch(function(err) {
+        forgetConfigRequest();
+        if (!stale()) {
+          configResolved = true;
+          tconf = { provider: null, chunk: startupChunk };
+          whisperReady = false;
+          reportProblem('Transcription settings could not be loaded. Live captions and manual search remain available.');
+          if (workletNode && sessionId === mySession) {
+            workletNode.port.postMessage({ type: 'CONFIG', chunk: startupChunk });
+          }
+        }
+        return tconf;
+      });
+
       var refreshStarted = performance.now();
       refreshAudioInputs().then(function() { dvLatencyRecord('mic.deviceRefresh', performance.now()-refreshStarted); });
       var inputTrack = stream.getAudioTracks()[0];
@@ -2087,28 +2273,39 @@ function setApiStatus(state, message) {
         appendTranscription('[ Audio input: ' + inputName + (inputSettings.sampleRate ? ' · ' + inputSettings.sampleRate + ' Hz' : '') + ' ]', false, true);
       }
 
-      // Native rate; the worklet downsamples to 16 kHz itself
-      var ctxStarted = performance.now();
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      dvLatencyRecord('mic.audioContext.create', performance.now()-ctxStarted);
+      // The AudioContext was created and activation requested directly
+      // from Start above. Wait for that attempt, then retry once after the
+      // microphone permission prompt if Chrome had suspended it meanwhile.
+      await ctxResumePromise;
+      if (stale()) { releaseOwn(); return; }
+      if (ctx.state !== 'running') await ctx.resume();
+      dvLatencyRecord('mic.audioContext.resume', performance.now()-ctxResumeStarted);
+      if (ctx.state !== 'running') throw new Error('The browser audio engine did not enter the running state');
 
+      // Native rate; the worklet downsamples to 16 kHz itself
       // Worklet loading and config retrieval run concurrently.
       var workletStarted = performance.now();
       var workletPromise = ctx.audioWorklet.addModule('/worklets/pcm-processor.js');
-      var setupResults = await Promise.all([workletPromise, configPromise]);
+      // The audio engine itself is required for capture; provider settings are
+      // not. Waiting for /api/transcribe/config here can leave "Starting…"
+      // stuck even though Chrome has already granted the microphone.
+      await workletPromise;
       dvLatencyRecord('mic.worklet.load', performance.now()-workletStarted);
-      if (stale()) { releaseOwn(); return; }               // Stop (or a newer start) while the worklet / config loaded
+      if (stale()) { releaseOwn(); return; }               // Stop (or a newer start) while the worklet loaded
 
       // Commit point: nothing below awaits, so this attempt is the session
       forgetHandle();
       audioStream = stream; audioCtx = ctx; stream = null; ctx = null;
       activeUsesCustomAudioInput = useCustomInput;
-      var tconf = setupResults[1] || { chunk: {} };
       sourceNode = audioCtx.createMediaStreamSource(audioStream);
-      if (!tconf.provider) reportProblem('No listening key yet — add a free Groq key in Settings (top right)');
-      whisperReady = !!tconf.provider;
+      // If configuration arrived while the worklet module loaded, use it on
+      // construction. Otherwise begin capture with Groq-safe defaults and
+      // let configPromise update the active processor when it resolves.
+      whisperReady = configResolved && !!tconf.provider;
       var graphStarted = performance.now();
-      workletNode = new AudioWorkletNode(audioCtx, 'pcm-processor', { processorOptions: tconf.chunk || {} });
+      workletNode = new AudioWorkletNode(audioCtx, 'pcm-processor', {
+        processorOptions: configResolved ? (tconf.chunk || startupChunk) : startupChunk
+      });
       var firstHeartbeat = false;
 
       workletNode.port.onmessage = function(e) {
@@ -2238,6 +2435,14 @@ function setApiStatus(state, message) {
   function stopListening() {
     isListening = false;
     sessionId++;
+    // Stop also owns any configuration request that is still pending after
+    // the microphone/worklet committed. The startup handle is no longer in
+    // pendingStartups then, so abort these session-scoped requests explicitly.
+    Object.keys(configRequests).forEach(function(key) {
+      var request = configRequests[key];
+      delete configRequests[key];
+      if (request && typeof request.cancel === 'function') request.cancel();
+    });
     // every pending startup is now stale: release what each one owns, now
     // (they hold nothing of the committed session)
     pendingStartups.splice(0).forEach(function(h) { h.release(); });

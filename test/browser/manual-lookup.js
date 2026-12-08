@@ -49,6 +49,13 @@ async function check(name, fn) {
     // every /api/verse request the page makes, optionally slowed, failed or held
     const verseRequests = [];
     let behaviour = null;   // (url) => 'abort' | 'hang' | number (delay ms) | null
+    let searchDelay = 0;
+    const searchRequests = [];
+    await op.route('**/api/search?**', async route => {
+      searchRequests.push(route.request().url());
+      if (searchDelay) await new Promise(resolve => setTimeout(resolve, searchDelay));
+      try { await route.continue(); } catch (e) {}
+    });
     await op.route('**/api/verse?**', async route => {
       const url = route.request().url();
       verseRequests.push(url);
@@ -145,6 +152,36 @@ async function check(name, fn) {
       const s = await state();
       assert.equal(s.screen, 'Romans 8:28 KJV', JSON.stringify(s));
       assert.ok(!pushes.includes('John 3:16'), 'pushes: ' + JSON.stringify(pushes));
+    });
+
+    await check('a phrase search is bound to the selected edition and cannot project after an edition switch', async () => {
+      await reset();
+      await op.fill('#quickRef', 'jn 3:16');
+      await op.press('#quickRef', 'Enter');
+      await op.waitForFunction(() => document.getElementById('quickRef').value === '' || document.querySelector('#alertContainer .a-msg'), null, { timeout: 4000 });
+      await op.evaluate(async () => {
+        await loadTranslations();
+        if (!translations.ASV || !translations.ASV.available) throw new Error('ASV must be installed for the selected-edition phrase race test');
+        setTranslation('KJV', false);
+      });
+      const before = await state();
+      pushes.length = 0;
+      searchRequests.length = 0;
+      searchDelay = 900;
+      await op.fill('#quickRef', 'The Lord is my shepherd');
+      await op.press('#quickRef', 'Enter');
+      await op.waitForTimeout(100);
+      assert.ok(searchRequests.length >= 1, 'phrase search request was sent');
+      assert.match(decodeURIComponent(searchRequests[0]), /translation=KJV/, searchRequests[0]);
+      await op.evaluate(() => setTranslation('ASV', false));
+      await op.waitForTimeout(1300);
+      searchDelay = 0;
+      const after = await state();
+      assert.equal(after.screen, before.screen, JSON.stringify({ before, after }));
+      assert.equal(pushes.length, 0, 'stale phrase search must not project: ' + JSON.stringify(pushes));
+      assert.ok(after.notes.concat(after.alerts).some(message => /edition changed/i.test(message)),
+        'operator should be told to repeat the search in the newly selected edition: ' + JSON.stringify(after));
+      await reset();
     });
 
     await check('a verse that does not exist: immediate visible feedback, text kept', async () => {
