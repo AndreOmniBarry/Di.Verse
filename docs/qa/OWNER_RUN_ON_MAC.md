@@ -33,15 +33,21 @@ Check that the candidate reports version 1.12.1:
 node -p "require('./package.json').version"
 ```
 
-## 2. Run automated checks locally
+## 2. Run host-side tests and use CI for Playwright
+
+Run the Node and API regression suite on the Mac:
 
 ```bash
 npm test
-npx playwright install chromium
-npm run test:browser
 ```
 
-Record pass/fail/skipped totals. Do not use your live app's working directory as the test database.
+Record pass/fail/skipped totals. The full-catalogue and installed-edition checks are covered separately in step 3.
+
+**Do not try to install Playwright Chromium on macOS 11.** The pinned Playwright browser tooling rejects macOS 11; Playwright's current documented system requirements list macOS 14 or later. This is a limitation of the test runner, not the Di.Verse application. The Di.Verse Mac package has a separate macOS 11.0 deployment target, and CI validates the bundled Intel runtime on an Intel macOS runner.
+
+Run the Playwright browser regression gate in GitHub Actions instead. For this candidate, [PR #29's December 8 workflow run](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48038116789) passed all 12 browser suites. That hosted gate uses simulated microphone input; it does not replace the real microphone, Chrome captions, Groq, USB interface, church network or vMix checks in step 4 and the hardware test plan.
+
+Do not use your live app's working directory as the test database.
 
 ## 3. Validate the full 57+ translation library
 
