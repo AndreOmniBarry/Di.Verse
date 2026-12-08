@@ -193,9 +193,10 @@ function instrument() {
       // U1: Start, then Stop while the microphone request is still pending
       await reset();
       let base = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts }));
-      await op.evaluate(() => { __hold.gum = 1; });
+      await op.evaluate(() => { __hold.gum = 1; __hold.config = 1; });
       await clickButton();                                         // Start
       await held('gum');
+      await held('config');
       const pending = await button();
       const usable = pending.visible && !pending.disabled && /stop/i.test(pending.text);
       check('ui-pending-start-shows-usable-stop', usable, { note: `button "${pending.text}", disabled ${pending.disabled}, label "${pending.label}"` });
@@ -205,7 +206,7 @@ function instrument() {
       const configAbortedAtStop = await op.evaluate(() => __configSignals.length > 0 && __configSignals[__configSignals.length - 1].aborted);
       check('ui-stop-cancels-pending-start', clicked && !(await op.evaluate(() => isListening)) && /start/i.test(afterStop.text) && /not listening/i.test(afterStop.label) && configAbortedAtStop,
         { note: clicked ? `button "${afterStop.text}", label "${afterStop.label}", configuration fetch aborted: ${configAbortedAtStop}` : 'the button could not be clicked' });
-      await op.evaluate(() => __release('gum'));                   // the permission/microphone answer arrives late
+      await op.evaluate(() => { __release('config'); __release('gum'); }); // release both held requests after verifying cancellation
       const freed = await until(() => __liveTracks() === 0 && __openContexts() === 0);
       await op.evaluate(() => new Promise(r => setTimeout(() => setTimeout(r, 0), 0)));
       const st = await state(); const after = await op.evaluate(() => ({ nodes: __mic.nodes, caps: __cap.starts, restart: typeof restartTimer !== 'undefined' && !!restartTimer }));
