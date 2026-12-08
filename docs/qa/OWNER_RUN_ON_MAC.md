@@ -51,7 +51,7 @@ Record pass/fail/skipped totals. The full-catalogue and installed-edition checks
 
 **Do not try to install Playwright Chromium on macOS 11.** The pinned Playwright browser tooling rejects macOS 11; Playwright's current documented system requirements list macOS 14 or later. This is a limitation of the test runner, not the Di.Verse application. The Di.Verse Mac package has a technical macOS 11.0 deployment target, and CI validates the bundled Intel runtime on an Intel macOS runner. That is a packaging compatibility result, not a supported-OS endorsement; use an Apple-supported macOS for production.
 
-Run the Playwright browser regression gate in GitHub Actions instead. For this candidate, [PR #29's patched December 8 workflow run](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48085086022) passed all 12 browser suites. Its Node/API suite passed 286 of 291 tests with five documented skips, and the npm security audit reported zero total advisories across all dependencies and production dependencies. That hosted gate uses simulated microphone input; it does not replace the real microphone, Chrome captions, Groq, USB interface, church network or vMix checks in step 4 and the hardware test plan.
+Run the Playwright browser regression gate in GitHub Actions instead. For this candidate, [PR #29's patched December 8 workflow run](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48094899125) passed all 12 browser suites. Its Node/API suite passed 286 of 291 tests with five documented skips, and the npm security audit reported zero total advisories across all dependencies and production dependencies. That hosted gate uses simulated microphone input; it does not replace the real microphone, Chrome captions, Groq, USB interface, church network or vMix checks in step 4 and the hardware test plan.
 
 Do not use your live app's working directory as the test database.
 
@@ -84,7 +84,7 @@ The manifest reports coverage, counts and status, not verse text. The voice-test
 
 ## 4. Install and exercise the actual Intel Mac package
 
-Download the Mac zip from the [**Di.Verse candidate installers** artifact on the patched CI run](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48062902641/artifacts/16170455263). Extract it, follow `READ ME FIRST.txt`, and launch the app. Keep the current working installation and its database untouched until the candidate has passed.
+Download the Mac zip from the [**Di.Verse candidate installers** artifact on the patched CI run](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48094899125/artifacts/16181999612). Extract it, follow `READ ME FIRST.txt`, and launch the app. Keep the current working installation and its database untouched until the candidate has passed.
 
 Record:
 - Does the app open on this exact Mac/macOS version?
