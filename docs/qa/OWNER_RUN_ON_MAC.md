@@ -12,7 +12,7 @@ Run these commands in Terminal. They report the hardware model identifier and OS
 sw_vers
 uname -m
 system_profiler SPHardwareDataType | awk -F': ' '/Model Name|Model Identifier|Processor Name|Processor Speed|Memory/ {print $1 ": " $2}'
-/Applications/Google\\ Chrome.app/Contents/MacOS/Google\\ Chrome --version 2>/dev/null || true
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; [ ! -x "$CHROME" ] || "$CHROME" --version
 ```
 
 The 1.4 GHz dual-core Intel Core i5 alone does not identify the Mac model. Keep the model identifier and macOS version with the test results so the correct OS floor can be confirmed.
