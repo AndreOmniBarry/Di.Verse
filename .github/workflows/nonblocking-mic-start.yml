@@ -32,6 +32,55 @@ jobs:
           sudo apt-get install --yes sqlite3
       - name: Install dependencies
         run: npm ci --omit=optional
+      - name: Report dependency advisories
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > "$RUNNER_TEMP/diverse-npm-audit-full.json"
+          full_status=$?
+          npm audit --omit=dev --omit=optional --json > "$RUNNER_TEMP/diverse-npm-audit-runtime.json"
+          runtime_status=$?
+          set -e
+          node - "$RUNNER_TEMP/diverse-npm-audit-full.json" "$RUNNER_TEMP/diverse-npm-audit-runtime.json" "$full_status" "$runtime_status" <<'NODE'
+          const fs = require('node:fs');
+          for (const [label, file, exitCode] of [
+            ['all installed dependencies', process.argv[2], Number(process.argv[4])],
+            ['production, non-optional runtime dependencies', process.argv[3], Number(process.argv[5])]
+          ]) {
+            let report;
+            try {
+              report = JSON.parse(fs.readFileSync(file, 'utf8'));
+            } catch (error) {
+              console.log(JSON.stringify({ scope: label, parseError: error.message, npmExitCode: exitCode }));
+              continue;
+            }
+            const advisories = Object.fromEntries(
+              Object.entries(report.vulnerabilities || {}).map(([name, item]) => [
+                name,
+                {
+                  severity: item.severity,
+                  direct: item.isDirect,
+                  range: item.range,
+                  fixAvailable: item.fixAvailable,
+                  via: (item.via || []).map(entry => typeof entry === 'string' ? entry : {
+                    name: entry.name,
+                    title: entry.title,
+                    url: entry.url,
+                    range: entry.range,
+                    cwe: entry.cwe,
+                    cvss: entry.cvss
+                  })
+                }
+              ])
+            );
+            console.log(JSON.stringify({
+              scope: label,
+              npmExitCode: exitCode,
+              totals: report.metadata && report.metadata.vulnerabilities,
+              advisories
+            }, null, 2));
+          }
+          NODE
       - name: Seed public-domain starter translations
         run: npm run seed
       - name: Run unit and API tests
