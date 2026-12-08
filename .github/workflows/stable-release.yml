@@ -1,22 +1,29 @@
 name: Di.Verse stable release
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
       - 'release/**'
+    tags:
+      - 'v*'
   pull_request:
     branches:
       - main
+      - 'release/**'
+      - claude/critical-reliability-v1.12.1
 
 permissions:
   contents: read
 
 jobs:
   tests:
-    name: Test clean install
+    name: Test clean install and dependency security
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.app_version.outputs.version }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -25,17 +32,71 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Read app version
+        id: app_version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Install SQLite command-line tools
         run: |
           sudo apt-get update
           sudo apt-get install --yes sqlite3
       - name: Install dependencies
         run: npm ci --omit=optional
-      - name: Report dependency security advisories
+      - name: Report and gate dependency advisories
         shell: bash
         run: |
-          npm audit --json > /tmp/diverse-npm-audit.json || true
-          node -e "const a=require('/tmp/diverse-npm-audit.json'); for(const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(name+' | '+v.severity+' | direct='+v.isDirect+' | range='+v.range+' | fix='+JSON.stringify(v.fixAvailable)); console.log('Summary:', JSON.stringify(a.metadata && a.metadata.vulnerabilities || {}));"
+          set +e
+          npm audit --json > "$RUNNER_TEMP/diverse-npm-audit-full.json"
+          full_status=$?
+          npm audit --omit=dev --json > "$RUNNER_TEMP/diverse-npm-audit-production.json"
+          production_status=$?
+          set -e
+          node - "$RUNNER_TEMP/diverse-npm-audit-full.json" "$RUNNER_TEMP/diverse-npm-audit-production.json" "$full_status" "$production_status" <<'NODE'
+          const fs = require('node:fs');
+          let productionAuditFailed = false;
+          for (const [label, file, exitCode, blocksRelease] of [
+            ['all dependencies', process.argv[2], Number(process.argv[4]), false],
+            ['production dependencies (including optional)', process.argv[3], Number(process.argv[5]), true]
+          ]) {
+            let report;
+            try {
+              report = JSON.parse(fs.readFileSync(file, 'utf8'));
+            } catch (error) {
+              console.error(JSON.stringify({ scope: label, parseError: error.message, npmExitCode: exitCode }));
+              if (blocksRelease) productionAuditFailed = true;
+              continue;
+            }
+            const totals = report.metadata && report.metadata.vulnerabilities;
+            const advisories = Object.fromEntries(
+              Object.entries(report.vulnerabilities || {}).map(([name, item]) => [
+                name,
+                {
+                  severity: item.severity,
+                  direct: item.isDirect,
+                  range: item.range,
+                  fixAvailable: item.fixAvailable,
+                  via: (item.via || []).map(entry => typeof entry === 'string' ? entry : {
+                    name: entry.name,
+                    title: entry.title,
+                    url: entry.url,
+                    range: entry.range,
+                    cwe: entry.cwe,
+                    cvss: entry.cvss
+                  })
+                }
+              ])
+            );
+            console.log(JSON.stringify({ scope: label, npmExitCode: exitCode, totals, advisories }, null, 2));
+            if (blocksRelease && (!totals || totals.high > 0 || totals.critical > 0)) {
+              productionAuditFailed = true;
+            }
+          }
+          if (productionAuditFailed) {
+            console.error('Release blocked: production dependencies contain a high/critical advisory or the audit result could not be read.');
+            process.exitCode = 1;
+          } else {
+            console.log('Production dependency security gate passed: no high/critical advisories.');
+          }
+          NODE
       - name: Seed the four public-domain starter translations
         run: npm run seed
       - name: Run automated tests
@@ -61,12 +122,11 @@ jobs:
         run: npm ci --omit=optional
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
-      # The four public-domain starter editions only. This is not the owner's
-      # library: the full 57-edition check is scripts/qa-full-catalogue.js,
-      # run on the owner's Mac (see docs/qa/OWNER_RUN_ON_MAC.md).
+      # The four public-domain starter editions only. The full 57-edition
+      # check is scripts/qa-full-catalogue.js, run on an owner-library copy.
       - name: Seed the four public-domain starter translations
         run: npm run seed
-      - name: Run the seven browser suites sequentially
+      - name: Run the browser suites sequentially
         run: npm run test:browser
       - name: Upload browser test logs and evidence
         if: always()
@@ -78,11 +138,12 @@ jobs:
           retention-days: 30
 
   packages:
-    name: Build Mac and Windows installers
+    name: Build and inspect Mac and Windows installers
     needs:
       - tests
       - browser-tests
-    runs-on: macos-15
+    # The shipped Intel x64 Node binary must be executed on an Intel runner.
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - name: Check out source
@@ -94,56 +155,209 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --omit=optional
-      - name: Check macOS launcher syntax
-        run: bash -n packaging/mac/launcher.sh
+      - name: Check macOS launcher and bundle metadata
+        run: |
+          bash -n packaging/mac/launcher.sh
+          plutil -lint packaging/mac/Info.plist
+          test "$(plutil -extract LSMinimumSystemVersion raw packaging/mac/Info.plist)" = "11.0"
       - name: Seed public-domain starter translations
         run: npm run seed
-      - name: Add the two additional bundled starter translations
+      - name: Add bundled BSB and WEB editions
         run: npm run bibles -- add BSB WEB
-      - name: Read app version
-        id: app_version
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Build Mac and Windows packages
         run: npm run build:apps
-      - name: Verify installer archives
-        env:
-          VERSION: ${{ steps.app_version.outputs.version }}
+      - name: Verify archive integrity and packaged runtimes
+        shell: bash
         run: |
-          unzip -t "dist/Di.Verse-${VERSION}-mac.zip"
-          unzip -t "dist/Di.Verse-${VERSION}-windows.zip"
-          ls -lh "dist/Di.Verse-${VERSION}-"*.zip
+          VERSION="$(node -p "require('./package.json').version")"
+          MAC_ZIP="dist/Di.Verse-${VERSION}-mac.zip"
+          WIN_ZIP="dist/Di.Verse-${VERSION}-windows.zip"
+          unzip -t "$MAC_ZIP"
+          unzip -t "$WIN_ZIP"
+          TMP="$(mktemp -d)"
+          SERVER_PID=""
+          cleanup() {
+            if [[ -n "$SERVER_PID" ]]; then
+              kill "$SERVER_PID" 2>/dev/null || true
+              wait "$SERVER_PID" 2>/dev/null || true
+            fi
+            rm -rf "$TMP"
+          }
+          trap cleanup EXIT
+          unzip -q "$MAC_ZIP" -d "$TMP/mac"
+          APP="$TMP/mac/Di.Verse.app"
+          NODE_X64="$APP/Contents/Resources/node-x64/node"
+          test -x "$APP/Contents/MacOS/Di.Verse"
+          test -x "$NODE_X64"
+          test -x "$APP/Contents/Resources/node-arm64/node"
+          test "$(plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist")" = "11.0"
+          file "$NODE_X64" | grep -q 'x86_64'
+          file "$APP/Contents/Resources/node-arm64/node" | grep -q 'arm64'
+          "$NODE_X64" --version
+          NODE_MINIMUM="$(otool -l "$NODE_X64" | awk '
+            /cmd LC_BUILD_VERSION/ { build=1; next }
+            /cmd LC_VERSION_MIN_MACOSX/ { legacy=1; next }
+            build && /minos / { print $2; exit }
+            legacy && /version / { print $2; exit }
+          ')"
+          test "$NODE_MINIMUM" = "11.0"
+
+          mkdir -p "$TMP/data"
+          PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+          export DIVERSE_DATA="$TMP/data"
+          export DIVERSE_BUNDLED_DB="$APP/Contents/Resources/bible.db"
+          export DIVERSE_NO_BROWSER=1
+          export DIVERSE_STATE_FILE="$TMP/data/db/screen-state.json"
+          export PORT VMIX_URL=
+          export GROQ_API_KEY= OPENAI_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY= APIBIBLE_KEY=
+          "$NODE_X64" "$APP/Contents/Resources/app/scripts/supervisor.js" > "$TMP/server.log" 2>&1 &
+          SERVER_PID=$!
+          READY=0
+          for attempt in $(seq 1 80); do
+            if curl -fsS --max-time 1 "http://127.0.0.1:$PORT/api/version" > "$TMP/version.json"; then
+              READY=1
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              cat "$TMP/server.log"
+              exit 1
+            fi
+            sleep 0.25
+          done
+          if [[ "$READY" != "1" ]]; then
+            cat "$TMP/server.log"
+            echo "Packaged Intel Di.Verse server did not become ready."
+            exit 1
+          fi
+          curl -fsS --max-time 3 "http://127.0.0.1:$PORT/operator" > /dev/null
+          curl -fsS --max-time 3 "http://127.0.0.1:$PORT/projection" > /dev/null
+          curl -fsS --max-time 3 "http://127.0.0.1:$PORT/preacher" > /dev/null
+          echo "Packaged Intel supervisor smoke test passed."
+          kill "$SERVER_PID"
+          wait "$SERVER_PID" || true
+          SERVER_PID=""
+
+          unzip -q "$WIN_ZIP" -d "$TMP/windows"
+          test -f "$TMP/windows/Di.Verse/node/node.exe"
+          echo "Verified Di.Verse v${VERSION}: macOS 11+ Intel x64 + Apple Silicon arm64, Windows x64."
       - name: Upload release installers
         uses: actions/upload-artifact@v4
         with:
-          name: Di.Verse-v${{ steps.app_version.outputs.version }}-installers
-          path: dist/Di.Verse-${{ steps.app_version.outputs.version }}-*.zip
+          name: Di.Verse-v${{ needs.tests.outputs.version }}-installers
+          path: dist/Di.Verse-*-*.zip
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 14
+
+  windows-smoke:
+    name: Execute packaged Windows application
+    needs:
+      - packages
+      - tests
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - name: Download candidate installers
+        uses: actions/download-artifact@v4
+        with:
+          name: Di.Verse-v${{ needs.tests.outputs.version }}-installers
+          path: candidate
+      - name: Start packaged Windows supervisor and probe routes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Get-ChildItem -Path candidate -Filter '*-windows.zip' -Recurse | Select-Object -First 1
+          if (-not $archive) { throw 'Candidate Windows archive was not uploaded.' }
+          $temp = Join-Path $env:TEMP ("DiVerse-smoke-" + $env:GITHUB_RUN_ID)
+          $extract = Join-Path $temp 'extract'
+          $data = Join-Path $temp 'data'
+          New-Item -ItemType Directory -Force -Path $extract, $data | Out-Null
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $extract -Force
+          $appRoot = Join-Path $extract 'Di.Verse'
+          $node = Join-Path $appRoot 'node\node.exe'
+          $supervisor = Join-Path $appRoot 'app\scripts\supervisor.js'
+          $db = Join-Path $appRoot 'bible.db'
+          if (-not (Test-Path $node)) { throw "Packaged Node runtime missing: $node" }
+          if (-not (Test-Path $supervisor)) { throw "Packaged supervisor missing: $supervisor" }
+          if (-not (Test-Path $db)) { throw "Packaged Bible database missing: $db" }
+          & $node --version
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged Windows Node runtime did not execute.' }
+          $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+          $listener.Start()
+          $port = $listener.LocalEndpoint.Port
+          $listener.Stop()
+          $env:DIVERSE_DATA = $data
+          $env:DIVERSE_BUNDLED_DB = $db
+          $env:DIVERSE_NO_BROWSER = '1'
+          $env:DIVERSE_STATE_FILE = Join-Path $data 'db\screen-state.json'
+          $env:PORT = [string]$port
+          $env:VMIX_URL = ''
+          $env:GROQ_API_KEY = ''
+          $env:OPENAI_API_KEY = ''
+          $env:GEMINI_API_KEY = ''
+          $env:ANTHROPIC_API_KEY = ''
+          $env:APIBIBLE_KEY = ''
+          $stdout = Join-Path $temp 'supervisor.stdout.log'
+          $stderr = Join-Path $temp 'supervisor.stderr.log'
+          $process = $null
+          try {
+            $process = Start-Process -FilePath $node -ArgumentList @('scripts/supervisor.js') -WorkingDirectory (Join-Path $appRoot 'app') -PassThru -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            $ready = $false
+            for ($attempt = 0; $attempt -lt 80; $attempt++) {
+              if ($process.HasExited) { break }
+              try {
+                $version = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/version" -TimeoutSec 2
+                if ($version.version) { $ready = $true; break }
+              } catch { Start-Sleep -Milliseconds 500 }
+            }
+            if (-not $ready) {
+              if (Test-Path $stdout) { Get-Content $stdout }
+              if (Test-Path $stderr) { Get-Content $stderr }
+              throw 'Packaged Windows supervisor did not serve /api/version.'
+            }
+            foreach ($route in @('operator','projection','preacher')) {
+              $response = Invoke-WebRequest -Uri "http://127.0.0.1:$port/$route" -UseBasicParsing -TimeoutSec 5
+              if ($response.StatusCode -ne 200) { throw "Packaged Windows route failed: /$route ($($response.StatusCode))" }
+            }
+            Write-Host "Packaged Windows supervisor smoke test passed: API, Operator, Projection and Preacher routes responded."
+          } finally {
+            if ($process -and -not $process.HasExited) {
+              & taskkill.exe /PID $process.Id /T /F | Out-Null
+              $process.WaitForExit(5000) | Out-Null
+            }
+            if (Test-Path $temp) { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
+          }
 
   publish:
-    name: Publish GitHub release
-    if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Release Di.Verse v1.12.0')
+    name: Publish tagged GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
     needs:
       - tests
       - browser-tests
       - packages
+      - windows-smoke
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - name: Check out release notes
         uses: actions/checkout@v4
+      - name: Verify the tag matches package.json
+        env:
+          VERSION: ${{ needs.tests.outputs.version }}
+        run: |
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          test -f "RELEASE_NOTES_v$VERSION.md"
       - name: Download verified installers
         uses: actions/download-artifact@v4
         with:
-          name: Di.Verse-v1.12.0-installers
+          name: Di.Verse-v${{ needs.tests.outputs.version }}-installers
           path: dist
-      - name: Publish Di.Verse v1.12.0
+      - name: Publish Di.Verse ${{ needs.tests.outputs.version }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.12.0
-          name: Di.Verse v1.12.0
-          body_path: RELEASE_NOTES_v1.12.0.md
-          files: dist/Di.Verse-1.12.0-*.zip
+          tag_name: v${{ needs.tests.outputs.version }}
+          name: Di.Verse v${{ needs.tests.outputs.version }}
+          body_path: RELEASE_NOTES_v${{ needs.tests.outputs.version }}.md
+          files: dist/Di.Verse-${{ needs.tests.outputs.version }}-*.zip
           draft: false
           prerelease: false
