@@ -84,7 +84,7 @@ The manifest reports coverage, counts and status, not verse text. The voice-test
 
 ## 4. Install and exercise the actual Intel Mac package
 
-Download the Mac zip from the [**Di.Verse candidate installers** artifact on the patched CI run](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48055700452/artifacts/16166111341). Extract it, follow `READ ME FIRST.txt`, and launch the app. Keep the current working installation and its database untouched until the candidate has passed.
+Download the Mac zip from the [**Di.Verse candidate installers** artifact on the patched CI run](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48062902641/artifacts/16170455263). Extract it, follow `READ ME FIRST.txt`, and launch the app. Keep the current working installation and its database untouched until the candidate has passed.
 
 Record:
 - Does the app open on this exact Mac/macOS version?
