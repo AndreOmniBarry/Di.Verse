@@ -124,6 +124,7 @@ function store(code, name, rows, info = {}) {
         (info.note || '') + (numberingDiffers ? `${info.note ? ' — ' : ''}numbering differs from KJV, e.g. ${differsIn.join(', ')}` : ''));
   })();
   invalidateTranslations();
+  require('./quoteMatch').invalidateTranslation(code);
   const report = { code, name, coverage, verses: storedVerses, passages: clean.length, books, missing, extra, empty, duplicates: dupes,
     numberingDiffers, ...(numberingDiffers ? { differsIn } : {}),
     missingBooks: BOOKS.filter(b => !perBook.find(p => p.book === b.name)).map(b => b.name) };
@@ -192,6 +193,7 @@ function remove(code) {
     return c;
   })();
   invalidateTranslations();
+  require('./quoteMatch').invalidateTranslation(code);
   return n;
 }
 

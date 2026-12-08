@@ -552,6 +552,8 @@
 // ===== State =====
 var displayMode = 'lower-third';
 var activeTranslation = 'KJV';
+// Monotonic edition-selection version; switching away and back invalidates late callbacks.
+var translationSelectionSeq = 0;
 var isListening = false;
 var currentVerse = null;
 var queue = [];
@@ -775,7 +777,9 @@ function loadTranslations() {
         sel.value = activeTranslation;
       } else {
         var gone = activeTranslation;
-        activeTranslation = translations.KJV && translations.KJV.available ? 'KJV' : (list.find(function(t) { return t.available; }) || {}).code || 'KJV';
+        var nextTranslation = translations.KJV && translations.KJV.available ? 'KJV' : (list.find(function(t) { return t.available; }) || {}).code || 'KJV';
+        if (nextTranslation !== activeTranslation) translationSelectionSeq++;
+        activeTranslation = nextTranslation;
         sel.value = activeTranslation;
         if (hadList && gone !== activeTranslation) showAlert(gone + ' is no longer available, so new verses use ' + activeTranslation + '. What is on screen now is unchanged.');
       }
@@ -799,6 +803,7 @@ if (!window.__translationRefresh) {
 // what comes next; a spoken request ("can we have that in the NKJV?") also
 // re-shows the verse on screen in that translation (switchTranslation).
 function adoptTranslation(code) {
+  if (code !== activeTranslation) translationSelectionSeq++;
   activeTranslation = code;
   document.getElementById('translationSelect').value = code;
 }
@@ -854,6 +859,8 @@ async function switchTranslation(code) {
   code = String(code || '').toUpperCase();
   if (!code || code === switchingTo) return; // heard again (captions and Whisper) while loading
   var mine = ++switchSeq;
+  // A spoken edition change invalidates older late manual-lookup callbacks immediately.
+  translationSelectionSeq++;
   switchingTo = code;
   var switchStarted = Date.now();
   setSwitchStatus('busy', 'Loading ' + code + '…');
@@ -1053,19 +1060,59 @@ async function quickGo() {
     var m = text.match(/^([1-3]?\s*[a-z][a-z .]*?)\s*(\d{1,3})(?:\s*[:., v]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?\s*$/i);
     if (!m) { await phraseSearch(box, { signal: controller.signal, current: current, t0: t0 }); return; }
     var url = '/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) + '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : '');
-    var item = await fetchVerseFast(url, activeTranslation, function(late) {
-      if (currentVerse && currentVerse.reference === late.reference) pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
-    }, { signal: controller.signal, throwNetwork: true });
+    var requestedTranslation = activeTranslation;
+    var requestedSelectionSeq = translationSelectionSeq;
+    var submittedScreenChange = screenChangeCount;
+    // The original lookup promise completes after the KJV fallback is pushed.
+    // Its late exact-edition response may therefore arrive after lookupInFlight
+    // is cleared. A later request, edition choice, or screen change wins.
+    var lateUpgrade = { eligible: false, pending: null, screenChange: null };
+    function acceptLateEdition(late) {
+      if (late.fallback || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
+      if (!lateUpgrade.eligible) { lateUpgrade.pending = late; return; }
+      if (lookupSeq !== mine.seq || translationSelectionSeq !== requestedSelectionSeq ||
+          baseTranslation(activeTranslation) !== baseTranslation(requestedTranslation) ||
+          screenChangeCount !== lateUpgrade.screenChange || !currentVerse ||
+          currentVerse.reference !== late.reference || !currentVerse.pendingTranslation ||
+          baseTranslation(currentVerse.requestedTranslation) !== baseTranslation(requestedTranslation)) return;
+      pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
+    }
+    var item = await fetchVerseFast(url, requestedTranslation, acceptLateEdition,
+      { signal: controller.signal, throwNetwork: true });
     if (!current()) return;                                            // superseded while waiting
     dvLatencyRecord('manual.http', performance.now() - t0);
     if (!item) { dvLatencyFail('manual.lookup', 'not found'); return; }   // already reported (missing verse, nearest offered)
     clearTimeout(timer);
-    if (item.fallback) noteOnce((item.requestedTranslation || activeTranslation) + ' could not give ' + item.reference + (item.fallbackReason ? ': ' + item.fallbackReason : '') + ' — showing KJV.');
+    if (item.fallback) noteOnce((item.requestedTranslation || requestedTranslation) + ' could not give ' + item.reference + (item.fallbackReason ? ': ' + item.fallbackReason : '') + ' — showing KJV.');
     item = Object.assign({}, item, { confidence: 1, type: 'manual' });
     addToQueue(item);
+
+    // A user may have changed the screen or edition during the network request.
+    // Retain the result in the queue instead of putting stale text on screen.
+    if (screenChangeCount !== submittedScreenChange ||
+        translationSelectionSeq !== requestedSelectionSeq ||
+        baseTranslation(activeTranslation) !== baseTranslation(requestedTranslation)) {
+      noteOnce(item.reference + ' finished loading after the screen or edition changed. It is in the queue; push it when ready.');
+      return;
+    }
+
     dvLatencyRecord('manual.submitToRendered', performance.now() - t0);
+    var beforePush = screenChangeCount;
     await pushVerse(item);
     dvLatencyRecord('manual.submitToPushed', performance.now() - t0);
+    var fallbackAccepted = !!item.pendingTranslation && current() && currentVerse &&
+      currentVerse.reference === item.reference && currentVerse.pendingTranslation &&
+      baseTranslation(currentVerse.requestedTranslation) === baseTranslation(requestedTranslation) &&
+      screenChangeCount > beforePush;
+    if (fallbackAccepted) {
+      lateUpgrade.eligible = true;
+      lateUpgrade.screenChange = screenChangeCount;
+      if (lateUpgrade.pending) {
+        var pendingLate = lateUpgrade.pending;
+        lateUpgrade.pending = null;
+        acceptLateEdition(pendingLate);
+      }
+    }
     if (current() && box.value.trim().toLowerCase().replace(/\s+/g, ' ') === key) box.value = '';
   } catch (err) {
     if (!current()) return;                                            // cancelled by a newer submission
@@ -1087,7 +1134,8 @@ async function phraseSearch(box, ctl) {
   var q = box.value.trim();
   if (q.split(/\s+/).length < 2) { showAlert('Type a reference (rom 8 28) or a few words of the verse.'); return; }
   try {
-    var res = await fetch('/api/search?q=' + encodeURIComponent(q), ctl.signal ? { signal: ctl.signal } : undefined);
+    var searchUrl = '/api/search?' + new URLSearchParams({ q: q, translation: activeTranslation }).toString();
+    var res = await fetch(searchUrl, ctl.signal ? { signal: ctl.signal } : undefined);
     var data = await res.json();
     if (!current()) return;
     if (!res.ok) { showAlert(data.error); return; }
@@ -1096,7 +1144,9 @@ async function phraseSearch(box, ctl) {
     var picks = data.best ? data.results.slice(0, 1) : data.results.slice(0, 3);
     for (var i = picks.length - 1; i >= 0; i--) {
       var r = picks[i];
-      var item = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(r.book) + '&chapter=' + r.chapter + '&verse=' + r.verse, activeTranslation, null, ctl.signal ? { signal: ctl.signal } : undefined);
+      var verseUrl = '/api/verse?book=' + encodeURIComponent(r.book) + '&chapter=' + r.chapter + '&verse=' + r.verse +
+        (r.verseEnd ? '&verseEnd=' + r.verseEnd : '');
+      var item = await fetchVerseFast(verseUrl, activeTranslation, null, ctl.signal ? { signal: ctl.signal } : undefined);
       if (!current()) return;
       if (!item) continue;
       item = Object.assign({}, item, { confidence: data.best ? 1 : 0.7, type: data.best ? 'manual' : 'implicit', note: data.best ? 'found from the words typed' : 'possible match — check before pushing' });
@@ -1388,6 +1438,9 @@ async function fetchVerseFast(url, translation, onLate, opts) {
     var r = await fetch(withT('KJV'), signal ? { signal: signal } : undefined); var d = await r.json();
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
     if (first === 'slow') {
+      // A temporary placeholder, not a genuine unavailable-edition fallback.
+      // Manual lookup may upgrade it only while it still owns the visible screen.
+      d = Object.assign({}, d, { pendingTranslation: true, requestedTranslation: translation });
       noteOnce(translation + ' is taking a moment — showing KJV, it will switch to ' + translation + ' when it arrives.');
       main.then(function(late) { if (onLate) onLate(late); }).catch(function() {});
     } else noteOnce(translation + ' unavailable (' + first.err.message + ') — showing KJV.');

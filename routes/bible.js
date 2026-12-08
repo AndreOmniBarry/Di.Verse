@@ -60,20 +60,39 @@ router.get('/search', (req, res) => {
   if (q.split(/\s+/).length < 2) return res.status(400).json({ error: 'Type a few words of the verse.' });
   const quotes = require('../services/quoteMatch');
   const finder = require('../services/verseFinder');
+  const requested = String(req.query.translation || 'KJV').trim().toUpperCase();
+  const translation = /^[A-Z0-9]{1,12}$/.test(requested) ? requested : 'KJV';
   const out = [], seen = new Set();
-  const add = (r, how, sure) => {
-    const key = r.book + ' ' + r.chapter + ':' + r.verse;
+  const add = (r, how, sure, sourceTranslation = 'KJV') => {
+    const end = Number(r.verseEnd || r.verse_end || r.verse);
+    const key = r.reference || (r.book + ' ' + r.chapter + ':' + r.verse + (end > r.verse ? '-' + end : ''));
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ reference: key, book: r.book, chapter: r.chapter, verse: r.verse, text: finder.verseText(r.book, r.chapter, r.verse), how, sure });
+    out.push({ reference: key, book: r.book, chapter: r.chapter, verse: r.verse,
+      ...(end > r.verse ? { verseEnd: end } : {}), text: r.text || finder.verseText(r.book, r.chapter, r.verse),
+      translation: r.translation || sourceTranslation, how, sure });
   };
-  for (const r of quotes.match(q)) add(r, 'quote', r.strong);
+
+  // A deliberately typed phrase must be checked against the edition the
+  // operator actually selected before any cross-edition or fuzzy matching.
+  const exact = quotes.matchInTranslation(q, translation, 5);
+  if (exact.length) {
+    const unique = exact.length === 1;
+    exact.forEach(r => add(r, 'exact-selected', unique, translation));
+    return res.json({ results: out.slice(0, 5), best: unique ? out[0].reference : null, matchedTranslation: translation });
+  }
+
+  // Keep the established KJV quotation path and tolerant spoken/paraphrase
+  // finder as fallbacks when the selected edition has no exact phrase.
+  for (const r of quotes.match(q)) add(r, 'quote', r.strong, 'KJV');
   const found = finder.find(q, 5);
   const verdict = finder.judge(found);
-  // a clear winner goes straight up; several close ones are offered to choose from
-  const clear = verdict === 'strong' || (verdict === 'suggest' && found[1] && found[0].score / found[1].score >= 1.35);
-  found.forEach((r, i) => add(r, 'words', i === 0 && clear));
-  res.json({ results: out.slice(0, 5), best: out[0] && out[0].sure ? out[0].reference : null });
+  if (verdict) {
+    const clear = verdict === 'strong' || (verdict === 'suggest' && found[1] && found[0].score / found[1].score >= 1.35);
+    if (clear) add(found[0], 'words', true, 'KJV');
+    else if (verdict === 'suggest') found.slice(0, 3).forEach(r => add(r, 'words', false, 'KJV'));
+  }
+  res.json({ results: out.slice(0, 5), best: out[0] && out[0].sure ? out[0].reference : null, matchedTranslation: translation });
 });
 
 router.get('/translations', async (req, res) => {
