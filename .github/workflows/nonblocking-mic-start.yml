@@ -32,28 +32,31 @@ jobs:
           sudo apt-get install --yes sqlite3
       - name: Install dependencies
         run: npm ci --omit=optional
-      - name: Report dependency advisories
+      - name: Report and gate dependency advisories
         shell: bash
         run: |
           set +e
           npm audit --json > "$RUNNER_TEMP/diverse-npm-audit-full.json"
           full_status=$?
-          npm audit --omit=dev --omit=optional --json > "$RUNNER_TEMP/diverse-npm-audit-runtime.json"
-          runtime_status=$?
+          npm audit --omit=dev --json > "$RUNNER_TEMP/diverse-npm-audit-production.json"
+          production_status=$?
           set -e
-          node - "$RUNNER_TEMP/diverse-npm-audit-full.json" "$RUNNER_TEMP/diverse-npm-audit-runtime.json" "$full_status" "$runtime_status" <<'NODE'
+          node - "$RUNNER_TEMP/diverse-npm-audit-full.json" "$RUNNER_TEMP/diverse-npm-audit-production.json" "$full_status" "$production_status" <<'NODE'
           const fs = require('node:fs');
-          for (const [label, file, exitCode] of [
-            ['all installed dependencies', process.argv[2], Number(process.argv[4])],
-            ['production, non-optional runtime dependencies', process.argv[3], Number(process.argv[5])]
+          let productionAuditFailed = false;
+          for (const [label, file, exitCode, blocksRelease] of [
+            ['all dependencies', process.argv[2], Number(process.argv[4]), false],
+            ['production dependencies (including optional)', process.argv[3], Number(process.argv[5]), true]
           ]) {
             let report;
             try {
               report = JSON.parse(fs.readFileSync(file, 'utf8'));
             } catch (error) {
-              console.log(JSON.stringify({ scope: label, parseError: error.message, npmExitCode: exitCode }));
+              console.error(JSON.stringify({ scope: label, parseError: error.message, npmExitCode: exitCode }));
+              if (blocksRelease) productionAuditFailed = true;
               continue;
             }
+            const totals = report.metadata && report.metadata.vulnerabilities;
             const advisories = Object.fromEntries(
               Object.entries(report.vulnerabilities || {}).map(([name, item]) => [
                 name,
@@ -76,9 +79,18 @@ jobs:
             console.log(JSON.stringify({
               scope: label,
               npmExitCode: exitCode,
-              totals: report.metadata && report.metadata.vulnerabilities,
+              totals,
               advisories
             }, null, 2));
+            if (blocksRelease && (!totals || totals.high > 0 || totals.critical > 0)) {
+              productionAuditFailed = true;
+            }
+          }
+          if (productionAuditFailed) {
+            console.error('Release blocked: production dependencies contain a high/critical advisory or the audit result could not be read.');
+            process.exitCode = 1;
+          } else {
+            console.log('Production dependency security gate passed: no high/critical advisories.');
           }
           NODE
       - name: Seed public-domain starter translations
