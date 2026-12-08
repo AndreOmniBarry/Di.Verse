@@ -3,77 +3,82 @@
 **Review date:** 8 December 2026  
 **Candidate:** `integration/compatibility-v1.12.1`  
 **Pull request:** [#29](https://github.com/AndreOmniBarry/Di.Verse/pull/29)  
-**Release status:** **Not approved for deployment yet.** The patched code/dependency head `014e46d` and subsequent documentation head `1307db7` both passed all four hosted CI jobs, including zero high/critical npm audit findings. The current latest head `7d89fbc` changes only owner-validation documentation; its exact-head CI run `48061911307` is in progress. Owner-side 57-edition QA passed on a closely related earlier v1.12.1 branch; repeat the targeted check on this exact final candidate. Physical Mac/browser, church microphone, Windows audio and vMix acceptance remain open.
+**Release status:** **Not approved for deployment yet.** The latest fully green four-job run is [48062902641](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48062902641) on head `81f8150`. The current head `00ec0db` contains documentation-only compatibility clarifications; its exact-head run [48065811153](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48065811153) is still running. Physical Mac/browser, church microphone, Windows audio and vMix acceptance remain open.
 
-This document separates application packaging compatibility from browser support and live-service compatibility. A package that launches is not automatically a supported live-caption setup.
+This document separates application packaging compatibility from browser support and live-service compatibility. A package that launches is not automatically a supported production configuration.
 
 ## Compatibility matrix
 
 | Target | Evidence available | Status / limitation |
 |---|---|---|
-| macOS Intel x64 app | Bundle metadata declares macOS 11.0; Node 22 x64 binary is built with an 11.0 deployment target; CI on an Intel macOS runner executes the packaged runtime, boots the extracted supervisor and probes API, Operator, Projection and Preacher routes | **Hosted smoke passed; macOS 11 is legacy/best-effort only, not an officially supported production OS.** Node 22's own platform policy excludes vendor-EOL operating systems even when the binary target is 11.0. Actual owner-Mac launch is not evidenced |
-| macOS Apple Silicon arm64 app | arm64 Node runtime is included in the Mac package and its architecture is checked in CI | **Archive/architecture checked.** No physical Apple Silicon launch evidence |
-| macOS 11 + Chrome live captions | Apple's security-release page lists Big Sur 11.7.11 as its last listed update on 2 February 2026. Chrome 138 was the last release supporting macOS 11; Chrome 139 removed support. Node 22's official policy says vendor-EOL OS versions are not supported, irrespective of the binary's 11.0 deployment target | **Unsupported for production.** App startup and Whisper fallback may be technically possible, but neither makes the EOL operating system or unpatched Chrome a supported secure live-caption environment |
-| macOS 13/14 + current Chrome | Chrome 151 runs on macOS 13+, but Apple's current security-release page no longer lists Ventura 13 or Sonoma 14 among maintained releases | **Not sufficient for production sign-off.** Meeting Chrome's minimum does not mean the host OS remains vendor-supported |\n| macOS 15.8.3+ or another currently Apple-supported macOS | As of 8 December 2026, Apple's security list includes Sequoia 15.8.3, Tahoe 26.7.3 and Golden Gate 27.2.1. Sequoia supports selected Intel Macs including MacBook Pro 2018+, Mac mini 2018+, iMac 2019+, iMac Pro 2017 and Mac Pro 2019 | **Recommended production target.** Use the newest Apple-supported version the exact Mac model supports; for Intel hardware this is generally Sequoia 15.8.3 if the model is on Apple's list. Confirm the model before planning an OS upgrade |
-| Local Playwright on macOS 11 | Owner's 6 December log shows Playwright 1.63 could not install Chromium on macOS 11. Current Playwright system requirements list macOS 14 or later | **Do not run this browser gate on macOS 11.** Use hosted CI. This is a test-runner limitation, not an application launch result |
-| Windows x64 package | Windows CI executes the packaged Node runtime and packaged supervisor, then probes API, Operator, Projection and Preacher routes | **Hosted smoke passed.** Actual church Windows installation and audio bridge/Focusrite path remain untested |
-| vMix / CEF 86 projection | Static compatibility tests check projection files for the supported ES5 feature set | **Static check only.** A real vMix instance and physical overlay/projector path have not been exercised |
+| macOS Intel x64 app | Bundle declares macOS 11.0; CI verifies the bundled Intel Node runtime and launches the extracted supervisor on an Intel macOS runner, then probes API, Operator, Projection and Preacher routes | **Hosted smoke passed.** The 11.0 value is a technical launch/deployment target, not an endorsement of Big Sur as a maintained production OS. Actual launch on the owner's Mac remains unverified |
+| macOS Apple Silicon arm64 app | arm64 Node runtime is included and its architecture is checked in the Mac package workflow | **Archive/architecture checked.** No physical Apple Silicon launch evidence |
+| macOS 11 + Chrome live captions | Apple's security-release list shows Big Sur 11.7.11 as its last listed update, dated 2 February 2026. Chrome 138 was the last release supporting macOS 11; Chrome 139 removed support | **Not a supported production configuration.** The Di.Verse app may technically start, but Big Sur cannot run a current, patched Chrome for the fast live-caption path |
+| macOS 13/14 + current Chrome | Chrome 151 requires macOS 13 or later. Apple's release list shows the most recent Ventura 13 update as 13.7.8 (20 August 2025) and Sonoma 14 update as 14.8.9 (6 August 2026) | **Do not infer production support from Chrome compatibility alone.** Check Apple's current security-release list for the installed OS before approving it |
+| macOS 15.8.3 or newer, if supported by the exact Mac | Apple's security list includes Sequoia 15.8.3 (9 November 2026), Tahoe 26.7.3 and Golden Gate 27.2.1. Sequoia supports selected Intel Macs, including MacBook Pro 2018+, Mac mini 2018+, iMac 2019+, iMac Pro 2017 and Mac Pro 2019 | **Preferred Intel production target when the exact model is eligible.** Use the newest Apple-supported macOS that the hardware officially supports; verify the model first |
+| Local Playwright on macOS 11 | The owner's 6 December log records Playwright 1.63 rejecting Chromium on macOS 11. Current Playwright system requirements list macOS 14 or later | **Do not run the browser gate on macOS 11.** Use hosted CI. This is a test-runner limitation, not an application launch result |
+| Windows x64 package | CI runs the packaged Windows Node runtime and supervisor on Windows Server 2025, then probes API, Operator, Projection and Preacher routes | **Hosted smoke passed.** Actual church Windows installation, audio bridge and Focusrite path remain untested |
+| vMix / CEF 86 projection | Static compatibility tests check the projection files for the supported ES5 feature set | **Static check only.** A real vMix instance and physical overlay/projector path have not been exercised |
 | Real microphone, Chrome captions and Groq | Browser tests use synthetic microphone/audio and mocked transcription responses | **Not physically validated.** Must test the USB/desk feed, real Chrome speech recognition, Groq calls, network and service-duration behaviour |
-| Owner's 57+ translation library | Full-catalogue QA is intentionally separate and reads a disposable database copy | **Not yet validated on the owner's current library** |
+| Owner's 57+ translation library | Full-catalogue QA is separate and reads a disposable database copy | **Prior owner-side baseline passed on a related branch; targeted recheck on this candidate remains open** |
 | Translation provenance / implicit match | Automated tests cover phrase matching and translation selection. Owner hardware checks include TLB AI implicit-match provenance | **Automated coverage present; owner scenario still needs confirmation** |
 
 ## Confirmed hosted CI evidence
 
-[Workflow run 48059056247](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48059056247), on code/dependency head `014e46d` plus documentation head `1307db7`, completed successfully on 8 December 2026. This includes the `ws` security fix and the blocking production-dependency audit gate.
+[Workflow run 48062902641](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48062902641), on head `81f8150`, completed successfully on 8 December 2026. The application code and dependency fix in this build are the same as the patched code/dependency head `014e46d`; subsequent changes through `81f8150` were documentation-only.
 
 - Node/API: **285 tests, 280 passed, 0 failed, 5 skipped**.
 - Playwright: **12 of 12 browser suites passed**.
-- Mac package: ZIP integrity, Intel and arm64 runtime architecture, declared macOS 11.0 minimum, Intel Node execution, extracted supervisor startup and API/Operator/Projection/Preacher route probes passed on an Intel hosted runner.
+- Mac package: ZIP integrity, Intel and arm64 runtime architecture, declared macOS 11.0 technical minimum, Intel Node execution, extracted supervisor startup and API/Operator/Projection/Preacher route probes passed on an Intel hosted runner.
 - Windows package: packaged Windows Node and supervisor executed on Windows Server 2025; API/Operator/Projection/Preacher route probes passed.
-- Security audit: **0 high / 0 critical / 0 total advisories** across all installed dependencies and separately across production dependencies (including optional dependencies). The CI step fails if a high/critical production advisory appears or the production audit cannot be read.
-- [Candidate installers artifact — 142 MB](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48059056247/artifacts/16167283148).
-- [Browser evidence artifact](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48059056247/artifacts/16168276369).
+- Security audit: **0 total advisories** across all installed dependencies and separately across production dependencies (including optional dependencies). The CI step blocks high/critical production advisories and fails closed if the production audit cannot be read.
+- [Candidate installers artifact — 142 MB](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48062902641/artifacts/16170455263).
+- [Browser regression evidence](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48062902641/artifacts/16169771635).
 
-The five skipped Node/API tests are known:
-1. better-sqlite3 backup/restore — the optional native dependency is omitted from CI's `npm ci --omit=optional` install;
-2. owner-reported exact NKJV phrase checks — require the owner's installed NKJV text;
-3. full installed-edition catalogue coverage — run via `scripts/qa-full-catalogue.js`;
-4. spoken recognition across all installed editions — requires the owner's full library;
-5. modern/NIV-style wording — no modern translation is present in the six-edition CI seed library.
+The five skipped Node/API checks are documented:
+1. Optional `better-sqlite3` backup/restore path, omitted from the CI install.
+2. Owner-reported NKJV exact-phrase checks, which require the owner's installed NKJV text.
+3. Full installed-edition catalogue coverage, run through `scripts/qa-full-catalogue.js`.
+4. Spoken lookup across all installed translations, which requires the owner's full library.
+5. Modern/NIV-style wording, because no modern edition is included in the CI seed database.
 
-The earlier high-severity production advisory in `ws@8.21.0` was fixed by requiring `ws:^8.23.0` and locking `ws@8.23.1`. The blocking CI gate confirmed **zero total advisories** in both the all-dependency audit and the production-dependency audit on run `48059056247`.
+The earlier high-severity production advisory in `ws@8.21.0` was fixed by requiring `ws:^8.23.0` and locking `ws@8.23.1`. Run 480629 confirmed zero total advisories in both the all-dependency audit and the production-dependency audit.
 
-## Browser and OS support references
+The latest branch head is now `00ec0db`. Its [exact-head workflow run 48065811153](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48065811153) has the Node/API and Playwright jobs running. It contains only documentation clarifications after the fully green run above; recheck this run before final release sign-off.
+
+## Browser and OS references
 
 - Google: [Chrome 139 removes macOS 11 support; Chrome 138 is last supported](https://developer.chrome.com/release-notes/139).
-- Google: [Chrome 151 removes macOS 12 support; macOS 13+ required](https://developer.chrome.com/release-notes/151).\n- Node.js 22: [release archive](https://nodejs.org/en/download/archive/v22) provides the x64 macOS binary; the app's actual bundled binary minimum is verified separately by the Mac CI packaging job.\n- Apple: [security releases](https://support.apple.com/en-us/100100) — latest listed macOS security releases as of 8 December 2026 include Sequoia 15.8.3, Tahoe 26.7.3 and Golden Gate 27.2.1; Big Sur 11.7.11 was listed on 2 February 2026.\n- Apple: [macOS Sequoia compatible Macs](https://support.apple.com/en-us/120282).
+- Google: [Chrome 151 removes macOS 12 support; macOS 13+ required](https://developer.chrome.com/release-notes/151).
 - Google: [Current Chrome system requirements](https://support.google.com/chrome/answer/95414).
-- Playwright: [Current system requirements — macOS 14 or later](https://playwright.dev/docs/intro).
+- Apple: [Security releases](https://support.apple.com/en-us/100100) — Big Sur 11.7.11 was listed on 2 February 2026; recent current releases include Sequoia 15.8.3, Tahoe 26.7.3 and Golden Gate 27.2.1.
+- Apple: [macOS Sequoia compatible Macs](https://support.apple.com/en-us/120282).
+- Node.js: [v22 download archive](https://nodejs.org/en/download/archive/v22).
+- Playwright: [current system requirements](https://playwright.dev/docs/intro).
 
 ## Prior owner-library validation (6 December 2026)
 
-The owner's Mac log records a successful full-library run on the related branch `phrase-search-v1.12.1` at commit `9c81a97` (the common ancestor with this compatibility branch was `8413497`; the branches subsequently diverged). On a disposable copy of the owner's 57-translation database:
+The owner's Mac log records a successful full-library run on related branch `phrase-search-v1.12.1` at commit `9c81a97`. The common ancestor with this compatibility candidate was `8413497`; the branches subsequently diverged. On a disposable copy of the owner's 57-translation database:
 
 - Spoken QA passed for all **57 installed translations**.
 - Full catalogue QA reported **57 editions checked, 0 failures**, 2,320 parser and 228 route natural-request forms, sermon guard 13/13, and lifecycle 5/5.
-- The two owner-reported NKJV exact-phrase cases passed.
-- The log recorded `[Catalogue QA] PASSED`; the original installed database was not modified.
+- Both owner-reported NKJV exact-phrase cases passed.
+- The command reported `[Catalogue QA] PASSED`; the original installed database was not modified.
 
-This is valuable owner-side baseline evidence, not an exact-head acceptance result: the compatibility candidate has since changed selected-edition phrase indexing, microphone lifecycle, projection safety and packaging. Re-run the targeted catalogue/spoken checks on the final candidate rather than repeating the entire earlier test history.
+This is valuable owner-side baseline evidence, not exact-head acceptance. The compatibility candidate has since changed selected-edition phrase indexing, microphone lifecycle, projection safety and packaging. Re-run the targeted catalogue/spoken checks on this candidate rather than repeating the entire earlier test history.
 
 ## Required physical acceptance before release
 
-1. Record the Mac model identifier, macOS version and Chrome version. Determine whether the actual Mac is officially supported for macOS 15.8.3 or a newer currently Apple-supported release. Do not infer this from the 1.4 GHz processor description alone; Apple's Sequoia Intel compatibility list includes selected 2017–2020 models, not every Intel Mac.
+1. Record the Mac model identifier, macOS version and Chrome version. Determine whether the exact Mac is eligible for Sequoia 15.8.3 or another currently Apple-supported release. Do not infer this from the 1.4 GHz processor description alone.
 2. Install the candidate without replacing the existing working app or touching its data. Confirm version, data/library counts and startup.
-3. Run `scripts/qa-full-catalogue.js` against a read-only copy of the owner's 57+ edition database; verify the manifest and owner-reported NKJV phrase cases. Do not upload the Bible database or verse text.
-4. Test the full real speech path: Chrome microphone permission, USB interface/desk feed, first short scripture after Start, configured follow-on Groq batching, Stop during startup, repeated Stop/Start, translation switching/ranges and TLB AI-match provenance.
-5. Test real vMix at the intended output resolution, projector/monitor, screen sleep/recovery, and a 60–90 minute rehearsal. Record timings/outcomes only, not recordings or sermon transcripts.
+3. Re-run `scripts/qa-full-catalogue.js` against a read-only copy of the owner's 57+ edition database; verify the manifest and NKJV phrase cases. Do not upload the Bible database or verse text.
+4. Test the real speech path: Chrome microphone permission, USB interface/desk feed, first short scripture after Start, configured follow-on Groq batching, Stop during startup, repeated Stop/Start, translation switching/ranges and TLB AI-match provenance.
+5. Test real vMix at the intended output resolution, projector/monitor, screen sleep/recovery and a 60–90 minute rehearsal. Record timings/outcomes only, not recordings or sermon transcripts.
 6. On Windows, install and validate the actual church PC, Focusrite/audio bridge, network pairing and real projection output.
-7. Re-run the full-catalogue and spoken-edition checks on the final candidate against the owner's 57-edition library.
-8. Re-run and inspect all CI checks on the final PR head.
+7. Re-run and inspect all CI checks on the final PR head.
 
 ## Release decision
 
-The hosted package and regression gates—including the patched dependency audit—are strong enough to move into final owner/hardware acceptance, but **they do not close release acceptance**. The most important compatibility decision is the host OS support floor: Big Sur 11 is vendor-EOL, and Ventura 13 / Sonoma 14 also no longer appear in Apple's current security-release list. The live operator should run on an Apple-supported OS (currently Sequoia 15.8.3 or later) with current Chrome. This must be explicitly resolved in the deployment plan rather than hidden behind the app's macOS 11 package minimum.
+The hosted package and regression gates—including the patched dependency audit—are strong enough to move into final owner/hardware acceptance, but **they do not close release acceptance**. Big Sur 11 cannot provide a current Chrome live-caption path, and the technical macOS 11 package minimum is not a production-support claim. The live operator should use an Apple-supported macOS version that the exact Mac model can run, with current Chrome. Resolve this explicitly in the deployment plan.
 
 Groq remains the primary AI provider. No provider replacement or new paid recurring dependency is part of this candidate.
