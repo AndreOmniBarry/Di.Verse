@@ -49,11 +49,13 @@ Record pass/fail/skipped totals. The full-catalogue and installed-edition checks
 
 **Do not try to install Playwright Chromium on macOS 11.** The pinned Playwright browser tooling rejects macOS 11; Playwright's current documented system requirements list macOS 14 or later. This is a limitation of the test runner, not the Di.Verse application. The Di.Verse Mac package has a separate macOS 11.0 deployment target, and CI validates the bundled Intel runtime on an Intel macOS runner.
 
-Run the Playwright browser regression gate in GitHub Actions instead. For this candidate, [PR #29's December 8 workflow run](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48038116789) passed all 12 browser suites. That hosted gate uses simulated microphone input; it does not replace the real microphone, Chrome captions, Groq, USB interface, church network or vMix checks in step 4 and the hardware test plan.
+Run the Playwright browser regression gate in GitHub Actions instead. For this candidate, [PR #29's patched December 8 workflow run](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48055700452) passed all 12 browser suites. Its Node/API suite also passed 280 of 285 tests with five documented skips, and the npm security audit reported zero high/critical findings. That hosted gate uses simulated microphone input; it does not replace the real microphone, Chrome captions, Groq, USB interface, church network or vMix checks in step 4 and the hardware test plan.
 
 Do not use your live app's working directory as the test database.
 
-## 3. Validate the full 57+ translation library
+## 3. Reconfirm the 57+ translation library on this candidate
+
+**Previous owner-side result (6 December):** a related v1.12.1 branch (`phrase-search-v1.12.1`, commit `9c81a97`) already passed spoken QA for all 57 translations and full catalogue QA for 57 editions with zero failures, including the two NKJV exact-phrase cases. That run used a read-only copy of the installed database. The current compatibility branch has since diverged from that commit, so this step is a targeted recheck of the changed candidate—not a request to repeat the earlier work from scratch.
 
 Use the library that currently holds the 57+ translations.
 
@@ -80,7 +82,7 @@ The manifest reports coverage, counts and status, not verse text. The voice-test
 
 ## 4. Install and exercise the actual Intel Mac package
 
-Download the Mac zip from the **Di.Verse candidate installers** artifact attached to the PR #29 workflow run. Extract it, follow `READ ME FIRST.txt`, and launch the app. Keep the current working installation and its database untouched until the candidate has passed.
+Download the Mac zip from the [**Di.Verse candidate installers** artifact on the patched CI run](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48055700452/artifacts/16166111341). Extract it, follow `READ ME FIRST.txt`, and launch the app. Keep the current working installation and its database untouched until the candidate has passed.
 
 Record:
 - Does the app open on this exact Mac/macOS version?
