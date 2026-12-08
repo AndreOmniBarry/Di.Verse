@@ -161,7 +161,7 @@ async function check(name, fn) {
       await op.waitForFunction(() => document.getElementById('quickRef').value === '' || document.querySelector('#alertContainer .a-msg'), null, { timeout: 4000 });
       await op.evaluate(async () => {
         await loadTranslations();
-        if (!translations.WEB || !translations.WEB.available) throw new Error('WEB must be installed for the selected-edition phrase race test');
+        if (!translations.ASV || !translations.ASV.available) throw new Error('ASV must be installed for the selected-edition phrase race test');
         setTranslation('KJV', false);
       });
       const before = await state();
@@ -173,7 +173,7 @@ async function check(name, fn) {
       await op.waitForTimeout(100);
       assert.ok(searchRequests.length >= 1, 'phrase search request was sent');
       assert.match(decodeURIComponent(searchRequests[0]), /translation=KJV/, searchRequests[0]);
-      await op.evaluate(() => setTranslation('WEB', false));
+      await op.evaluate(() => setTranslation('ASV', false));
       await op.waitForTimeout(1300);
       searchDelay = 0;
       const after = await state();
