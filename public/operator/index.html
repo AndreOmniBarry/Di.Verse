@@ -1133,29 +1133,59 @@ async function phraseSearch(box, ctl) {
   var current = ctl.current || function() { return true; };
   var q = box.value.trim();
   if (q.split(/\s+/).length < 2) { showAlert('Type a reference (rom 8 28) or a few words of the verse.'); return; }
+
+  // Bind every asynchronous phase to the edition and screen generation that
+  // existed when the operator submitted the phrase. A late search response
+  // must never be fetched or projected under a different selected edition.
+  var requestedTranslation = activeTranslation;
+  var requestedSelectionSeq = translationSelectionSeq;
+  var submittedScreenChange = screenChangeCount;
+  function sameEdition() {
+    return translationSelectionSeq === requestedSelectionSeq &&
+      baseTranslation(activeTranslation) === baseTranslation(requestedTranslation);
+  }
+
   try {
-    var searchUrl = '/api/search?' + new URLSearchParams({ q: q, translation: activeTranslation }).toString();
+    var searchUrl = '/api/search?' + new URLSearchParams({ q: q, translation: requestedTranslation }).toString();
     var res = await fetch(searchUrl, ctl.signal ? { signal: ctl.signal } : undefined);
     var data = await res.json();
     if (!current()) return;
+    if (!sameEdition()) {
+      noteOnce('The selected Bible edition changed while that phrase was being searched. Submit the phrase again in the new edition.');
+      return;
+    }
     if (!res.ok) { showAlert(data.error); return; }
     if (!data.results.length) { showAlert('No verse found for "' + q + '" — try a few more of its words.'); return; }
-    // fetch in the chosen translation (quickly, KJV if it's slow)
+
+    // Fetch the verse in the exact edition used by the search request.
     var picks = data.best ? data.results.slice(0, 1) : data.results.slice(0, 3);
     for (var i = picks.length - 1; i >= 0; i--) {
       var r = picks[i];
       var verseUrl = '/api/verse?book=' + encodeURIComponent(r.book) + '&chapter=' + r.chapter + '&verse=' + r.verse +
         (r.verseEnd ? '&verseEnd=' + r.verseEnd : '');
-      var item = await fetchVerseFast(verseUrl, activeTranslation, null, ctl.signal ? { signal: ctl.signal } : undefined);
+      var item = await fetchVerseFast(verseUrl, requestedTranslation, null, ctl.signal ? { signal: ctl.signal } : undefined);
       if (!current()) return;
+      if (!sameEdition()) {
+        noteOnce('The selected Bible edition changed before the phrase result arrived. No stale text was projected.');
+        return;
+      }
       if (!item) continue;
       item = Object.assign({}, item, { confidence: data.best ? 1 : 0.7, type: data.best ? 'manual' : 'implicit', note: data.best ? 'found from the words typed' : 'possible match — check before pushing' });
       addToQueue(item);
-      if (data.best) await pushVerse(item);
+
+      // Suggestions may safely remain in the queue, but a definite match
+      // cannot take over a screen that changed while the request was pending.
+      if (data.best) {
+        if (screenChangeCount !== submittedScreenChange) {
+          noteOnce(item.reference + ' matched the submitted phrase, but the screen changed while it loaded. It is in the queue for review.');
+        } else {
+          await pushVerse(item);
+        }
+      }
     }
     if (!data.best) noteOnce('Not sure which verse — the closest ' + picks.length + ' are in the queue. Click one and push.');
     if (ctl.t0) dvLatencyRecord('manual.phraseSearch', performance.now() - ctl.t0);
-    box.value = '';
+    if (current() && sameEdition()) box.value = '';
   } catch (err) { if (ctl.signal) throw err; showAlert('Search failed: ' + err.message); }
 }
 
