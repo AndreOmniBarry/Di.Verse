@@ -14,6 +14,12 @@ on:
       - 'release/**'
       - claude/critical-reliability-v1.12.1
 
+# A newer commit on the same PR, branch or tag supersedes an older run.
+# Avoid burning runners on duplicate/stale release candidates.
+concurrency:
+  group: diverse-stable-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
