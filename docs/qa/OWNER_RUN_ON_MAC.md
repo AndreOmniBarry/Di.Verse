@@ -17,6 +17,10 @@ CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; [ ! -x "$
 
 The 1.4 GHz dual-core Intel Core i5 alone does not identify the Mac model. Keep the model identifier and macOS version with the test results so the correct OS floor can be confirmed.
 
+**Important: the app's macOS floor is not the same as a supported live-caption environment.** Google states that Chrome 138 was the last version supporting macOS 11; Chrome 139 and later do not support Big Sur, and Chrome 138 on macOS 11 no longer receives browser security or feature updates ([Chrome 139 release notes](https://developer.chrome.com/release-notes/139)). Google later ended macOS 12 support in Chrome 151, so current Chrome requires macOS 13 or later ([Chrome 151 release notes](https://developer.chrome.com/release-notes/151); [current Chrome system requirements](https://support.google.com/chrome/answer/95414)). Therefore a Mac still running macOS 11 may launch the Di.Verse app, but it cannot run a current, updated Chrome for the fast live-caption path. Do not record this as full live-use compatibility.
+
+The exact Mac model identifier must be checked before deciding whether an OS upgrade is possible. If the Mac cannot run macOS 13 or later, treat it as a legacy/limited operator machine and plan a newer supported Mac for Chrome live captions, or explicitly accept and document the reduced Whisper-only workflow and its latency. Do not perform an OS upgrade immediately before a service.
+
 From your Di.Verse project folder:
 
 ```bash
