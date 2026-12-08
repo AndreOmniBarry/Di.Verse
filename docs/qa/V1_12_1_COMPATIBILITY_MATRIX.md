@@ -3,7 +3,7 @@
 **Review date:** 8 December 2026  
 **Candidate:** `integration/compatibility-v1.12.1`  
 **Pull request:** [#29](https://github.com/AndreOmniBarry/Di.Verse/pull/29)  
-**Release status:** **Not approved for deployment yet.** The latest fully green four-job run is [48062902641](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48062902641) on head `81f8150`. The current head `00ec0db` contains documentation-only compatibility clarifications; its exact-head run [48065811153](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48065811153) is still running. Physical Mac/browser, church microphone, Windows audio and vMix acceptance remain open.
+**Release status:** **Not approved for deployment yet.** The latest fully green four-job run is [48062902641](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48062902641) on head `81f8150`. The current head is `2dffa05`; its exact-head run [48067580383](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48067580383) is validating the preceding documentation-only head `00cadf9`. Its Node/API job has passed and the Playwright job is still running. The only later commit changes the owner guide's installer artifact link. Physical Mac/browser, church microphone, Windows audio and vMix acceptance remain open.
 
 This document separates application packaging compatibility from browser support and live-service compatibility. A package that launches is not automatically a supported production configuration.
 
