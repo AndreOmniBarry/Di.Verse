@@ -46,7 +46,7 @@ The earlier high-severity production advisory in `ws@8.21.0` was fixed by requir
 ## Browser and OS support references
 
 - Google: [Chrome 139 removes macOS 11 support; Chrome 138 is last supported](https://developer.chrome.com/release-notes/139).
-- Google: [Chrome 151 removes macOS 12 support; macOS 13+ required](https://developer.chrome.com/release-notes/151).\n- Node.js 22: [supported-platform policy and macOS binary deployment target](https://github.com/nodejs/node/blob/v22.x/BUILDING.md) — EOL vendor platforms are not supported even when the binary minimum is lower.\n- Apple: [security releases](https://support.apple.com/en-us/100100) — latest listed macOS security releases as of 8 December 2026 include Sequoia 15.8.3, Tahoe 26.7.3 and Golden Gate 27.2.1; Big Sur 11.7.11 was listed on 2 February 2026.\n- Apple: [macOS Sequoia compatible Macs](https://support.apple.com/en-us/120282).
+- Google: [Chrome 151 removes macOS 12 support; macOS 13+ required](https://developer.chrome.com/release-notes/151).\n- Node.js 22: [release archive](https://nodejs.org/en/download/archive/v22) provides the x64 macOS binary; the app's actual bundled binary minimum is verified separately by the Mac CI packaging job.\n- Apple: [security releases](https://support.apple.com/en-us/100100) — latest listed macOS security releases as of 8 December 2026 include Sequoia 15.8.3, Tahoe 26.7.3 and Golden Gate 27.2.1; Big Sur 11.7.11 was listed on 2 February 2026.\n- Apple: [macOS Sequoia compatible Macs](https://support.apple.com/en-us/120282).
 - Google: [Current Chrome system requirements](https://support.google.com/chrome/answer/95414).
 - Playwright: [Current system requirements — macOS 14 or later](https://playwright.dev/docs/intro).
 
