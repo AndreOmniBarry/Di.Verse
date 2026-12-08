@@ -41,10 +41,8 @@ jobs:
       - name: Read app version
         id: app_version
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Install SQLite command-line tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes sqlite3
+      - name: Verify SQLite command-line tools on the hosted runner
+        run: sqlite3 --version
       - name: Install dependencies
         run: npm ci --omit=optional
       - name: Report and gate dependency advisories
@@ -120,10 +118,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Install SQLite command-line tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes sqlite3
+      - name: Verify SQLite command-line tools on the hosted runner
+        run: sqlite3 --version
       - name: Install dependencies (Playwright is pinned in devDependencies)
         run: npm ci --omit=optional
       - name: Install Chromium for Playwright
