@@ -469,8 +469,8 @@ test('manual phrase search prioritises exact wording in the selected edition', a
 
     const fs = require('fs');
     const operator = fs.readFileSync(path.join(__dirname, '../public/operator/index.html'), 'utf8');
-    assert.match(operator, /new URLSearchParams\(\{ q: q, translation: activeTranslation \}\)/,
-      'Operator phrase search sends the selected edition to /api/search');
+    assert.match(operator, /new URLSearchParams\(\{ q: q, translation: requestedTranslation \}\)/,
+      'Operator phrase search sends the snapshotted selected edition to /api/search');
   } finally {
     db.prepare("DELETE FROM verses WHERE translation = 'ZZSEARCH'").run();
     require('../services/quoteMatch').invalidateTranslation('ZZSEARCH');
