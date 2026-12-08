@@ -3,7 +3,7 @@
 **Review date:** 8 December 2026  
 **Candidate:** `integration/compatibility-v1.12.1`  
 **Pull request:** [#29](https://github.com/AndreOmniBarry/Di.Verse/pull/29)  
-**Release status:** **Not approved for deployment yet.** The patched code/dependency head `014e46d` passed all four hosted CI jobs, including zero high/critical npm audit findings. The latest branch head `03310e2` is a documentation-only follow-up with its own CI run in progress. Owner-side 57-edition QA passed on a closely related earlier v1.12.1 branch; repeat the targeted check on this exact final candidate. Physical Mac/browser, church microphone, Windows audio and vMix acceptance remain open.
+**Release status:** **Not approved for deployment yet.** The patched code/dependency head `014e46d` and subsequent documentation head `1307db7` both passed all four hosted CI jobs, including zero high/critical npm audit findings. The current latest head `7d89fbc` changes only owner-validation documentation; its exact-head CI run `48061911307` is in progress. Owner-side 57-edition QA passed on a closely related earlier v1.12.1 branch; repeat the targeted check on this exact final candidate. Physical Mac/browser, church microphone, Windows audio and vMix acceptance remain open.
 
 This document separates application packaging compatibility from browser support and live-service compatibility. A package that launches is not automatically a supported live-caption setup.
 
@@ -24,15 +24,15 @@ This document separates application packaging compatibility from browser support
 
 ## Confirmed hosted CI evidence
 
-[Workflow run 48055700452](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48055700452), on patched code/dependency head `014e46d`, completed successfully on 8 December 2026. This includes the `ws` security fix and the blocking production-dependency audit gate.
+[Workflow run 48059056247](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48059056247), on code/dependency head `014e46d` plus documentation head `1307db7`, completed successfully on 8 December 2026. This includes the `ws` security fix and the blocking production-dependency audit gate.
 
 - Node/API: **285 tests, 280 passed, 0 failed, 5 skipped**.
 - Playwright: **12 of 12 browser suites passed**.
 - Mac package: ZIP integrity, Intel and arm64 runtime architecture, declared macOS 11.0 minimum, Intel Node execution, extracted supervisor startup and API/Operator/Projection/Preacher route probes passed on an Intel hosted runner.
 - Windows package: packaged Windows Node and supervisor executed on Windows Server 2025; API/Operator/Projection/Preacher route probes passed.
 - Security audit: **0 high / 0 critical / 0 total advisories** across all installed dependencies and separately across production dependencies (including optional dependencies). The CI step fails if a high/critical production advisory appears or the production audit cannot be read.
-- [Candidate installers artifact — 142 MB](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48055700452/artifacts/16166111341).
-- [Browser evidence artifact](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48055700452/artifacts/16165553355).
+- [Candidate installers artifact — 142 MB](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48059056247/artifacts/16167283148).
+- [Browser evidence artifact](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48059056247/artifacts/16168276369).
 
 The five skipped Node/API tests are known:
 1. better-sqlite3 backup/restore — the optional native dependency is omitted from CI's `npm ci --omit=optional` install;
@@ -41,7 +41,7 @@ The five skipped Node/API tests are known:
 4. spoken recognition across all installed editions — requires the owner's full library;
 5. modern/NIV-style wording — no modern translation is present in the six-edition CI seed library.
 
-The earlier high-severity production advisory in `ws@8.21.0` was fixed by requiring `ws:^8.23.0` and locking `ws@8.23.1`. The new CI gate confirmed zero high/critical advisories on the patched code/dependency head.
+The earlier high-severity production advisory in `ws@8.21.0` was fixed by requiring `ws:^8.23.0` and locking `ws@8.23.1`. The blocking CI gate confirmed **zero total advisories** in both the all-dependency audit and the production-dependency audit on run `48059056247`.
 
 ## Browser and OS support references
 
