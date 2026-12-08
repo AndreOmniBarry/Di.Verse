@@ -33,15 +33,19 @@
 
 ## Hosted validation evidence
 
-The latest fully green four-job CI build is [workflow run 48062902641](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48062902641):
+The latest fully green four-job stable-release CI build is [workflow run 48085086022](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48085086022):
 
-- Node/API: 285 tests, 280 passed, 0 failed, 5 documented skips.
+- Node/API: 291 tests, 286 passed, 0 failed, 5 documented skips.
 - Playwright: 12 of 12 browser suites passed.
 - npm audit: zero total advisories across all dependencies and production dependencies.
 - Mac Intel/Apple Silicon package checks passed; packaged Intel supervisor smoke test passed.
 - Windows x64 package checks passed; packaged Windows supervisor smoke test passed.
+- [Candidate installers (~142 MB)](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48085086022/artifacts/16178554605).
+- [Browser evidence (~4.1 MB)](https://github.com/AndreOmniBarry/Di.Verse/actions/runs/48085086022/artifacts/16179632091).
 
-A later change adds the stronger Chrome 86/vMix regression checks and updates the stable release workflow. These changes must complete their own exact-head CI run before a release tag is created.
+The browser evidence confirms the second-listen exactly-once case, 20/20 projection pushes, spoken Ephesians 2:8 end-to-end push/render/ack, and prolonged synthetic listening without a mic leak.
+
+The vMix guard now scans the inline projection script, backgrounds.js and scripture-text.js for selected post-Chrome-86 APIs/CSS. The stable workflow also uses the preinstalled Ubuntu SQLite CLI and cancels superseded runs. The latest CI-only head run 48090609198 has passed Node/API and dependency-security checks; its browser suite is the final outstanding hosted check.
 
 ## Compatibility notes
 
