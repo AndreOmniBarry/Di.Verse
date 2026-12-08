@@ -717,15 +717,30 @@ function instrument() {
     // second listen: exactly one request for the unsent sentence, never twice
     // the unclear sentence is identified by a hash of its audio (the following
     // sentences also go to Whisper for 8 s by design: "listening harder")
-    const target = await op.evaluate(() => { if (!lastChunk) return null; lastChunk.sent = false; lastChunk.at = Date.now();
-      const u8 = new Uint8Array(lastChunk.pcm.buffer); let bin = ''; for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(bin); });
-    const targetHash = target && crypto.createHash('sha1').update(target).digest('hex');
     const sysBefore = (await sys()).filter(t => /listened again/.test(t)).length;
     const hashesBefore = tx.hashes.length;   // the synthetic audio loops: identical chunks were sent earlier in the run
-    await op.evaluate(() => { handleDetection({ type: 'none', listenAgain: true }); handleDetection({ type: 'none', listenAgain: true }); });
+    // Snapshot the unclear chunk and fire both signals in the same browser task.
+    // Otherwise another AudioWorklet message can replace lastChunk between the
+    // snapshot and the next Playwright round-trip, making the assertion compare
+    // a valid submission with the wrong chunk.
+    const target = await op.evaluate(() => {
+      if (!lastChunk) return null;
+      lastChunk.sent = false;
+      lastChunk.at = Date.now();
+      const u8 = new Uint8Array(lastChunk.pcm.buffer);
+      let bin = '';
+      for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+      const audio = btoa(bin);
+      const state = { listening: isListening, whisperReady: whisperReady };
+      handleDetection({ type: 'none', listenAgain: true });
+      handleDetection({ type: 'none', listenAgain: true });
+      return { audio, state };
+    });
+    const targetHash = target && crypto.createHash('sha1').update(target.audio).digest('hex');
     await wait(1500);
-    const sameAudio = tx.hashes.slice(hashesBefore).filter(h => h === targetHash).length;
-    check('second-listen-exactly-once', !!target && sameAudio === 1, { note: `the unclear sentence was sent ${sameAudio} time(s) for two listen-again signals` });
+    const sameAudio = targetHash ? tx.hashes.slice(hashesBefore).filter(h => h === targetHash).length : 0;
+    check('second-listen-exactly-once', !!target && target.state.listening && target.state.whisperReady && sameAudio === 1,
+      { note: `the unclear sentence was sent ${sameAudio} time(s) for two listen-again signals; listening: ${!!(target && target.state.listening)}, Whisper ready: ${!!(target && target.state.whisperReady)}` });
     const listened = (await sys()).filter(t => /listened again/.test(t)).length - sysBefore;
     check('second-listen-reaches-detection', listened >= 1, { note: `${listened} "listened again" line(s) (the unclear sentence, plus any sentence in the next 8 s)` });
     await op.evaluate(() => clearInterval(window.__capTimer));
