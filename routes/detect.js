@@ -85,6 +85,9 @@ router.post('/detect', async (req, res) => {
     if (result.type === 'explicit') result.autoPushEligible = Boolean(result.verseData && result.source === 'parser' &&
       (result.intent === 'cited' || result.intent === 'assembled') && !result.also && !result.candidates && !said.markers && !retract.length &&
       finalSpeech && attention.isCurrent(heardAt));
+    // Suggestions, story references, quote/finder results and AI guesses are
+    // operator-review only. Explicitly deny eligibility for every other type.
+    if (result.type !== 'explicit' || !result.autoPushEligible) result.autoPushEligible = false;
     // Keep an older, independently understood reference available to the
     // operator's queue, but never let it mutate cross-utterance context. The
     // Operator's heardAt screen guard will prevent it replacing newer content.
