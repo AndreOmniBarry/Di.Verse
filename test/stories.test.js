@@ -41,3 +41,17 @@ test('ordinary preaching does not suggest a story', () => {
     'give your offering and God will bless you', 'he is risen indeed hallelujah'])
     assert.deepStrictEqual(stories.match(t), [], t);
 });
+
+test('one generic word cannot satisfy two separate story evidence groups', () => {
+  for (const said of [
+    'the name of the Lord is a strong tower',
+    'the tower of the Lord is strong',
+    'we are in a strong tower',
+    'the tower is our strong refuge',
+  ]) assert.ok(!stories.match(said).some(s => s.title === 'The tower of Babel'), said);
+});
+
+test('the Tower of Babel needs distinct tower and language-event evidence', () => {
+  const matched = stories.match('the people built a tower and their languages were confused');
+  assert.ok(matched.some(s => s.title === 'The tower of Babel'));
+});
