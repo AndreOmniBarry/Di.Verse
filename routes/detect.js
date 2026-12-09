@@ -383,7 +383,7 @@ router.post('/detect', async (req, res) => {
     let found = [];
     if (!interim) {
       const tail = String(context || '').split(/\s+/).slice(-15).join(' ');
-      found = finder.find((tail + ' ' + text).trim(), 5);
+      found = finder.find((tail + ' ' + text).trim(), 20);
       let verdict = finder.judge(found);
       // strong (shown on its own) only when the current words alone say so —
       // the earlier sentence may be about a verse that's already been shown
