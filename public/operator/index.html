@@ -2901,13 +2901,14 @@ var base64 = btoa(binary);
     rec.onend = function() {
       if (ended) return;
       ended = true;
-      // A held fragment is complete: nothing more of that sentence is coming.
+      // A superseded recognizer may emit a late end event after recovery has
+      // installed its replacement. It must not release the current instance's
+      // held caption or schedule another restart.
+      if (sessionId !== mySession || !isListening || recognition !== rec) return;
       if (heldCaption && heldCaption.session === mySession) releaseHeldCaption();
-      if (sessionId === mySession && isListening && recognition === rec) {
-        captionsDown();
-        audioStats.captionEnds++;
-        recoverWithFreshRecognizer(350);
-      }
+      captionsDown();
+      audioStats.captionEnds++;
+      recoverWithFreshRecognizer(350);
     };
     recognition = rec;
     try { rec.start(); }
