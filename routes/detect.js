@@ -401,7 +401,11 @@ router.post('/detect', async (req, res) => {
         if (done) return done;
       }
       if (verdict === 'suggest' && !req.body.ai) {
-        const close = found.filter(f => f.score >= found[0].score * 0.85).slice(0, 2);
+        // A second candidate must independently explain at least three
+        // distinctive words and be almost as strong as the best result.
+        // This avoids padding the queue with loosely related verses.
+        const close = found.filter((f, index) => index === 0 ||
+          (f.score >= found[0].score * 0.92 && f.words >= 3 && f.confidence >= 0.65)).slice(0, 2);
         return answer({ type: 'implicit', candidates: close.map(f => ({ book: f.book, chapter: f.chapter, verse: f.verse, confidence: Math.min(0.8, f.confidence) })), source: 'finder' });
       }
     }
@@ -467,6 +471,18 @@ router.post('/detect', async (req, res) => {
       if (verseData) detection.verseData = verseData;
     }
 
+    if (detection.type === 'implicit' && detection.candidates && detection.candidates.length) {
+      // Model candidates need a local lexical anchor in the current speech.
+      // The Bible-story matcher handles named events separately; ungrounded
+      // verse guesses are discarded rather than cluttering the live queue.
+      detection.candidates = detection.candidates.filter(c => {
+        const book = normaliseBook(c.book) || c.book;
+        return found.some(f => (normaliseBook(f.book) || f.book) === book &&
+          Number(f.chapter) === Number(c.chapter) && Number(f.verse) === Number(c.verse) &&
+          f.words >= 2 && f.score >= 8 && f.confidence >= 0.25);
+      }).slice(0, 2);
+      if (!detection.candidates.length) return answer({ type: 'none' });
+    }
     if (detection.candidates && detection.candidates.length) {
       const done = await complete(detection.candidates.map(c => ({ book: normaliseBook(c.book) || c.book, chapter: parseInt(c.chapter), verse: parseInt(c.verse) })), 'the AI');
       if (done) return done;
