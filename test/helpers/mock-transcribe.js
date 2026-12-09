@@ -38,8 +38,10 @@ global.fetch = async (url, init) => {
   if (u.includes('groq.com') && u.includes('/chat/completions')) {
     const m = process.env.MOCK_GROQ_CHAT;
     if (m !== 'ok') return json({ error: { message: 'limit' } }, parseInt(m));
+    const content = process.env.MOCK_GROQ_CHAT_RESPONSE ||
+      '{"type":"implicit","candidates":[{"book":"John","chapter":3,"verse":16,"confidence":0.8}],"confidence":0.8}';
     return json({ id: 'x', object: 'chat.completion', created: 0, model: 'llama-3.3-70b-versatile', choices: [{ index: 0, finish_reason: 'stop',
-      message: { role: 'assistant', content: '{"type":"implicit","candidates":[{"book":"John","chapter":3,"verse":16,"confidence":0.8}],"confidence":0.8}' } }] });
+      message: { role: 'assistant', content } }] });
   }
   return realFetch2(url, init);
 };
