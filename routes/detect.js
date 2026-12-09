@@ -24,7 +24,28 @@ const AI_MIN_GAP_MS = 3000;
 const AI_DEADLINE_MS = () => Number(process.env.DIVERSE_AI_TIMEOUT_MS) > 0 ? Number(process.env.DIVERSE_AI_TIMEOUT_MS) : 15000;
 const NEGATED_SPEECH = /\b(?:not|never|isn't|wasn't|rather than|instead of|wrong|incorrect)\b/i;
 const BOOK_OK = v => v.valid || v.code !== 'BOOK_NOT_FOUND';
+
 let lastAiCheck = 0;
+
+// Independent local evidence for an AI-proposed reference. This is deliberately
+// softer than an exact quote: a genuine paraphrase such as "God loved everybody
+// ... sent Jesus" still shares distinctive words with John 3:16. Generic sermon
+// language and a confidence score alone are not enough.
+function hasLocalVerseEvidence(spoken, candidate) {
+  const book = normaliseBook(candidate && candidate.book) || (candidate && candidate.book);
+  const chapter = Number(candidate && candidate.chapter);
+  const verse = Number(candidate && candidate.verse);
+  if (!book || !Number.isInteger(chapter) || !Number.isInteger(verse)) return false;
+  const verseText = finder.verseText(book, chapter, verse);
+  if (!verseText) return false;
+  const heard = new Set(finder.contentWords(spoken));
+  const distinct = new Set(finder.contentWords(verseText));
+  let shared = 0;
+  for (const word of distinct) {
+    if (heard.has(word) && ++shared >= 2) return true;
+  }
+  return false;
+}
 
 // A new listening session: forget the previous one's cross-utterance memory
 // (a book waiting for its numbers, unclear references, what was cited and
@@ -457,10 +478,7 @@ router.post('/detect', async (req, res) => {
       // An AI "explicit" answer without matching words in the current speech
       // is therefore an inferred guess, not a citation: reject it rather than
       // presenting a fabricated reference as a named verse.
-      const localAiSupport = found.some(f =>
-        (normaliseBook(f.book) || f.book) === book &&
-        Number(f.chapter) === Number(chapter) && Number(f.verse) === Number(verse) &&
-        f.words >= 2 && f.score >= 8 && f.confidence >= 0.25);
+      const localAiSupport = hasLocalVerseEvidence(text, { book, chapter, verse });
       if (!localAiSupport) return answer({ type: 'none' });
       detection.source = 'ai';
       detection.intent = 'inferred';
@@ -498,12 +516,10 @@ router.post('/detect', async (req, res) => {
         const confidence = Number(c.confidence);
         return book && Number.isInteger(chapter) && chapter > 0 &&
           Number.isInteger(verse) && verse > 0 && confidence >= 0.7 &&
-          validateReference(book, chapter, verse).valid;
+          validateReference(book, chapter, verse).valid &&
+          hasLocalVerseEvidence(text, { book, chapter, verse });
       });
-      const locallySupported = validCandidates.filter(c => found.some(f =>
-        (normaliseBook(f.book) || f.book) === (normaliseBook(c.book) || c.book) &&
-        Number(f.chapter) === Number(c.chapter) && Number(f.verse) === Number(c.verse)));
-      const shortlist = locallySupported.length ? locallySupported : validCandidates;
+      const shortlist = validCandidates;
       const seen = new Set();
       detection.candidates = shortlist
         .sort((a, b) => Number(b.confidence) - Number(a.confidence))
