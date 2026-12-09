@@ -39,7 +39,10 @@ async function transcribe(port) {
 test('Groq (free) is used first and gets longer chunks', async () => {
   const p = await boot(3921, { GROQ_API_KEY: 'g', OPENAI_API_KEY: 'o', MOCK_GROQ: 'ok', MOCK_OPENAI: 'ok' });
   try {
-    const conf = await (await fetch('http://localhost:3921/api/transcribe/config')).json();
+    const configResponse = await fetch('http://localhost:3921/api/transcribe/config');
+    assert.match(configResponse.headers.get('cache-control') || '', /no-store/i,
+      'transcription settings must not be cached by Chrome or an intermediary');
+    const conf = await configResponse.json();
     assert.strictEqual(conf.provider, 'groq');
     assert.strictEqual(conf.model, 'whisper-large-v3');
     assert.strictEqual(conf.language, 'en');
