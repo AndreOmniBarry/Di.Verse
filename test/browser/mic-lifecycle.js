@@ -127,6 +127,13 @@ function instrument() {
     return true;
   };
   window.__captionEnd = () => { const r = window.__cap.live; window.__cap.live = null; if (r && r.onend) r.onend(); };
+  window.__captionError = error => {
+    const r = window.__cap.live;
+    if (!r) return false;
+    if (r.onerror) r.onerror({ error });
+    if (r.onend) r.onend();
+    return true;
+  };
   // a timed caption script: [[delayMs, text, final], ...] relative to now
   window.__captionScript = steps => new Promise(resolve => { let t = 0; steps.forEach(([d, text, fin]) => { t += d; setTimeout(() => __caption(text, fin), t); }); setTimeout(resolve, t + 10); });
 }
@@ -756,13 +763,32 @@ function instrument() {
     await wait(9000);
     const rebuilt = (await op.evaluate(() => __cap.instances)) - inst0;
     check('deaf-captions-rebuilt', rebuilt >= 1, { note: `${rebuilt} rebuild(s) in 9 s of uncaptioned audio; Whisper requests meanwhile: ${tx.calls - stale}` });
-    // Chrome ends recognition after a pause: restarted in about 250 ms
+    // Chrome ends recognition after a pause: create a fresh object, not
+    // merely call start() again on an instance Chrome may have retired.
     const starts0 = await op.evaluate(() => __cap.starts);
+    const instances0 = await op.evaluate(() => __cap.instances);
     const endAt = Date.now();
     await op.evaluate(() => __captionEnd());
     let restartMs = null;
     for (let i = 0; i < 30 && restartMs === null; i++) { await wait(50); if ((await op.evaluate(() => __cap.starts)) > starts0) restartMs = Date.now() - endAt; }
+    const instancesAfterEnd = await op.evaluate(() => __cap.instances);
     check('caption-onend-restart', restartMs !== null && restartMs < 1500, { timing: { restartMs } });
+    check('caption-onend-uses-fresh-recognizer', instancesAfterEnd > instances0,
+      { note: `SpeechRecognition instances before/after: ${instances0}/${instancesAfterEnd}` });
+
+    // Network errors are a common Chrome caption gap. The live capture must
+    // remain intact while a fresh recognition instance is created.
+    const networkInstances = await op.evaluate(() => __cap.instances);
+    const networkStarts = await op.evaluate(() => __cap.starts);
+    await op.evaluate(() => __captionError('network'));
+    let networkRecovered = false;
+    for (let i = 0; i < 30 && !networkRecovered; i++) {
+      await wait(50);
+      networkRecovered = await op.evaluate(() => __cap.instances > arguments[0] && !!__cap.live, networkInstances);
+    }
+    const networkState = await op.evaluate(() => ({ instances: __cap.instances, starts: __cap.starts, live: !!__cap.live }));
+    check('caption-network-recreates-recognizer', networkRecovered && networkState.instances > networkInstances && networkState.starts > networkStarts,
+      { note: `instances ${networkInstances}→${networkState.instances}, starts ${networkStarts}→${networkState.starts}, live ${networkState.live}` });
     await stop();
 
     // Captions blocked: Whisper is the transcript; chunk → transcript timing
