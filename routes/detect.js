@@ -113,8 +113,9 @@ router.post('/detect', async (req, res) => {
       // reference is offered to the operator. Finished sentences only, never
       // while a passage is being read, each story once in 3 minutes.
       if (finished && result.type !== 'reading') {
-        const tail = String(context || '').split(/\s+/).slice(-20).join(' ');
-        const told = stories.fresh(stories.match(tail + ' ' + text));
+        // Stories are suggestions from NEW speech only. Prior context may
+        // explain a sentence, but must not independently trigger another card.
+        const told = stories.fresh(stories.match(text));
         if (told.length) result.stories = told.map(st => ({ title: st.title, reference: stories.display(st), book: st.book, chapter: st.chapter, verse: st.verse, endChapter: st.endChapter, endVerse: st.endVerse }));
       }
     } catch (e) {}
@@ -382,8 +383,10 @@ router.post('/detect', async (req, res) => {
     // — offline. Not on words still being spoken (they change).
     let found = [];
     if (!interim) {
-      const tail = String(context || '').split(/\s+/).slice(-15).join(' ');
-      found = finder.find((tail + ' ' + text).trim(), 20);
+      // Only NEW speech can originate a verse suggestion. Context is sent
+      // to the AI below for interpretation, but a previously handled sentence
+      // must not ground a fresh implicit queue card by itself.
+      found = finder.find(text, 20);
       let verdict = finder.judge(found);
       // strong (shown on its own) only when the current words alone say so —
       // the earlier sentence may be about a verse that's already been shown
