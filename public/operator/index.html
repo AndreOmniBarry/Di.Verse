@@ -570,6 +570,17 @@ var apiFailCount = 0;
 var isOffline = false;
 var autoPush = false;
 var AUTO_PUSH_MIN_CONFIDENCE = 0.93;
+// Defence in depth: only a final, validated, explicitly cited parser result
+// may auto-project. Implicit, quote, finder, AI and story results stay queued.
+function mayAutoPush(detection, item) {
+  return !!(detection && item && detection.type === 'explicit' &&
+    detection.autoPushEligible === true && !detection.stale &&
+    detection.source === 'parser' &&
+    (detection.intent === 'cited' || detection.intent === 'assembled') &&
+    !detection.also && !detection.candidates &&
+    item.type === 'explicit' && item.verification !== 'unverified' &&
+    Number(item.confidence) >= AUTO_PUSH_MIN_CONFIDENCE);
+}
 var whisperAlways = false; // see "Whisper double-check"
 var activeUsesCustomAudioInput = false;
 var remoteAudioBridgeConnected = false;
@@ -1767,7 +1778,7 @@ async function handleDetection(detection, meta) {
     }
     // Queued once even though live captions and Whisper both hear it
     if (promote) {
-      if (autoPush && (item.confidence || 0) >= AUTO_PUSH_MIN_CONFIDENCE && !(currentVerse && currentVerse.reference === v.reference)) {
+      if (autoPush && mayAutoPush(detection, item) && !(currentVerse && currentVerse.reference === v.reference)) {
         var whyP = holdBack(item, detection.source, meta.heardAt) || rehear;
         if (whyP) appendTranscription('[ ' + v.reference + ' in the queue — ' + whyP + ' ]', false, true);
         else { noteSpeechPush(item.reference, meta.heardAt); await pushVerse(item, false, 'auto', meta.trace); }
@@ -1794,7 +1805,7 @@ async function handleDetection(detection, meta) {
       else if (meta.aiWindow || !/^(parser|quote|finder|attention)$/.test(detection.source || '')) appendTranscription('[ ' + v.reference + ' — AI suggestion, in the queue ]', false, true);
       // auto-push only for what the server judged eligible: one reference,
       // named outright, in final, current speech that corrects nothing
-      else if (!detection.stale && autoPush && detection.autoPushEligible === true && (item.confidence || 0) >= AUTO_PUSH_MIN_CONFIDENCE) {
+      else if (autoPush && mayAutoPush(detection, item)) {
         var why = holdBack(item, detection.source, meta.heardAt) || rehear;
         if (why) appendTranscription('[ ' + v.reference + ' in the queue — ' + why + ' ]', false, true);
         else { noteSpeechPush(item.reference, meta.heardAt); await pushVerse(item, false, 'auto', meta.trace); }
