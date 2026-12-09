@@ -487,15 +487,33 @@ router.post('/detect', async (req, res) => {
     }
 
     if (detection.type === 'implicit' && detection.candidates && detection.candidates.length) {
-      // Model candidates need a local lexical anchor in the current speech.
-      // The Bible-story matcher handles named events separately; ungrounded
-      // verse guesses are discarded rather than cluttering the live queue.
-      detection.candidates = detection.candidates.filter(c => {
+      // Keep genuine semantic paraphrases even when their wording differs
+      // from the installed edition. Validate every reference, remove weak
+      // duplicates and surface only the best AI suggestion for operator review.
+      // Local evidence wins when available; otherwise the model's strongest
+      // candidate may still be shown, but can never auto-push.
+      const validCandidates = detection.candidates.filter(c => {
         const book = normaliseBook(c.book) || c.book;
-        return found.some(f => (normaliseBook(f.book) || f.book) === book &&
-          Number(f.chapter) === Number(c.chapter) && Number(f.verse) === Number(c.verse) &&
-          f.words >= 2 && f.score >= 8 && f.confidence >= 0.25);
-      }).slice(0, 2);
+        const chapter = Number(c.chapter), verse = Number(c.verse);
+        const confidence = Number(c.confidence);
+        return book && Number.isInteger(chapter) && chapter > 0 &&
+          Number.isInteger(verse) && verse > 0 && confidence >= 0.7 &&
+          validateReference(book, chapter, verse).valid;
+      });
+      const locallySupported = validCandidates.filter(c => found.some(f =>
+        (normaliseBook(f.book) || f.book) === (normaliseBook(c.book) || c.book) &&
+        Number(f.chapter) === Number(c.chapter) && Number(f.verse) === Number(c.verse)));
+      const shortlist = locallySupported.length ? locallySupported : validCandidates;
+      const seen = new Set();
+      detection.candidates = shortlist
+        .sort((a, b) => Number(b.confidence) - Number(a.confidence))
+        .filter(c => {
+          const key = (normaliseBook(c.book) || c.book) + '|' + Number(c.chapter) + '|' + Number(c.verse);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .slice(0, 1);
       if (!detection.candidates.length) return answer({ type: 'none' });
     }
     if (detection.candidates && detection.candidates.length) {
