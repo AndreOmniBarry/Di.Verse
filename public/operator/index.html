@@ -2834,33 +2834,62 @@ var base64 = btoa(binary);
         detectScripture(interim.split(/\s+/).slice(-14).join(' '), '', activeTranslation, mySession, true, { interim: true, utt: captionUtt });
       }, 500);
     };
+    var recoveryTimer = null, ended = false;
+    function recoverWithFreshRecognizer(delay) {
+      if (recoveryTimer) clearTimeout(recoveryTimer);
+      recoveryTimer = setTimeout(function() {
+        recoveryTimer = null;
+        if (sessionId !== mySession || !isListening || activeUsesCustomAudioInput || captionsBlocked) return;
+        if (recognition === rec) recognition = null;
+        // Chrome may permanently retire an ended SpeechRecognition instance.
+        // Recreate it without touching the AudioWorklet or microphone stream.
+        startCaptions(mySession);
+      }, delay);
+    }
     rec.onerror = function(e) {
-      if (e.error === 'language-not-supported' && captionLang !== 'en-US') { captionLang = 'en-US'; return; }
+      if (sessionId !== mySession || recognition !== rec) return;
+      if (e.error === 'language-not-supported' && captionLang !== 'en-US') {
+        captionLang = 'en-US';
+        captionsDown();
+        recoverWithFreshRecognizer(100);
+        return;
+      }
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         recognition = null;
         captionsBlocked = true;
+        captionsDown();
         noteOnce('Chrome live captions are blocked — using Whisper only (a few seconds slower)');
+        updateEngineLabel();
+        return;
       }
-      if (e.error === 'network') noteOnce('Chrome live captions lost their connection — Whisper is covering');
+      captionsDown();
+      if (e.error === 'network') noteOnce('Chrome live captions lost their connection — Whisper is covering gaps');
+      recoverWithFreshRecognizer(e.error === 'network' ? 900 : 350);
     };
-    rec.onstart = function() { if (sessionId === mySession && recognition === rec) captionsUp(); };
+    rec.onstart = function() {
+      if (sessionId === mySession && recognition === rec) {
+        ended = false;
+        captionsUp();
+      }
+    };
     rec.onend = function() {
-      // a held fragment is complete: nothing more of that sentence is coming
+      if (ended) return;
+      ended = true;
+      // A held fragment is complete: nothing more of that sentence is coming.
       if (heldCaption && heldCaption.session === mySession) releaseHeldCaption();
-      // Chrome ends recognition after a pause or a network blip: keep it going
       if (sessionId === mySession && isListening && recognition === rec) {
         captionsDown();
         audioStats.captionEnds++;
-        setTimeout(function() {
-          if (sessionId !== mySession || recognition !== rec) return;
-          rec.lang = captionLang;
-          // if it won't restart, build a fresh one rather than stay silent
-          try { rec.start(); } catch (err) { stopCaptions(); setTimeout(function() { if (sessionId === mySession && isListening && !recognition) startCaptions(mySession); }, 1000); }
-        }, 250);
+        recoverWithFreshRecognizer(350);
       }
     };
     recognition = rec;
-    try { rec.start(); } catch (err) {}
+    try { rec.start(); }
+    catch (err) {
+      recognition = null;
+      captionsDown();
+      recoverWithFreshRecognizer(500);
+    }
   }
 
   function stopCaptions() {
