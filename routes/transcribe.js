@@ -164,7 +164,9 @@ async function transcribePcmBuffer(pcmBuffer, sampleRate = 48000) {
           temperature: 0,
           language: PROVIDERS[name].language(),
           prompt: buildWhisperPrompt(),
-        }, { maxRetries: 0, timeout: name === 'groq'\n          ? Math.max(8000, Math.min(30000, Number(process.env.GROQ_TRANSCRIBE_TIMEOUT_MS) || 14000))\n          : 20000 }));
+        }, { maxRetries: 0, timeout: name === 'groq'
+          ? Math.max(8000, Math.min(30000, Number(process.env.GROQ_TRANSCRIBE_TIMEOUT_MS) || 14000))
+          : 20000 }));
 
         const text = filterHallucinations(String((response && response.text) || '').trim());
         const elapsedMs = Date.now() - startedAt;
