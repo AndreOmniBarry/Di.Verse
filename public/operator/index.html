@@ -2863,6 +2863,9 @@ var base64 = btoa(binary);
       recoveryTimer = setTimeout(function() {
         recoveryTimer = null;
         if (sessionId !== mySession || !isListening || activeUsesCustomAudioInput || captionsBlocked) return;
+        // A watchdog rebuild or a newer recovery may already have installed a
+        // healthy recognizer. Never let an old timer create a second instance.
+        if (recognition && recognition !== rec) return;
         if (recognition === rec) recognition = null;
         // Chrome may permanently retire an ended SpeechRecognition instance.
         // Recreate it without touching the AudioWorklet or microphone stream.
