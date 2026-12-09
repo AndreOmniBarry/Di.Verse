@@ -17,24 +17,49 @@ const STORIES = DATA.map(s => {
   };
 });
 
-function hasPhrase(seq, phrase) {
-  if (phrase.length === 1) return seq.includes(phrase[0]);
+function phraseMatches(seq, phrase) {
+  const hits = [];
+  if (!phrase.length) return hits;
+  if (phrase.length === 1) {
+    for (let i = 0; i < seq.length; i++) if (seq[i] === phrase[0]) hits.push([i, i + 1]);
+    return hits;
+  }
   outer: for (let i = 0; i + phrase.length <= seq.length; i++) {
     for (let j = 0; j < phrase.length; j++) if (seq[i + j] !== phrase[j]) continue outer;
-    return true;
+    hits.push([i, i + phrase.length]);
   }
-  return false;
+  return hits;
 }
 
-// Stories whose every word group is heard in `text`, best first
+// Evidence spans cannot be reused to satisfy different required groups.
+function matchGroups(seq, groups) {
+  const options = groups.map(group => group.flatMap(phrase => phraseMatches(seq, phrase))
+    .sort((a, b) => (a[1] - a[0]) - (b[1] - b[0])));
+  if (options.some(list => !list.length)) return null;
+  const order = options.map(list => ({ list })).sort((a, b) => a.list.length - b.list.length);
+  const used = [];
+  function assign(depth) {
+    if (depth === order.length) return true;
+    for (const span of order[depth].list) {
+      if (used.some(other => span[0] < other[1] && other[0] < span[1])) continue;
+      used.push(span);
+      if (assign(depth + 1)) return true;
+      used.pop();
+    }
+    return false;
+  }
+  if (!assign(0)) return null;
+  return { hits: used.length };
+}
+
+// Stories whose distinct word groups are all evidenced in `text`, best first
 function match(text) {
   const seq = words(text);
   if (seq.length < 3) return [];
   const out = [];
   for (const s of STORIES) {
-    let hits = 0;
-    const all = s.groups.every(g => { const n = g.filter(alt => hasPhrase(seq, alt)).length; hits += n; return n > 0; });
-    if (all) out.push({ ...s, hits });
+    const evidence = matchGroups(seq, s.groups);
+    if (evidence) out.push({ ...s, hits: evidence.hits });
   }
   return out.sort((a, b) => b.groups.length - a.groups.length || b.hits - a.hits).slice(0, 2);
 }
