@@ -784,7 +784,7 @@ function instrument() {
     let networkRecovered = false;
     for (let i = 0; i < 30 && !networkRecovered; i++) {
       await wait(50);
-      networkRecovered = await op.evaluate(() => __cap.instances > arguments[0] && !!__cap.live, networkInstances);
+      networkRecovered = await op.evaluate(initial => __cap.instances > initial && !!__cap.live, networkInstances);
     }
     const networkState = await op.evaluate(() => ({ instances: __cap.instances, starts: __cap.starts, live: !!__cap.live }));
     check('caption-network-recreates-recognizer', networkRecovered && networkState.instances > networkInstances && networkState.starts > networkStarts,
