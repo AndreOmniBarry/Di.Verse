@@ -2188,10 +2188,33 @@ var configRequests = {};
     configAbort = typeof AbortController === 'function' ? new AbortController() : null;
     configRequestHandle = { cancel: cancelConfigRequest };
     configRequests[mySession] = configRequestHandle;
-    var configFetch = fetch('/api/transcribe/config', configAbort ? { signal: configAbort.signal } : undefined).then(function(r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    }).then(function(config) {
+    // Settings are served locally; a transient connection reset, stale
+    // browser cache or server restart must not permanently disable Whisper.
+    // Retry briefly without delaying microphone/worklet readiness.
+    async function requestTranscriptionConfig() {
+      var lastError;
+      var delays = [250, 650];
+      for (var attempt = 0; attempt < 3; attempt++) {
+        if (stale()) throw new Error('Listening session changed while loading transcription settings');
+        try {
+          var url = '/api/transcribe/config?session=' + mySession + '&attempt=' + attempt + '&t=' + Date.now();
+          var options = { cache: 'no-store' };
+          if (configAbort) options.signal = configAbort.signal;
+          var response = await fetch(url, options);
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          var config = await response.json();
+          if (!config || !config.chunk || typeof config.chunk.minSeconds !== 'number' ||
+              typeof config.chunk.maxSeconds !== 'number') throw new Error('Invalid transcription settings response');
+          return config;
+        } catch (err) {
+          lastError = err;
+          if (attempt === 2 || stale() || (configAbort && configAbort.signal.aborted)) throw err;
+          await new Promise(function(resolve) { setTimeout(resolve, delays[attempt]); });
+        }
+      }
+      throw lastError || new Error('Transcription settings unavailable');
+    }
+    var configFetch = requestTranscriptionConfig().then(function(config) {
       dvLatencyRecord('mic.config.fetch', performance.now()-configStarted);
       return config;
     }, function(err) {
@@ -2267,7 +2290,7 @@ var configRequests = {};
           configResolved = true;
           tconf = { provider: null, chunk: startupChunk };
           whisperReady = false;
-          reportProblem('Transcription settings could not be loaded. Live captions and manual search remain available.');
+          reportProblem('Transcription settings could not be loaded after retries. Live captions remain available; Whisper will retry when listening restarts.');
           if (workletNode && sessionId === mySession) {
             workletNode.port.postMessage({ type: 'CONFIG', chunk: startupChunk });
           }
