@@ -450,6 +450,18 @@ router.post('/detect', async (req, res) => {
       const book = normaliseBook(rawBook) || rawBook;
       const usedTranslation = translation || activeTranslation;
 
+      // The local parser has already returned every citation it could hear.
+      // An AI "explicit" answer without matching words in the current speech
+      // is therefore an inferred guess, not a citation: reject it rather than
+      // presenting a fabricated reference as a named verse.
+      const localAiSupport = found.some(f =>
+        (normaliseBook(f.book) || f.book) === book &&
+        Number(f.chapter) === Number(chapter) && Number(f.verse) === Number(verse) &&
+        f.words >= 2 && f.score >= 8 && f.confidence >= 0.25);
+      if (!localAiSupport) return answer({ type: 'none' });
+      detection.source = 'ai';
+      detection.intent = 'inferred';
+
       if (!Number.isInteger(parseInt(chapter)) || !Number.isInteger(parseInt(verse)) ||
           isNaN(parseInt(chapter)) || isNaN(parseInt(verse)) ||
           parseInt(chapter) < 1 || parseInt(verse) < 1) {
