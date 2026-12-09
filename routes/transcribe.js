@@ -4,9 +4,6 @@ const router = express.Router();
 const OpenAI = require('openai');
 const { toFile } = require('openai');
 const keys = require('../services/keys');
-const fs = require('fs');
-const path = require('path');
-const os = require('os');
 
 // Two interchangeable speech-to-text providers (both speak the OpenAI API):
 //   groq   — whisper-large-v3, higher-accuracy multilingual transcription
@@ -120,10 +117,22 @@ const WHISPER_PROMPT = buildWhisperPrompt();
 
 const FAILOVER = err => !err.status || err.status === 401 || err.status === 403 || err.status === 429 || err.status >= 500;
 
-// Tells the operator page how to cut audio for the active provider
-router.get('/transcribe/config', (req, res) => {
+// Provider configuration is local and deterministic. It must not be cached:
+// stale provider/chunk values can leave Whisper disabled or split audio badly.
+function transcriptionConfig() {
   const order = providerOrder();
-  res.json({ provider: order[0] || null, model: order[0] ? PROVIDERS[order[0]].model() : null, language: order[0] ? PROVIDERS[order[0]].language() : null, chunk: order[0] ? PROVIDERS[order[0]].chunk : PROVIDERS.openai.chunk });
+  const name = order[0] || null;
+  return {
+    provider: name,
+    model: name ? PROVIDERS[name].model() : null,
+    language: name ? PROVIDERS[name].language() : null,
+    chunk: name ? { ...PROVIDERS[name].chunk } : { ...PROVIDERS.groq.chunk },
+  };
+}
+router.get('/transcribe/config', (req, res) => {
+  res.set('Cache-Control', 'no-store, max-age=0');
+  res.set('Pragma', 'no-cache');
+  res.json(transcriptionConfig());
 });
 
 async function transcribePcmBuffer(pcmBuffer, sampleRate = 48000) {
@@ -137,14 +146,12 @@ async function transcribePcmBuffer(pcmBuffer, sampleRate = 48000) {
 
   if (pcmBuffer.length < 1000) return { status: 200, body: { text: '' } };
 
-  let tmpPath = null;
   try {
     console.log('[Transcribe] Received PCM bytes:', pcmBuffer.length, 'sampleRate:', sampleRate);
-    const wavBuffer = pcmToWAV(pcmBuffer, sampleRate);
-    tmpPath = path.join(os.tmpdir(), 'dv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.wav');
-    fs.writeFileSync(tmpPath, wavBuffer);
-
-    const fileBuffer = fs.readFileSync(tmpPath);
+    // The OpenAI-compatible SDK accepts a Buffer directly. Avoid writing and
+    // re-reading a temporary WAV file for every chunk (extra disk I/O on the
+    // low-memory Mac and needless work on the live path).
+    const fileBuffer = pcmToWAV(pcmBuffer, sampleRate);
     const startedAt = Date.now();
     let lastErr = null;
 
@@ -157,7 +164,7 @@ async function transcribePcmBuffer(pcmBuffer, sampleRate = 48000) {
           temperature: 0,
           language: PROVIDERS[name].language(),
           prompt: buildWhisperPrompt(),
-        }, { maxRetries: 0, timeout: 20000 }));
+        }, { maxRetries: 0, timeout: name === 'groq'\n          ? Math.max(8000, Math.min(30000, Number(process.env.GROQ_TRANSCRIBE_TIMEOUT_MS) || 14000))\n          : 20000 }));
 
         const text = filterHallucinations(String((response && response.text) || '').trim());
         const elapsedMs = Date.now() - startedAt;
@@ -183,8 +190,6 @@ async function transcribePcmBuffer(pcmBuffer, sampleRate = 48000) {
   } catch (err) {
     console.error('[Transcribe Error]', err.message);
     return { status: 500, body: { code: 'TRANSCRIBE_ERROR', error: err.message, text: '' } };
-  } finally {
-    if (tmpPath) try { fs.unlinkSync(tmpPath); } catch (_) {}
   }
 }
 
@@ -236,3 +241,4 @@ module.exports = router;
 module.exports.WHISPER_PROMPT = WHISPER_PROMPT;
 module.exports.buildWhisperPrompt = buildWhisperPrompt;
 module.exports.transcribePcmBuffer = transcribePcmBuffer;
+module.exports.transcriptionConfig = transcriptionConfig;
