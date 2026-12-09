@@ -88,10 +88,10 @@ test('OpenAI only, no credit → clear billing message', async () => {
   } finally { p.kill(); }
 });
 
-async function detect(port) {
+async function detect(port, text = 'God loved everybody so much that He sent Jesus to rescue all of us') {
   const res = await fetch(`http://localhost:${port}/api/detect`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: 'God loved everybody so much that He sent Jesus to rescue all of us' }),
+    body: JSON.stringify({ text }),
   });
   return res.json();
 }
@@ -112,6 +112,40 @@ test('dead Anthropic key → Groq takes over detection, operator told why', asyn
     const d = await detect(3925);
     assert.strictEqual(d.type, 'implicit');
     assert.match(d.warning, /Anthropic API key is invalid.*using Groq/);
+  } finally { p.kill(); }
+});
+
+test('an unsupported AI explicit reference is rejected instead of entering the queue', async () => {
+  const p = await boot(3929, {
+    GROQ_API_KEY: 'g',
+    MOCK_GROQ_CHAT: 'ok',
+    MOCK_GROQ_CHAT_RESPONSE: JSON.stringify({
+      type: 'explicit',
+      reference: { book: 'Revelation', chapter: 1, verse: 6, translation: 'KJV' },
+      confidence: 0.99
+    })
+  });
+  try {
+    const d = await detect(3929, 'The Lord guides families through every season with wisdom and peace for everyone who seeks him.');
+    assert.strictEqual(d.type, 'none');
+    assert.strictEqual(d.verseData, undefined);
+  } finally { p.kill(); }
+});
+
+test('an unsupported AI implicit candidate is rejected instead of cluttering the queue', async () => {
+  const p = await boot(3930, {
+    GROQ_API_KEY: 'g',
+    MOCK_GROQ_CHAT: 'ok',
+    MOCK_GROQ_CHAT_RESPONSE: JSON.stringify({
+      type: 'implicit',
+      candidates: [{ book: 'John', chapter: 3, verse: 16, confidence: 0.99 }],
+      confidence: 0.99
+    })
+  });
+  try {
+    const d = await detect(3930, 'The preacher speaks about courage, service, and the importance of living with purpose every single day.');
+    assert.strictEqual(d.type, 'none');
+    assert.deepStrictEqual(d.candidates, undefined);
   } finally { p.kill(); }
 });
 
