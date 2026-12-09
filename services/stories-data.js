@@ -9,7 +9,7 @@ module.exports = [
   { title: 'Adam and Eve and the fall', ref: 'Genesis 3:1-24', keys: [['adam', 'eve'], ['serpent', 'fruit', 'tree', 'eden', 'fall', 'sinned']] },
   { title: 'Cain and Abel', ref: 'Genesis 4:1-16', keys: [['cain'], ['abel']] },
   { title: 'Noah and the flood', ref: 'Genesis 6:9-9:17', keys: [['noah'], ['ark', 'flood', 'rain', 'rainbow', 'animals']] },
-  { title: 'The tower of Babel', ref: 'Genesis 11:1-9', keys: [['babel', 'tower'], ['one language', 'one speech', 'their language', 'their languages', 'different languages'], ['were confused', 'was confounded', 'scattered abroad', 'scattered them', 'make us a name']] },
+  { title: 'The tower of Babel', ref: 'Genesis 11:1-9', keys: [['babel', 'tower'], ['language', 'languages', 'one language', 'one speech', 'their language', 'their languages', 'different languages'], ['confused', 'confounded', 'scattered', 'were confused', 'was confounded', 'scattered abroad', 'scattered them', 'make us a name']] },
   { title: 'The call of Abram', ref: 'Genesis 12:1-9', keys: [['abram', 'abraham'], ['leave', 'country', 'kindred', 'father house', 'great nation', 'called out']] },
   { title: 'Sodom and Gomorrah', ref: 'Genesis 19:1-29', keys: [['sodom', 'gomorrah', 'lot wife'], ['destroyed', 'fire', 'brimstone', 'salt', 'angels', 'lot']] },
   { title: 'Abraham offers Isaac', ref: 'Genesis 22:1-19', keys: [['abraham'], ['isaac', 'his son', 'only son'], ['sacrifice', 'sacrificing', 'offer', 'offering', 'altar', 'ram', 'moriah', 'knife']] },
