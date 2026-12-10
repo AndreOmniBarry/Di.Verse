@@ -1235,12 +1235,13 @@ async function phraseSearch(box, ctl) {
       var r = picks[i];
       var verseUrl = '/api/verse?book=' + encodeURIComponent(r.book) + '&chapter=' + r.chapter + '&verse=' + r.verse +
         (r.verseEnd ? '&verseEnd=' + r.verseEnd : '');
-      var latePhrase = null, latePhraseEligible = false;
+      var latePhrase = null, latePhraseEligible = false, latePhraseScreenChange = null;
       function acceptLatePhrase(late) {
         if (late.fallback || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
         if (!latePhraseEligible) { latePhrase = late; return; }
-        if (!current() || !sameEdition() || screenChangeCount !== submittedScreenChange ||
-            !currentVerse || currentVerse.reference !== late.reference || !currentVerse.pendingTranslation) return;
+        if (!current() || !sameEdition() || screenChangeCount !== latePhraseScreenChange ||
+            !currentVerse || currentVerse.reference !== late.reference || !currentVerse.pendingTranslation ||
+            baseTranslation(currentVerse.requestedTranslation) !== baseTranslation(requestedTranslation)) return;
         pushVerse(Object.assign({}, late, { type: 'manual', confidence: data.best ? 1 : 0.7 }), true, 'upgrade');
       }
       var item = await fetchVerseFast(verseUrl, requestedTranslation, acceptLatePhrase, ctl.signal ? { signal: ctl.signal } : undefined);
@@ -1263,6 +1264,7 @@ async function phraseSearch(box, ctl) {
           if (item.pendingTranslation && current() && sameEdition() && screenChangeCount > submittedScreenChange &&
               currentVerse && currentVerse.reference === item.reference && currentVerse.pendingTranslation) {
             latePhraseEligible = true;
+            latePhraseScreenChange = screenChangeCount;
             if (latePhrase) acceptLatePhrase(latePhrase);
           }
         }
