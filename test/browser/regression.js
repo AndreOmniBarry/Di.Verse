@@ -118,7 +118,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok(/Reconnecting/.test(await scr.evaluate(() => document.getElementById('reconnect').style.display === 'block' ? 'Reconnecting' : '')), 'projection shows Reconnecting while the server is down');
     await start(); await wait(3500);
     s = await proj();
-    ok(/John 3:16/.test(s.lt), 'after restart the projection shows the same verse again');
+    ok(/John 3:21/.test(s.lt), 'after restart the projection restores the latest verse after rapid navigation');
     ok(await scr.evaluate(() => document.getElementById('reconnect').style.display !== 'block'), 'reconnected');
 
     console.log('— Other pages load without errors —');
