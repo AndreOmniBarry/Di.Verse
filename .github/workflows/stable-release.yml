@@ -109,7 +109,9 @@ jobs:
 
   browser-tests:
     name: Browser regression gate
-    runs-on: ubuntu-latest
+    # Playwright's Ubuntu 26.04 --with-deps list references packages removed
+    # from the new image; pin the browser environment to the supported 24.04 image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Check out source
