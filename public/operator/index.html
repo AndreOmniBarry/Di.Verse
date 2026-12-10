@@ -1000,34 +1000,57 @@ async function manualSearch() {
   var verse = vs && parseInt(vs[1]);
   var verseEnd = vs && vs[2] ? parseInt(vs[2]) : null;
   if (!book || !chapter || !verse) { showAlert('Please enter a book, chapter, and verse (e.g. 16 or 16-18).'); return; }
-  // one lookup per submission: the same reference again while it is being looked up is ignored
+  // One request at a time for this form. Bind every response to the edition
+  // selected at submission; changing the dropdown invalidates both the early
+  // fallback and any late translation callback from the previous request.
   var key = [book.toLowerCase(), chapter, verse, verseEnd].join('|');
-  if (manualSearch.inFlight === key) return;
-  manualSearch.inFlight = key;
+  if (manualSearch.inFlight) {
+    if (manualSearch.inFlight.key === key) return;
+    manualSearch.inFlight.controller.abort();
+  }
+  var controller = new AbortController();
+  var requestedTranslation = activeTranslation;
+  var requestedEditionSeq = translationSelectionSeq;
+  var request = { key: key, controller: controller };
+  manualSearch.inFlight = request;
+  var isCurrent = function() {
+    return manualSearch.inFlight === request &&
+      translationSelectionSeq === requestedEditionSeq &&
+      baseTranslation(activeTranslation) === baseTranslation(requestedTranslation);
+  };
   var t0 = performance.now();
   try {
-    // never waits on a slow online translation: KJV first, the translation when it comes
-    var data = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(book) + '&chapter=' + chapter + '&verse=' + verse + (verseEnd ? '&verseEnd=' + verseEnd : ''), activeTranslation, function(late) {
+    // Exact local references use the same fast, bounded cache as Bible Show.
+    var data = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(book) + '&chapter=' + chapter + '&verse=' + verse + (verseEnd ? '&verseEnd=' + verseEnd : ''), requestedTranslation, function(late) {
+      if (!isCurrent() || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
       addToQueue(Object.assign({}, late, { confidence: 1.0, type: 'manual' }));
-      if (currentVerse && currentVerse.reference === late.reference) pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
-    });
+      if (currentVerse && currentVerse.reference === late.reference &&
+          currentVerse.pendingTranslation && baseTranslation(currentVerse.requestedTranslation) === baseTranslation(requestedTranslation)) {
+        pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
+      }
+    }, { signal: controller.signal, throwNetwork: true });
+    if (!isCurrent()) return;
     if (!data) return;
     if (data.fallback) showAlert(data.requestedTranslation + ' unavailable: ' + data.fallbackReason + ' — showing KJV where needed.');
     addToQueue(Object.assign({}, data, { confidence: 1.0, type: 'manual' }));
     dvLatencyRecord('manual.form', performance.now() - t0);
   } catch (err) {
-    // A dropped connection (e.g. Di.Verse restarting) gets one retry
-    if (!manualSearch.retried && /fetch|network/i.test(err.message)) {
+    if (controller.signal.aborted) return;
+    // A single bounded retry handles transient LAN fetch failures without
+    // allowing an old request to overwrite a newer search or edition choice.
+    if (isCurrent() && !manualSearch.retried && /fetch|network/i.test(err.message)) {
       manualSearch.retried = true;
-      setTimeout(function() { manualSearch().finally(function() { manualSearch.retried = false; }); }, 1500);
+      setTimeout(function() {
+        if (isCurrent()) manualSearch().finally(function() { manualSearch.retried = false; });
+      }, 350);
       return;
     }
     manualSearch.retried = false;
-    showAlert(/fetch|network/i.test(err.message)
-      ? 'Can\'t reach Di.Verse on this laptop — is the Terminal window still running npm start?'
+    if (isCurrent()) showAlert(/fetch|network/i.test(err.message)
+      ? 'Cannot reach Di.Verse on this computer. Check that the local server is still running.'
       : 'Search failed: ' + err.message);
   } finally {
-    if (manualSearch.inFlight === key) manualSearch.inFlight = null;
+    if (manualSearch.inFlight === request) manualSearch.inFlight = null;
   }
 }
 
