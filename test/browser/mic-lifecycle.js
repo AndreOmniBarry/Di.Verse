@@ -161,6 +161,13 @@ function instrument() {
     const tx = { delay: 300, text: 'and the people said amen', calls: 0, focus: 0, log: [], hashes: [], hang: 0 };
     await op.route('**/api/transcribe/config', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ provider: 'groq', model: 'test', chunk: { minSeconds: 2.5, maxSeconds: 8 } }) }));
     const crypto = require('crypto');
+    // Use a deterministic local Groq-shaped config response. CI deliberately
+    // has no API keys, but these lifecycle tests exercise the configured
+    // Whisper path and not the missing-key degraded mode.
+    await op.route('**/api/transcribe/config**', r => r.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ provider: 'groq', model: 'test', language: 'en', chunk: { minSeconds: 2.5, maxSeconds: 8 } })
+    }));
     await op.route('**/api/transcribe', async r => { tx.calls++; const at = Date.now();
       if (tx.hang > 0) { tx.hang--; return; }   // never answered
       let key = null;
