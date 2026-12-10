@@ -1079,6 +1079,7 @@ async function manualSearch() {
 //  · a timeout, a failed connection, an invalid or missing reference and an
 //    edition that can't give the verse are each reported straight away.
 var lookupSeq = 0, lookupInFlight = null;
+var lookupRetryAttemptKey = null;
 var LOOKUP_TIMEOUT_MS = 8000;
 function lookupBusy(on) {
   var box = document.getElementById('quickRef'), btn = document.querySelector('button[onclick="quickGo()"]');
@@ -1102,6 +1103,9 @@ async function quickGo() {
   lookupInFlight = mine;
   var current = function() { return lookupInFlight === mine; };
   var t0 = performance.now();
+  var retryAfterCleanup = false;
+  var requestedTranslationAtSubmit = activeTranslation;
+  var requestedSelectionAtSubmit = translationSelectionSeq;
   lookupBusy(true);
   var timer = setTimeout(function() { mine.timedOut = true; controller.abort(); }, window.DIVERSE_LOOKUP_TIMEOUT_MS || LOOKUP_TIMEOUT_MS);
   try {
@@ -1148,6 +1152,7 @@ async function quickGo() {
     var beforePush = screenChangeCount;
     await pushVerse(item);
     dvLatencyRecord('manual.submitToPushed', performance.now() - t0);
+    lookupRetryAttemptKey = null;
     var fallbackAccepted = !!item.pendingTranslation && current() && currentVerse &&
       currentVerse.reference === item.reference && currentVerse.pendingTranslation &&
       baseTranslation(currentVerse.requestedTranslation) === baseTranslation(requestedTranslation) &&
@@ -1165,11 +1170,30 @@ async function quickGo() {
   } catch (err) {
     if (!current()) return;                                            // cancelled by a newer submission
     if (mine.timedOut) { dvLatencyFail('manual.lookup', 'timeout'); showAlert('The lookup for "' + text + '" timed out — Di.Verse did not answer in ' + Math.round((window.DIVERSE_LOOKUP_TIMEOUT_MS || LOOKUP_TIMEOUT_MS) / 1000) + ' s. Press Enter to try again.'); }
-    else if (err instanceof TypeError || /fetch|network/i.test(err.message)) { dvLatencyFail('manual.lookup', 'network'); showAlert('Can\'t reach Di.Verse on this computer — the lookup for "' + text + '" failed. Is Di.Verse still running?'); }
-    else { dvLatencyFail('manual.lookup', 'error'); showAlert('Lookup failed: ' + err.message); }
+    else if (err instanceof TypeError || /fetch|network/i.test(err.message)) {
+      dvLatencyFail('manual.lookup', 'network');
+      if (lookupRetryAttemptKey !== key) {
+        lookupRetryAttemptKey = key;
+        retryAfterCleanup = true;
+        noteOnce('Connection interrupted. Retrying this lookup once…');
+      } else {
+        lookupRetryAttemptKey = null;
+        showAlert('Cannot reach Di.Verse on this computer — the lookup for "' + text + '" failed twice. Check that the local server is still running.');
+      }
+    }
+    else { lookupRetryAttemptKey = null; dvLatencyFail('manual.lookup', 'error'); showAlert('Lookup failed: ' + err.message); }
   } finally {
     clearTimeout(timer);
-    if (current()) { lookupInFlight = null; lookupBusy(false); }
+    if (current()) {
+      lookupInFlight = null;
+      lookupBusy(false);
+      if (retryAfterCleanup) setTimeout(function() {
+        if (!lookupInFlight && box.value.trim().toLowerCase().replace(/\\s+/g, ' ') === key &&
+            activeTranslation === requestedTranslationAtSubmit &&
+            translationSelectionSeq === requestedSelectionAtSubmit) quickGo();
+        else lookupRetryAttemptKey = null;
+      }, 300);
+    }
   }
 }
 
