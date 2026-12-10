@@ -145,6 +145,43 @@ async function check(name, fn) {
       await reset();
     });
 
+    await check('recently opened verses are served from the bounded translation-aware cache', async () => {
+      await reset();
+      await op.evaluate(() => {
+        document.getElementById('bookInput').value = 'John';
+        document.getElementById('chapterInput').value = '3';
+        document.getElementById('verseInput').value = '16';
+      });
+      await op.press('#verseInput', 'Enter');
+      await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16'), null, { timeout: 4000 });
+      const firstCount = lookupsFor('book=John');
+      await op.evaluate(() => { queue.length = 0; recentlyQueued = {}; renderQueue(); });
+      await op.press('#verseInput', 'Enter');
+      await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16'), null, { timeout: 2000 });
+      assert.equal(lookupsFor('book=John'), firstCount, 'second lookup should not issue another verse request');
+      await reset();
+    });
+
+    await check('changing translation during a manual form lookup cannot queue stale edition text', async () => {
+      await reset();
+      await op.evaluate(async () => {
+        await loadTranslations();
+        if (!translations.ASV || !translations.ASV.available) throw new Error('ASV must be installed for this test');
+        setTranslation('ASV', false);
+        document.getElementById('bookInput').value = 'John';
+        document.getElementById('chapterInput').value = '3';
+        document.getElementById('verseInput').value = '16';
+      });
+      behaviour = () => 700;
+      await op.press('#verseInput', 'Enter');
+      await op.waitForTimeout(100);
+      await op.evaluate(() => setTranslation('KJV', false));
+      await op.waitForTimeout(900);
+      const queued = await op.evaluate(() => queue.filter(q => q.reference === 'John 3:16').map(q => q.translation));
+      assert.deepEqual(queued, [], 'stale ASV result must not enter queue: ' + JSON.stringify(queued));
+      await reset();
+    });
+
     await check('an immediate pending state: Show disabled and the box marked busy until the answer', async () => {
       await reset();
       behaviour = () => 800;
