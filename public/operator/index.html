@@ -1174,7 +1174,15 @@ async function phraseSearch(box, ctl) {
       var r = picks[i];
       var verseUrl = '/api/verse?book=' + encodeURIComponent(r.book) + '&chapter=' + r.chapter + '&verse=' + r.verse +
         (r.verseEnd ? '&verseEnd=' + r.verseEnd : '');
-      var item = await fetchVerseFast(verseUrl, requestedTranslation, null, ctl.signal ? { signal: ctl.signal } : undefined);
+      var latePhrase = null, latePhraseEligible = false;
+      function acceptLatePhrase(late) {
+        if (late.fallback || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
+        if (!latePhraseEligible) { latePhrase = late; return; }
+        if (!current() || !sameEdition() || screenChangeCount !== submittedScreenChange ||
+            !currentVerse || currentVerse.reference !== late.reference || !currentVerse.pendingTranslation) return;
+        pushVerse(Object.assign({}, late, { type: 'manual', confidence: data.best ? 1 : 0.7 }), true, 'upgrade');
+      }
+      var item = await fetchVerseFast(verseUrl, requestedTranslation, acceptLatePhrase, ctl.signal ? { signal: ctl.signal } : undefined);
       if (!current()) return;
       if (!sameEdition()) {
         noteOnce('The selected Bible edition changed before the phrase result arrived. No stale text was projected.');
@@ -1191,6 +1199,11 @@ async function phraseSearch(box, ctl) {
           noteOnce(item.reference + ' matched the submitted phrase, but the screen changed while it loaded. It is in the queue for review.');
         } else {
           await pushVerse(item);
+          if (item.pendingTranslation && current() && sameEdition() && screenChangeCount > submittedScreenChange &&
+              currentVerse && currentVerse.reference === item.reference && currentVerse.pendingTranslation) {
+            latePhraseEligible = true;
+            if (latePhrase) acceptLatePhrase(latePhrase);
+          }
         }
       }
     }
@@ -1453,15 +1466,38 @@ async function offerNearest(err) {
 }
 function baseTranslation(t) { return String(t || activeTranslation).split('/')[0]; }
 
+// Small in-memory verse cache: exact translation + passage URL. Bible text is
+// immutable for a running database, so successful full-edition responses can
+// be reused safely. Keep it bounded for low-memory service laptops.
+var verseResponseCache = new Map();
+var VERSE_CACHE_LIMIT = 160;
+function cachedVerse(url, translation) {
+  var key = baseTranslation(translation) + '|' + url;
+  var hit = verseResponseCache.get(key);
+  if (!hit) return null;
+  verseResponseCache.delete(key); verseResponseCache.set(key, hit);
+  return Object.assign({}, hit);
+}
+function rememberVerse(url, translation, data) {
+  if (!data || data.fallback || data.pendingTranslation || baseTranslation(data.translation) !== baseTranslation(translation)) return;
+  var key = baseTranslation(translation) + '|' + url;
+  verseResponseCache.delete(key);
+  verseResponseCache.set(key, Object.assign({}, data));
+  while (verseResponseCache.size > VERSE_CACHE_LIMIT) verseResponseCache.delete(verseResponseCache.keys().next().value);
+}
+
 // Fetches a verse in `translation`. Local Bibles answer at once; one that has
 // to be looked up online gets 2.5 s, then KJV is returned so the screen never
 // waits, and onLate(verse) is called when the requested translation arrives.
 async function fetchVerseFast(url, translation, onLate, opts) {
   var signal = opts && opts.signal;
+  var hit = cachedVerse(url, translation);
+  if (hit) return hit;
   var withT = function(t) { return url + (url.indexOf('?') < 0 ? '?' : '&') + 'translation=' + encodeURIComponent(t) + '&manual=1'; };
   var main = fetch(withT(translation), signal ? { signal: signal } : undefined).then(async function(r) {
     var d = await r.json().catch(function() { return {}; });
     if (!r.ok) { var e = new Error(d.error || ('HTTP ' + r.status)); e.suggestions = d.suggestions; throw e; }
+    rememberVerse(url, translation, d);
     return d;
   });
   if (/^KJV$/i.test(translation)) {
