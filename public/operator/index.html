@@ -1542,10 +1542,19 @@ function queuePrev() {
 }
 
 // ===== Next / previous verse =====
-// Coalesce rapid repeated presses into one bounded server request. This keeps
-// intentional multi-click navigation, but avoids one network round-trip per tap.
-var stepPending = [], stepWorkerRunning = false;
+// Coalesce rapid taps before and during a slow request. If more same-direction
+// taps arrive while a request is in flight, abort the obsolete count and issue
+// one updated request from the original screen reference.
+var stepPending = [], stepWorkerRunning = false, stepActiveJob = null;
 function stepVerse(dir, unit) {
+  if (stepActiveJob && stepActiveJob.screenGeneration === screenChangeCount &&
+      stepActiveJob.dir === dir && stepActiveJob.unit === unit) {
+    stepActiveJob.count = Math.min(20, stepActiveJob.count + 1);
+    if (stepActiveJob.controller) stepActiveJob.controller.abort();
+    return;
+  }
+  if (stepActiveJob && stepActiveJob.screenGeneration !== screenChangeCount &&
+      stepActiveJob.controller) stepActiveJob.controller.abort();
   var last = stepPending[stepPending.length - 1];
   if (last && last.dir === dir && last.unit === unit) last.count = Math.min(20, last.count + 1);
   else stepPending.push({ dir: dir, unit: unit, count: 1 });
@@ -1556,28 +1565,54 @@ async function drainStepQueue() {
   stepWorkerRunning = true;
   try {
     while (stepPending.length) {
-      // Briefly collect a burst of physical clicker/keyboard taps before
-      // issuing the request, so five quick presses become one server step.
+      // Collect same-frame clicker bursts before starting the network request.
       await new Promise(function(resolve) { setTimeout(resolve, 70); });
-      var job = stepPending.shift();
-      await doStep(job.dir, job.unit, job.count);
+      var queued = stepPending.shift();
+      var origin = currentVerse ? Object.assign({}, currentVerse) : null;
+      var job = {
+        dir: queued.dir, unit: queued.unit, count: queued.count,
+        origin: origin, screenGeneration: screenChangeCount, controller: null
+      };
+      stepActiveJob = job;
+      while (true) {
+        job.controller = new AbortController();
+        var attemptedCount = job.count;
+        try {
+          await doStep(job.dir, job.unit, attemptedCount, job.origin, job.screenGeneration, job.controller.signal);
+          break;
+        } catch (error) {
+          // An abort caused by additional same-direction taps means retry the
+          // same origin with the larger count. Other aborts are stale screen
+          // work and are safely discarded.
+          if (job.controller.signal.aborted && job.count > attemptedCount &&
+              job.screenGeneration === screenChangeCount) continue;
+          if (!job.controller.signal.aborted) showAlert('Navigation failed: ' + error.message);
+          break;
+        }
+      }
+      if (stepActiveJob === job) stepActiveJob = null;
     }
   } finally {
     stepWorkerRunning = false;
     if (stepPending.length) drainStepQueue();
   }
 }
-async function doStep(dir, unit, count) {
-  var cur = currentVerse;
+async function doStep(dir, unit, count, origin, screenGeneration, signal) {
+  var cur = origin || currentVerse;
   if (!cur || !cur.book) { noteOnce('Push a verse first — Next / Previous move on from the verse on screen.'); return; }
   var q = 'book=' + encodeURIComponent(cur.book) + '&chapter=' + cur.chapter + '&verse=' + cur.verse +
     (cur.verseEnd ? '&verseEnd=' + cur.verseEnd : '') + '&dir=' + dir + '&unit=' + unit +
     (count > 1 ? '&count=' + Math.min(20, count) : '');
   var wantedTranslation = baseTranslation(cur.requestedTranslation || cur.translation);
   var item = await fetchVerseFast('/api/verse/step?' + q, wantedTranslation, function(late) {
-    // the requested translation arrived after KJV went up: swap it in if that verse is still showing
-    if (currentVerse && currentVerse.reference === late.reference) pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
-  });
+    if (signal && signal.aborted || screenChangeCount !== screenGeneration ||
+        !currentVerse || currentVerse.reference !== late.reference ||
+        !currentVerse.pendingTranslation ||
+        baseTranslation(currentVerse.requestedTranslation) !== baseTranslation(wantedTranslation)) return;
+    pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
+  }, signal ? { signal: signal } : undefined);
+  if (signal && signal.aborted) throw new DOMException('Navigation superseded', 'AbortError');
+  if (screenChangeCount !== screenGeneration) return;
   if (item) {
     if (item.fallback) showAlert(item.requestedTranslation + ' is missing ' + item.reference + ' in the local archive. KJV is shown for this verse; navigation will continue in ' + wantedTranslation + '.');
     await pushVerse(Object.assign({}, item, { type: 'manual', confidence: 1 }), false, 'step');
