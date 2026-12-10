@@ -1506,6 +1506,9 @@ async function drainStepQueue() {
   stepWorkerRunning = true;
   try {
     while (stepPending.length) {
+      // Briefly collect a burst of physical clicker/keyboard taps before
+      // issuing the request, so five quick presses become one server step.
+      await new Promise(function(resolve) { setTimeout(resolve, 70); });
       var job = stepPending.shift();
       await doStep(job.dir, job.unit, job.count);
     }
