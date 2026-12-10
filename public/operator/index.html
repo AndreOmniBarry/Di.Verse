@@ -1547,7 +1547,8 @@ function queuePrev() {
 // one updated request from the original screen reference.
 var stepPending = [], stepWorkerRunning = false, stepActiveJob = null;
 function stepVerse(dir, unit) {
-  if (stepActiveJob && stepActiveJob.screenGeneration === screenChangeCount &&
+  if (stepActiveJob && !stepActiveJob.applying &&
+      stepActiveJob.screenGeneration === screenChangeCount &&
       stepActiveJob.dir === dir && stepActiveJob.unit === unit) {
     stepActiveJob.count = Math.min(20, stepActiveJob.count + 1);
     if (stepActiveJob.controller) stepActiveJob.controller.abort();
@@ -1578,7 +1579,7 @@ async function drainStepQueue() {
         job.controller = new AbortController();
         var attemptedCount = job.count;
         try {
-          await doStep(job.dir, job.unit, attemptedCount, job.origin, job.screenGeneration, job.controller.signal);
+          await doStep(job.dir, job.unit, attemptedCount, job.origin, job.screenGeneration, job.controller.signal, job);
           break;
         } catch (error) {
           // An abort caused by additional same-direction taps means retry the
@@ -1597,7 +1598,7 @@ async function drainStepQueue() {
     if (stepPending.length) drainStepQueue();
   }
 }
-async function doStep(dir, unit, count, origin, screenGeneration, signal) {
+async function doStep(dir, unit, count, origin, screenGeneration, signal, job) {
   var cur = origin || currentVerse;
   if (!cur || !cur.book) { noteOnce('Push a verse first — Next / Previous move on from the verse on screen.'); return; }
   var q = 'book=' + encodeURIComponent(cur.book) + '&chapter=' + cur.chapter + '&verse=' + cur.verse +
@@ -1615,6 +1616,7 @@ async function doStep(dir, unit, count, origin, screenGeneration, signal) {
   if (screenChangeCount !== screenGeneration) return;
   if (item) {
     if (item.fallback) showAlert(item.requestedTranslation + ' is missing ' + item.reference + ' in the local archive. KJV is shown for this verse; navigation will continue in ' + wantedTranslation + '.');
+    if (job) job.applying = true;
     await pushVerse(Object.assign({}, item, { type: 'manual', confidence: 1 }), false, 'step');
   }
 }
@@ -1855,7 +1857,12 @@ window.DiVerseTraceLog = function() {
   });
 };
 
+function cancelPendingSteps() {
+  stepPending = [];
+  if (stepActiveJob && stepActiveJob.controller) stepActiveJob.controller.abort();
+}
 async function pushVerse(item, sameVerse, why, trace) {
+  if (why !== 'step' && why !== 'upgrade' && why !== 'mode') cancelPendingSteps();
   if (followSinger && !sameVerse) { setFollow(false); noteOnce('Follow the singer paused while a verse is on screen — tick it again for the next song.'); }
   if (!trace) trace = newTrace(why === 'auto' || why === 'cue' ? 'speech' : 'manual');
   else if (!trace.id) { var reg = newTrace(trace.origin, trace.t); trace = reg; }
@@ -1909,6 +1916,7 @@ function renderNowPlaying() {
 }
 
 async function clearScreen() {
+  cancelPendingSteps();
   try { await broadcast({ action: 'CLEAR' }); } catch(e) {}
   screenChanged(null);
   currentVerse = null; refOnScreen = null;
