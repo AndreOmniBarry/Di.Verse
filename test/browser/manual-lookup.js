@@ -74,9 +74,23 @@ async function check(name, fn) {
     const reset = async () => {
       behaviour = null; verseRequests.length = 0; pushes.length = 0;
       await op.evaluate(() => {
-        queue.length = 0; recentlyQueued = {}; renderQueue(); activeTranslation = 'KJV';
+        if (manualSearch.inFlight && manualSearch.inFlight.controller) manualSearch.inFlight.controller.abort();
+        manualSearch.inFlight = null;
+        manualSearchSequence++;
+        if (lookupInFlight && lookupInFlight.controller) lookupInFlight.controller.abort();
+        lookupInFlight = null;
+        lookupSeq++;
+        lookupRetryAttemptKey = null;
+        if (verseResponseCache) verseResponseCache.clear();
+        queue.length = 0; recentlyQueued = {}; renderQueue();
+        setTranslation('KJV', false);
+        document.getElementById('bookInput').value = '';
+        document.getElementById('chapterInput').value = '';
+        document.getElementById('verseInput').value = '';
         document.getElementById('alertContainer').innerHTML = '';
         document.getElementById('quickRef').value = '';
+        lookupBusy(false);
+        showView('live');
       });
       await op.waitForTimeout(100);
     };
@@ -114,6 +128,7 @@ async function check(name, fn) {
     });
 
     await check('the book/chapter/verse form: Enter ×3 while in flight → one request', async () => {
+      await op.evaluate(() => showView('scripture'));
       await reset();
       behaviour = () => 600;
       await op.evaluate(() => { document.getElementById('bookInput').value = 'Exodus'; document.getElementById('chapterInput').value = '14'; document.getElementById('verseInput').value = '14'; });
@@ -125,6 +140,7 @@ async function check(name, fn) {
     });
 
     await check('manual book/chapter/verse form returns the selected translation, not KJV', async () => {
+      await op.evaluate(() => showView('scripture'));
       await reset();
       await op.evaluate(async () => {
         await loadTranslations();
@@ -146,6 +162,7 @@ async function check(name, fn) {
     });
 
     await check('the manual form upgrades its queued KJV placeholder when the selected edition arrives late', async () => {
+      await op.evaluate(() => showView('scripture'));
       await reset();
       await op.evaluate(async () => {
         await loadTranslations();
@@ -173,6 +190,7 @@ async function check(name, fn) {
     });
 
     await check('recently opened verses are served from the bounded translation-aware cache', async () => {
+      await op.evaluate(() => showView('scripture'));
       await reset();
       await op.evaluate(() => {
         document.getElementById('bookInput').value = 'John';
@@ -190,6 +208,7 @@ async function check(name, fn) {
     });
 
     await check('changing translation during a manual form lookup cannot queue stale edition text', async () => {
+      await op.evaluate(() => showView('scripture'));
       await reset();
       await op.evaluate(async () => {
         await loadTranslations();
