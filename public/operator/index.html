@@ -1259,6 +1259,12 @@ async function phraseSearch(box, ctl) {
       var r = picks[i];
       var verseUrl = '/api/verse?book=' + encodeURIComponent(r.book) + '&chapter=' + r.chapter + '&verse=' + r.verse +
         (r.verseEnd ? '&verseEnd=' + r.verseEnd : '');
+      // The exact-selected search result already contains the publisher text
+      // and reference from the requested edition. Reuse it directly instead
+      // of making a second identical verse request before projection.
+      var exactSelected = r.how === 'exact-selected' &&
+        baseTranslation(r.translation) === baseTranslation(requestedTranslation) &&
+        r.text && r.book && r.chapter && r.verse;
       var latePhrase = null, latePhraseEligible = false, latePhraseScreenChange = null;
       function acceptLatePhrase(late) {
         if (late.fallback || !sameLookupGeneration() || !sameEdition() ||
@@ -1271,7 +1277,9 @@ async function phraseSearch(box, ctl) {
             baseTranslation(currentVerse.requestedTranslation) !== baseTranslation(requestedTranslation)) return;
         pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
       }
-      var item = await fetchVerseFast(verseUrl, requestedTranslation, acceptLatePhrase, ctl.signal ? { signal: ctl.signal } : undefined);
+      var item = exactSelected
+        ? Object.assign({}, r, { fallback: false, pendingTranslation: false })
+        : await fetchVerseFast(verseUrl, requestedTranslation, acceptLatePhrase, ctl.signal ? { signal: ctl.signal } : undefined);
       if (!current()) return;
       if (!sameEdition()) {
         noteOnce('The selected Bible edition changed before the phrase result arrived. No stale text was projected.');
