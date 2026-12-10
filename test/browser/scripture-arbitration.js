@@ -74,12 +74,12 @@ async function check(name, fn) {
     await check('an exact quotation is never auto-pushed, even at high confidence', async () => {
       await fresh(true);
       const verse = await (await fetch(BASE + '/api/verse?book=John&chapter=3&verse=16&translation=KJV')).json();
-      await op.evaluate(async (v, u) => {
+      await op.evaluate(async ([v, u]) => {
         await handleDetection({
           type: 'explicit', verseData: v, confidence: 0.99,
           source: 'quote', intent: 'cited', autoPushEligible: true
         }, { utt: u, via: 'captions', heardAt: Date.now() });
-      }, verse, utt++);
+      }, [verse, utt++]);
       await settle();
       const s = await state();
       assert.equal(s.screen, null, JSON.stringify(s));
