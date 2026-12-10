@@ -39,7 +39,7 @@ async function check(name, fn) {
     let up = false;
     for (let i = 0; i < 100 && !up; i++) { try { up = (await fetch(BASE + '/api/version')).ok; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
     if (!up) throw new Error('Di.Verse did not start');
-    b = await chromium.launch();
+    b = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined });
     const scr = await b.newPage();
     await scr.goto(BASE + '/projection'); await scr.waitForTimeout(400);
     const op = await b.newPage({ viewport: { width: 1440, height: 900 } });
