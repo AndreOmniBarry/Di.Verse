@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getPassage, listTranslations } = require('../services/bibleDb');
+const { getPassage, listTranslations, localTranslations } = require('../services/bibleDb');
 const { validateReference, normaliseBook } = require('../services/validation');
 const { step } = require('../services/navigation');
 
@@ -99,6 +99,17 @@ router.get('/search', (req, res) => {
     else if (verdict === 'suggest') found.slice(0, 3).forEach(r => add(r, 'words', false, 'KJV'));
   }
   res.json({ results: out.slice(0, 5), best: out[0] && out[0].sure ? out[0].reference : null, matchedTranslation: translation });
+});
+
+// Warm only the edition the Operator has selected. The index is built in
+// the background and never modifies bible.db; unavailable/API-only editions
+// are rejected rather than spending time building an empty local index.
+router.get('/search/warm', (req, res) => {
+  const code = String(req.query.translation || 'KJV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'KJV';
+  const installed = localTranslations();
+  if (!installed[code]) return res.status(404).json({ error: code + ' is not stored locally' });
+  require('../services/quoteMatch').warmUpTranslation(code);
+  res.status(202).json({ warming: code });
 });
 
 router.get('/translations', async (req, res) => {
