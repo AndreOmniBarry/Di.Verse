@@ -1028,9 +1028,13 @@ async function manualSearch() {
     var data = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(book) + '&chapter=' + chapter + '&verse=' + verse + (verseEnd ? '&verseEnd=' + verseEnd : ''), requestedTranslation, function(late) {
       if (!isLatest() || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
       addLateTranslationToQueue(late, 'manual', 1);
-      if (screenChangeCount >= submittedScreenChange && currentVerse &&
-          currentVerse.reference === late.reference && currentVerse.pendingTranslation &&
-          baseTranslation(currentVerse.requestedTranslation) === baseTranslation(requestedTranslation)) {
+      // Upgrade only the exact pending fallback that is still on screen.
+      // If the operator has moved on, the queue remains corrected but the
+      // late response never takes over the newer screen.
+      if (currentVerse && currentVerse.reference === late.reference &&
+          currentVerse.pendingTranslation &&
+          baseTranslation(currentVerse.requestedTranslation) === baseTranslation(requestedTranslation) &&
+          currentVerse._screenChangeStamp === screenChangeCount) {
         pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
       }
     }, { signal: controller.signal, throwNetwork: true });
@@ -1827,6 +1831,7 @@ async function pushVerse(item, sameVerse, why, trace) {
     trace.t.pushAck = Date.now();
     expectScreenAck(trace, item);
     if (why !== 'mode' && why !== 'upgrade') screenChanged(item.reference);
+    item._screenChangeStamp = screenChangeCount;
     currentVerse = item; refOnScreen = null;
     onScreen = { type: 'verse', item: item };
     cacheDisplayedVerse(item);
