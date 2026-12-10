@@ -124,6 +124,27 @@ async function check(name, fn) {
       assert.ok((await state()).queue.includes('Exodus 14:14'));
     });
 
+    await check('manual book/chapter/verse form returns the selected translation, not KJV', async () => {
+      await reset();
+      await op.evaluate(async () => {
+        await loadTranslations();
+        if (!translations.ASV || !translations.ASV.available) throw new Error('ASV must be installed for this test');
+        setTranslation('ASV', false);
+        document.getElementById('bookInput').value = 'John';
+        document.getElementById('chapterInput').value = '3';
+        document.getElementById('verseInput').value = '16';
+      });
+      await op.press('#verseInput', 'Enter');
+      await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16'), null, { timeout: 5000 });
+      const result = await op.evaluate(() => {
+        const item = queue.find(q => q.reference === 'John 3:16');
+        return item && { translation: item.translation, text: item.text };
+      });
+      assert.equal(result.translation, 'ASV', JSON.stringify(result));
+      assert.match(result.text, /only begotten Son/i, JSON.stringify(result));
+      await reset();
+    });
+
     await check('an immediate pending state: Show disabled and the box marked busy until the answer', async () => {
       await reset();
       behaviour = () => 800;
