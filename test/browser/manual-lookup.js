@@ -239,6 +239,18 @@ async function check(name, fn) {
       assert.ok(!pushes.includes('John 3:16'), 'pushes: ' + JSON.stringify(pushes));
     });
 
+    await check('an exact selected-edition phrase hit uses its returned verse text without a second lookup request', async () => {
+      await reset();
+      await op.fill('#quickRef', 'The LORD is my shepherd');
+      await op.press('#quickRef', 'Enter');
+      await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Psalms 23:1', null, { timeout: 5000 });
+      const s = await state();
+      assert.equal(s.screen, 'Psalms 23:1 KJV', JSON.stringify(s));
+      assert.match(await op.evaluate(() => currentVerse.text), /The LORD is my shepherd/i);
+      assert.equal(verseRequests.length, 0, 'exact selected-edition result must not trigger a duplicate /api/verse fetch: ' + JSON.stringify(verseRequests));
+      await reset();
+    });
+
     await check('a phrase search is bound to the selected edition and cannot project after an edition switch', async () => {
       await reset();
       await op.fill('#quickRef', 'jn 3:16');
