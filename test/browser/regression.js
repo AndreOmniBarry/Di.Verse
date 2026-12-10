@@ -105,7 +105,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     s = await proj(); ok(/John 3:16/.test(s.lt), 'clicker back (PageUp) returns to John 3:16');
     // Rapid taps should be coalesced, not replayed as a long backlog of
     // individually delayed network requests.
-    for (let i = 0; i < 5; i++) await op.keyboard.press('PageDown');
+    await op.evaluate(() => {
+      for (let i = 0; i < 5; i++) document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'PageDown', code: 'PageDown', bubbles: true, cancelable: true
+      }));
+    });
     await wait(1600);
     s = await proj(); ok(/John 3:21/.test(s.lt), 'five rapid clicker advances land on John 3:21 without a delayed backlog');
 
