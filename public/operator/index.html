@@ -992,6 +992,7 @@ function adjustFont(delta) {
 }
 
 // ===== Manual Search =====
+var manualSearchSequence = 0;
 async function manualSearch() {
   var book = document.getElementById('bookInput').value.trim();
   var chapter = parseInt(document.getElementById('chapterInput').value);
@@ -1011,21 +1012,25 @@ async function manualSearch() {
   var controller = new AbortController();
   var requestedTranslation = activeTranslation;
   var requestedEditionSeq = translationSelectionSeq;
-  var request = { key: key, controller: controller };
+  var submittedScreenChange = screenChangeCount;
+  var request = { key: key, controller: controller, seq: ++manualSearchSequence };
   manualSearch.inFlight = request;
-  var isCurrent = function() {
-    return manualSearch.inFlight === request &&
+  var isLatest = function() {
+    return manualSearchSequence === request.seq &&
+      !controller.signal.aborted &&
       translationSelectionSeq === requestedEditionSeq &&
       baseTranslation(activeTranslation) === baseTranslation(requestedTranslation);
   };
+  var isCurrent = function() { return manualSearch.inFlight === request && isLatest(); };
   var t0 = performance.now();
   try {
     // Exact local references use the same fast, bounded cache as Bible Show.
     var data = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(book) + '&chapter=' + chapter + '&verse=' + verse + (verseEnd ? '&verseEnd=' + verseEnd : ''), requestedTranslation, function(late) {
-      if (!isCurrent() || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
-      addToQueue(Object.assign({}, late, { confidence: 1.0, type: 'manual' }));
-      if (currentVerse && currentVerse.reference === late.reference &&
-          currentVerse.pendingTranslation && baseTranslation(currentVerse.requestedTranslation) === baseTranslation(requestedTranslation)) {
+      if (!isLatest() || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
+      addLateTranslationToQueue(late, 'manual', 1);
+      if (screenChangeCount >= submittedScreenChange && currentVerse &&
+          currentVerse.reference === late.reference && currentVerse.pendingTranslation &&
+          baseTranslation(currentVerse.requestedTranslation) === baseTranslation(requestedTranslation)) {
         pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
       }
     }, { signal: controller.signal, throwNetwork: true });
@@ -1110,7 +1115,7 @@ async function quickGo() {
   var timer = setTimeout(function() { mine.timedOut = true; controller.abort(); }, window.DIVERSE_LOOKUP_TIMEOUT_MS || LOOKUP_TIMEOUT_MS);
   try {
     var m = text.match(/^([1-3]?\s*[a-z][a-z .]*?)\s*(\d{1,3})(?:\s*[:., v]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?\s*$/i);
-    if (!m) { await phraseSearch(box, { signal: controller.signal, current: current, t0: t0 }); return; }
+    if (!m) { await phraseSearch(box, { signal: controller.signal, current: current, seq: mine.seq, t0: t0 }); return; }
     var url = '/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) + '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : '');
     var requestedTranslation = activeTranslation;
     var requestedSelectionSeq = translationSelectionSeq;
@@ -1203,6 +1208,7 @@ async function quickGo() {
 async function phraseSearch(box, ctl) {
   ctl = ctl || {};
   var current = ctl.current || function() { return true; };
+  var sameLookupGeneration = function() { return !ctl.seq || lookupSeq === ctl.seq; };
   var q = box.value.trim();
   if (q.split(/\s+/).length < 2) { showAlert('Type a reference (rom 8 28) or a few words of the verse.'); return; }
 
@@ -1237,12 +1243,15 @@ async function phraseSearch(box, ctl) {
         (r.verseEnd ? '&verseEnd=' + r.verseEnd : '');
       var latePhrase = null, latePhraseEligible = false, latePhraseScreenChange = null;
       function acceptLatePhrase(late) {
-        if (late.fallback || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
+        if (late.fallback || !sameLookupGeneration() || !sameEdition() ||
+            baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
         if (!latePhraseEligible) { latePhrase = late; return; }
-        if (!current() || !sameEdition() || screenChangeCount !== latePhraseScreenChange ||
+        addLateTranslationToQueue(late, data.best ? 'manual' : 'implicit', data.best ? 1 : 0.7,
+          data.best ? 'found from the words typed' : 'possible match — check before pushing');
+        if (!data.best || screenChangeCount !== latePhraseScreenChange ||
             !currentVerse || currentVerse.reference !== late.reference || !currentVerse.pendingTranslation ||
             baseTranslation(currentVerse.requestedTranslation) !== baseTranslation(requestedTranslation)) return;
-        pushVerse(Object.assign({}, late, { type: 'manual', confidence: data.best ? 1 : 0.7 }), true, 'upgrade');
+        pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
       }
       var item = await fetchVerseFast(verseUrl, requestedTranslation, acceptLatePhrase, ctl.signal ? { signal: ctl.signal } : undefined);
       if (!current()) return;
@@ -1253,6 +1262,11 @@ async function phraseSearch(box, ctl) {
       if (!item) continue;
       item = Object.assign({}, item, { confidence: data.best ? 1 : 0.7, type: data.best ? 'manual' : 'implicit', note: data.best ? 'found from the words typed' : 'possible match — check before pushing' });
       addToQueue(item);
+      if (!data.best) {
+        latePhraseEligible = true;
+        latePhraseScreenChange = screenChangeCount;
+        if (latePhrase) acceptLatePhrase(latePhrase);
+      }
 
       // Suggestions may safely remain in the queue, but a definite match
       // cannot take over a screen that changed while the request was pending.
@@ -1261,7 +1275,7 @@ async function phraseSearch(box, ctl) {
           noteOnce(item.reference + ' matched the submitted phrase, but the screen changed while it loaded. It is in the queue for review.');
         } else {
           await pushVerse(item);
-          if (item.pendingTranslation && current() && sameEdition() && screenChangeCount > submittedScreenChange &&
+          if (item.pendingTranslation && sameLookupGeneration() && sameEdition() && screenChangeCount > submittedScreenChange &&
               currentVerse && currentVerse.reference === item.reference && currentVerse.pendingTranslation) {
             latePhraseEligible = true;
             latePhraseScreenChange = screenChangeCount;
@@ -1444,6 +1458,24 @@ function addToQueue(item) {
   selectedIndex = 0;
   renderQueue();
   return true;
+}
+
+// Replace a temporary KJV placeholder with the real text when the requested
+// local edition finishes loading. The placeholder and real edition have
+// different translation keys, so remove the pending KJV card explicitly.
+function addLateTranslationToQueue(item, type, confidence, note) {
+  if (!item || !item.reference || !item.translation) return;
+  var wanted = baseTranslation(item.translation);
+  queue = queue.filter(function(q) {
+    return !(q.reference === item.reference && q.pendingTranslation &&
+      baseTranslation(q.requestedTranslation) === wanted);
+  });
+  var upgraded = Object.assign({}, item, {
+    type: type || 'manual',
+    confidence: confidence == null ? 1 : confidence
+  });
+  if (note) upgraded.note = note;
+  addToQueue(upgraded);
 }
 
 function renderQueue() {
