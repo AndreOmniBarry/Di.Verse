@@ -1041,7 +1041,21 @@ async function manualSearch() {
     if (isCurrent() && !manualSearch.retried && /fetch|network/i.test(err.message)) {
       manualSearch.retried = true;
       setTimeout(function() {
-        if (isCurrent()) manualSearch().finally(function() { manualSearch.retried = false; });
+        // The failed request's finally block clears inFlight before this timer
+        // runs. Revalidate the submitted form and edition rather than the
+        // old request object, while refusing to race a newer submission.
+        var liveVerse = document.getElementById('verseInput').value.match(/^\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*$/);
+        var liveKey = [
+          document.getElementById('bookInput').value.trim().toLowerCase(),
+          parseInt(document.getElementById('chapterInput').value),
+          liveVerse && parseInt(liveVerse[1]),
+          liveVerse && liveVerse[2] ? parseInt(liveVerse[2]) : null
+        ].join('|');
+        if (!manualSearch.inFlight && liveKey === key &&
+            translationSelectionSeq === requestedEditionSeq &&
+            baseTranslation(activeTranslation) === baseTranslation(requestedTranslation)) {
+          manualSearch().finally(function() { manualSearch.retried = false; });
+        } else manualSearch.retried = false;
       }, 350);
       return;
     }
