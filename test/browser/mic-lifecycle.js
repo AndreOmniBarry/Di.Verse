@@ -504,7 +504,7 @@ function instrument() {
       await op.evaluate(() => __release('config'));
       await until(() => __held.config.length === 0);
       await op.evaluate(() => __release('gum'));
-      const readyAfterPermission = await until(() => isListening && whisperReady);
+      const readyAfterPermission = await op.waitForFunction(() => isListening && whisperReady, null, { timeout: 7000 }).then(() => true, () => false);
       const afterPermission = await state();
       check('mic-config-timeout-starts-after-permission',
         permissionStartClicked && !falseTimeoutDuringPermission && readyAfterPermission &&
