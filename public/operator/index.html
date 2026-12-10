@@ -1019,15 +1019,18 @@ async function manualSearch() {
   // selected at submission; changing the dropdown invalidates both the early
   // fallback and any late translation callback from the previous request.
   var key = [book.toLowerCase(), chapter, verse, verseEnd].join('|');
+  var requestedTranslation = activeTranslation;
+  var requestedEditionSeq = translationSelectionSeq;
   if (manualSearch.inFlight) {
-    if (manualSearch.inFlight.key === key) return;
+    if (manualSearch.inFlight.key === key &&
+        manualSearch.inFlight.editionSeq === requestedEditionSeq &&
+        baseTranslation(manualSearch.inFlight.translation) === baseTranslation(requestedTranslation)) return;
     manualSearch.inFlight.controller.abort();
   }
   var controller = new AbortController();
-  var requestedTranslation = activeTranslation;
-  var requestedEditionSeq = translationSelectionSeq;
   var submittedScreenChange = screenChangeCount;
-  var request = { key: key, controller: controller, seq: ++manualSearchSequence };
+  var request = { key: key, controller: controller, seq: ++manualSearchSequence,
+    translation: requestedTranslation, editionSeq: requestedEditionSeq };
   manualSearch.inFlight = request;
   var isLatest = function() {
     return manualSearchSequence === request.seq &&
@@ -1119,10 +1122,15 @@ async function quickGo() {
   var text = box.value.trim();
   if (!text) { showAlert('Type a reference (rom 8 28) or a few words of the verse.'); return; }
   var key = text.toLowerCase().replace(/\s+/g, ' ');
-  if (lookupInFlight && lookupInFlight.key === key) return;            // already being looked up
-  if (lookupInFlight) lookupInFlight.controller.abort();                // a newer submission wins
+  var submittedTranslation = activeTranslation;
+  var submittedEditionSeq = translationSelectionSeq;
+  if (lookupInFlight && lookupInFlight.key === key &&
+      lookupInFlight.editionSeq === submittedEditionSeq &&
+      baseTranslation(lookupInFlight.translation) === baseTranslation(submittedTranslation)) return;
+  if (lookupInFlight) lookupInFlight.controller.abort();                // a newer submission or edition wins
   var controller = new AbortController();
-  var mine = { key: key, seq: ++lookupSeq, controller: controller, timedOut: false };
+  var mine = { key: key, seq: ++lookupSeq, controller: controller, timedOut: false,
+    translation: submittedTranslation, editionSeq: submittedEditionSeq };
   lookupInFlight = mine;
   var current = function() { return lookupInFlight === mine; };
   var t0 = performance.now();
@@ -1656,7 +1664,9 @@ function cachedVerse(url, translation) {
   return Object.assign({}, hit);
 }
 function rememberVerse(url, translation, data) {
-  if (!data || data.fallback || data.pendingTranslation || baseTranslation(data.translation) !== baseTranslation(translation)) return;
+  if (!data || data.fallback || data.pendingTranslation || data.verification === 'unverified' ||
+      (typeof data.source === 'string' && /^ai_/i.test(data.source)) ||
+      baseTranslation(data.translation) !== baseTranslation(translation)) return;
   var key = baseTranslation(translation) + '|' + url;
   verseResponseCache.delete(key);
   verseResponseCache.set(key, Object.assign({}, data));
@@ -1668,14 +1678,18 @@ function rememberVerse(url, translation, data) {
 // the first Next/Previous press is normally a cache hit. This is bounded by
 // the same small 160-entry LRU and only runs for a fully available local edition.
 function cacheDisplayedVerse(item) {
-  if (!item || !item.book || !item.chapter || !item.verse || item.fallback || item.pendingTranslation) return;
+  if (!item || !item.book || !item.chapter || !item.verse || item.fallback ||
+      item.pendingTranslation || item.verification === 'unverified' ||
+      (typeof item.source === 'string' && /^ai_/i.test(item.source))) return;
   var translation = baseTranslation(item.requestedTranslation || item.translation);
   if (!translation || baseTranslation(item.translation) !== translation) return;
   var baseUrl = '/api/verse?book=' + encodeURIComponent(item.book) + '&chapter=' + item.chapter +
     '&verse=' + item.verse + (item.verseEnd ? '&verseEnd=' + item.verseEnd : '');
   rememberVerse(baseUrl, translation, item);
-  var available = translations[translation] && translations[translation].available;
-  if (!available) return;
+  var edition = translations[translation];
+  // Adjacent prefetch is local-only: never make speculative paid/API-backed
+  // calls when a remote edition is selected.
+  if (!edition || !edition.available || edition.provider !== 'local') return;
   ['prev', 'next'].forEach(function(dir) {
     var q = 'book=' + encodeURIComponent(item.book) + '&chapter=' + item.chapter + '&verse=' + item.verse +
       (item.verseEnd ? '&verseEnd=' + item.verseEnd : '') + '&dir=' + dir + '&unit=verse';
