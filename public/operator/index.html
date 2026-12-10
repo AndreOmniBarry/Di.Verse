@@ -1188,7 +1188,7 @@ async function quickGo() {
       lookupInFlight = null;
       lookupBusy(false);
       if (retryAfterCleanup) setTimeout(function() {
-        if (!lookupInFlight && box.value.trim().toLowerCase().replace(/\\s+/g, ' ') === key &&
+        if (!lookupInFlight && box.value.trim().toLowerCase().replace(/\s+/g, ' ') === key &&
             activeTranslation === requestedTranslationAtSubmit &&
             translationSelectionSeq === requestedSelectionAtSubmit) quickGo();
         else lookupRetryAttemptKey = null;
