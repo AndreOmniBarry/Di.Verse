@@ -56,10 +56,33 @@ function matchGroups(seq, groups) {
 function match(text) {
   const seq = words(text);
   if (seq.length < 3) return [];
+
+  // A story may be narrated across adjacent caption fragments. Match the
+  // current fragment plus a small tail of the immediately preceding context,
+  // but return no story that is supported only by old context. Require every
+  // story group to have at least one distinct word-span in the current speech.
+  const current = words(text);
+  const currentOffset = seq.length - current.length;
   const out = [];
   for (const s of STORIES) {
-    const evidence = matchGroups(seq, s.groups);
-    if (evidence) out.push({ ...s, hits: evidence.hits });
+    const options = s.groups.map(group => group.flatMap(phrase => phraseMatches(seq, phrase))
+      .sort((a, b) => (a[1] - a[0]) - (b[1] - b[0])));
+    if (options.some(list => !list.length)) continue;
+    const order = options.map((list, index) => ({ list, index }))
+      .sort((a, b) => a.list.length - b.list.length);
+    const used = [], selected = [];
+    function assign(depth) {
+      if (depth === order.length) return selected.some(span => span[1] > currentOffset);
+      const item = order[depth];
+      for (const span of item.list) {
+        if (used.some(other => span[0] < other[1] && other[0] < span[1])) continue;
+        used.push(span); selected.push(span);
+        if (assign(depth + 1)) return true;
+        selected.pop(); used.pop();
+      }
+      return false;
+    }
+    if (assign(0)) out.push({ ...s, hits: selected.length });
   }
   return out.sort((a, b) => b.groups.length - a.groups.length || b.hits - a.hits).slice(0, 2);
 }
