@@ -145,6 +145,33 @@ async function check(name, fn) {
       await reset();
     });
 
+    await check('the manual form upgrades its queued KJV placeholder when the selected edition arrives late', async () => {
+      await reset();
+      await op.evaluate(async () => {
+        await loadTranslations();
+        if (!translations.ASV || !translations.ASV.available) throw new Error('ASV must be installed for this test');
+        setTranslation('ASV', false);
+        document.getElementById('bookInput').value = 'John';
+        document.getElementById('chapterInput').value = '3';
+        document.getElementById('verseInput').value = '16';
+      });
+      behaviour = url => /translation=ASV/.test(url) ? 3300 : null;
+      await op.press('#verseInput', 'Enter');
+      await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16' && q.pendingTranslation), null, { timeout: 3500 });
+      const placeholder = await op.evaluate(() => {
+        const item = queue.find(q => q.reference === 'John 3:16');
+        return item && { translation: item.translation, pending: item.pendingTranslation, requested: item.requestedTranslation };
+      });
+      assert.equal(placeholder.translation, 'KJV', JSON.stringify(placeholder));
+      assert.equal(placeholder.requested, 'ASV', JSON.stringify(placeholder));
+      await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16' && q.translation === 'ASV' && !q.pendingTranslation), null, { timeout: 4000 });
+      const upgraded = await op.evaluate(() => queue.find(q => q.reference === 'John 3:16'));
+      assert.equal(upgraded.translation, 'ASV', JSON.stringify(upgraded));
+      assert.match(upgraded.text, /only begotten Son/i, JSON.stringify(upgraded));
+      assert.ok(!queue.some(q => q.reference === 'John 3:16' && q.pendingTranslation), 'temporary KJV placeholder removed');
+      await reset();
+    });
+
     await check('recently opened verses are served from the bounded translation-aware cache', async () => {
       await reset();
       await op.evaluate(() => {
