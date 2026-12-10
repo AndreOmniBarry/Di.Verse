@@ -1169,7 +1169,7 @@ async function quickGo() {
     if (current() && box.value.trim().toLowerCase().replace(/\s+/g, ' ') === key) box.value = '';
   } catch (err) {
     if (!current()) return;                                            // cancelled by a newer submission
-    if (mine.timedOut) { dvLatencyFail('manual.lookup', 'timeout'); showAlert('The lookup for "' + text + '" timed out — Di.Verse did not answer in ' + Math.round((window.DIVERSE_LOOKUP_TIMEOUT_MS || LOOKUP_TIMEOUT_MS) / 1000) + ' s. Press Enter to try again.'); }
+    if (mine.timedOut) { lookupRetryAttemptKey = null; dvLatencyFail('manual.lookup', 'timeout'); showAlert('The lookup for "' + text + '" timed out — Di.Verse did not answer in ' + Math.round((window.DIVERSE_LOOKUP_TIMEOUT_MS || LOOKUP_TIMEOUT_MS) / 1000) + ' s. Press Enter to try again.'); }
     else if (err instanceof TypeError || /fetch|network/i.test(err.message)) {
       dvLatencyFail('manual.lookup', 'network');
       if (lookupRetryAttemptKey !== key) {
