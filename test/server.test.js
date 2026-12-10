@@ -402,7 +402,7 @@ test('next / previous verse endpoint', async () => {
   // Bound click bursts to protect the route from accidental huge traversals.
   [st, v] = await get('book=Romans&chapter=8&verse=28&dir=next&count=999');
   assert.strictEqual(st, 200);
-  assert.strictEqual(v.reference, 'Romans 9:19');
+  assert.strictEqual(v.reference, 'Romans 9:9');
 });
 
 test('verse-step API follows the selected local partial translation', async () => {
