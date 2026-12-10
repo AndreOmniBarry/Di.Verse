@@ -34,6 +34,16 @@ test('a story being told is recognised', () => {
   }
 });
 
+test('a story spanning adjacent caption fragments is recognised only with fresh evidence', () => {
+  const current = 'up the mountain to offer him on the altar';
+  const context = 'remember Moses? no, remember when Abraham took his son Isaac';
+  const match = stories.match(current, context);
+  assert.ok(match.some(s => stories.display(s) === 'Genesis 22:1–19'));
+
+  // Old context alone must never create a new story card.
+  assert.deepStrictEqual(stories.match('and then they continued their journey', context), []);
+});
+
 test('ordinary preaching does not suggest a story', () => {
   for (const t of ['God created you for a purpose in this world', 'Jesus is the living water walk with him daily', 'you must be born again says Jesus',
     'the Lord is my rock in this house', 'sit at the feet of Jesus this morning', 'God is love and he is patient with us', 'Jesus died on the cross for your sins',
