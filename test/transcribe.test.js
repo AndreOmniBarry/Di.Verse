@@ -153,7 +153,8 @@ test('no AI keys at all → parser-only, no error spam', async () => {
   const p = await boot(3926, {});
   try {
     const d = await detect(3926);
-    assert.deepStrictEqual(d, { type: 'none' });
+    assert.strictEqual(d.type, 'none');
+    assert.strictEqual(d.autoPushEligible, false);
   } finally { p.kill(); }
 });
 
