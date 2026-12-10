@@ -1429,18 +1429,34 @@ function queuePrev() {
 }
 
 // ===== Next / previous verse =====
-// From whatever is on screen; the requested translation if it's quick,
-// otherwise KJV straight away and the translation as soon as it arrives
-var stepChain = Promise.resolve();
+// Coalesce rapid repeated presses into one bounded server request. This keeps
+// intentional multi-click navigation, but avoids one network round-trip per tap.
+var stepPending = [], stepWorkerRunning = false;
 function stepVerse(dir, unit) {
-  stepChain = stepChain.then(function() { return doStep(dir, unit); });
-  return stepChain;
+  var last = stepPending[stepPending.length - 1];
+  if (last && last.dir === dir && last.unit === unit) last.count = Math.min(20, last.count + 1);
+  else stepPending.push({ dir: dir, unit: unit, count: 1 });
+  if (!stepWorkerRunning) drainStepQueue();
 }
-async function doStep(dir, unit) {
+async function drainStepQueue() {
+  if (stepWorkerRunning) return;
+  stepWorkerRunning = true;
+  try {
+    while (stepPending.length) {
+      var job = stepPending.shift();
+      await doStep(job.dir, job.unit, job.count);
+    }
+  } finally {
+    stepWorkerRunning = false;
+    if (stepPending.length) drainStepQueue();
+  }
+}
+async function doStep(dir, unit, count) {
   var cur = currentVerse;
   if (!cur || !cur.book) { noteOnce('Push a verse first — Next / Previous move on from the verse on screen.'); return; }
   var q = 'book=' + encodeURIComponent(cur.book) + '&chapter=' + cur.chapter + '&verse=' + cur.verse +
-    (cur.verseEnd ? '&verseEnd=' + cur.verseEnd : '') + '&dir=' + dir + '&unit=' + unit;
+    (cur.verseEnd ? '&verseEnd=' + cur.verseEnd : '') + '&dir=' + dir + '&unit=' + unit +
+    (count > 1 ? '&count=' + Math.min(20, count) : '');
   var wantedTranslation = baseTranslation(cur.requestedTranslation || cur.translation);
   var item = await fetchVerseFast('/api/verse/step?' + q, wantedTranslation, function(late) {
     // the requested translation arrived after KJV went up: swap it in if that verse is still showing
