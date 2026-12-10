@@ -2824,7 +2824,8 @@ var base64 = btoa(binary);
     rec.interimResults = true;
     rec.lang = captionLang;
     rec.onresult = function(e) {
-      if (sessionId !== mySession) return;
+      // Ignore results delivered late by a recognizer that recovery replaced.
+      if (sessionId !== mySession || recognition !== rec) return;
       captionsLastResult = Date.now();
       speechSinceCaption = 0;
       captionsUp();
