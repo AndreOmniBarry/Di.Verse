@@ -235,6 +235,7 @@ async function check(name, fn) {
       const s = await state();
       assert.ok(s.alerts.some(a => /reach|network|connection|failed/i.test(a)), JSON.stringify(s));
       assert.equal(s.box, 'jn 3:16', JSON.stringify(s));
+      assert.equal(lookupsFor('book=jn'), 2, 'one failed request plus exactly one bounded retry: ' + JSON.stringify(verseRequests));
       assert.equal(await op.evaluate(sel => document.querySelector(sel).disabled, showButton), false);
     });
 
