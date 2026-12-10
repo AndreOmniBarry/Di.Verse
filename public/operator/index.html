@@ -750,6 +750,18 @@ function broadcast(payload) {
 var translations = {};
 var translationsSig = '';
 var translationsLoading = null;
+var phraseIndexWarmCode = '', phraseIndexWarmRequest = null;
+function warmSelectedPhraseIndex(code) {
+  code = String(code || '').toUpperCase();
+  if (!code || !translations[code] || !translations[code].available || phraseIndexWarmCode === code) return;
+  if (phraseIndexWarmRequest) phraseIndexWarmRequest.abort();
+  phraseIndexWarmCode = code;
+  var controller = new AbortController();
+  phraseIndexWarmRequest = controller;
+  fetch('/api/search/warm?translation=' + encodeURIComponent(code), { signal: controller.signal, cache: 'no-store' })
+    .catch(function() { if (phraseIndexWarmCode === code) phraseIndexWarmCode = ''; })
+    .finally(function() { if (phraseIndexWarmRequest === controller) phraseIndexWarmRequest = null; });
+}
 
 function loadTranslations() {
   if (translationsLoading) return translationsLoading; // one request at a time
@@ -798,6 +810,7 @@ function loadTranslations() {
       if (!translationsSig) showAlert('Could not load translation list.');
     } finally {
       translationsLoading = null;
+      warmSelectedPhraseIndex(activeTranslation);
     }
   })();
   return translationsLoading;
@@ -817,6 +830,7 @@ function adoptTranslation(code) {
   if (code !== activeTranslation) translationSelectionSeq++;
   activeTranslation = code;
   document.getElementById('translationSelect').value = code;
+  warmSelectedPhraseIndex(code);
 }
 
 function setTranslation(code, fromSpeech) {
