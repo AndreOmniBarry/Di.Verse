@@ -1568,6 +1568,32 @@ function rememberVerse(url, translation, data) {
   while (verseResponseCache.size > VERSE_CACHE_LIMIT) verseResponseCache.delete(verseResponseCache.keys().next().value);
 }
 
+// Store every verse that reaches the screen, including detections which did
+// not originate from fetchVerseFast. Prefetch the adjacent verses quietly so
+// the first Next/Previous press is normally a cache hit. This is bounded by
+// the same small 160-entry LRU and only runs for a fully available local edition.
+function cacheDisplayedVerse(item) {
+  if (!item || !item.book || !item.chapter || !item.verse || item.fallback || item.pendingTranslation) return;
+  var translation = baseTranslation(item.requestedTranslation || item.translation);
+  if (!translation || baseTranslation(item.translation) !== translation) return;
+  var baseUrl = '/api/verse?book=' + encodeURIComponent(item.book) + '&chapter=' + item.chapter +
+    '&verse=' + item.verse + (item.verseEnd ? '&verseEnd=' + item.verseEnd : '');
+  rememberVerse(baseUrl, translation, item);
+  var available = translations[translation] && translations[translation].available;
+  if (!available) return;
+  ['prev', 'next'].forEach(function(dir) {
+    var q = 'book=' + encodeURIComponent(item.book) + '&chapter=' + item.chapter + '&verse=' + item.verse +
+      (item.verseEnd ? '&verseEnd=' + item.verseEnd : '') + '&dir=' + dir + '&unit=verse';
+    var url = '/api/verse/step?' + q;
+    var requestUrl = url + '&translation=' + encodeURIComponent(translation) + '&manual=1';
+    fetch(requestUrl, { cache: 'no-store' }).then(async function(response) {
+      if (!response.ok) return;
+      var data = await response.json();
+      rememberVerse(url, translation, data);
+    }).catch(function() {});
+  });
+}
+
 // Fetches a verse in `translation`. Local Bibles answer at once; one that has
 // to be looked up online gets 2.5 s, then KJV is returned so the screen never
 // waits, and onLate(verse) is called when the requested translation arrives.
@@ -1771,6 +1797,7 @@ async function pushVerse(item, sameVerse, why, trace) {
     if (why !== 'mode' && why !== 'upgrade') screenChanged(item.reference);
     currentVerse = item; refOnScreen = null;
     onScreen = { type: 'verse', item: item };
+    cacheDisplayedVerse(item);
     renderNowPlaying();
     setApiStatus('ok');
   } catch (err) {
