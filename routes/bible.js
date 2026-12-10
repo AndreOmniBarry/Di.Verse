@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getPassage, listTranslations, localTranslations } = require('../services/bibleDb');
+const { getPassage, listTranslations, localTranslations, getDb } = require('../services/bibleDb');
 const { validateReference, normaliseBook } = require('../services/validation');
 const { step } = require('../services/navigation');
 
@@ -108,6 +108,8 @@ router.get('/search/warm', (req, res) => {
   const code = String(req.query.translation || 'KJV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'KJV';
   const installed = localTranslations();
   if (!installed[code]) return res.status(404).json({ error: code + ' is not stored locally' });
+  const count = getDb().prepare("SELECT COUNT(*) AS n FROM verses WHERE translation = ? AND COALESCE(substr(source, 1, 3), '') != 'ai_'").get(code).n;
+  if (!count) return res.status(404).json({ error: code + ' has no locally stored Bible text to index' });
   require('../services/quoteMatch').warmUpTranslation(code);
   res.status(202).json({ warming: code });
 });
