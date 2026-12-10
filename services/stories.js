@@ -53,16 +53,17 @@ function matchGroups(seq, groups) {
 }
 
 // Stories whose distinct word groups are all evidenced in `text`, best first
-function match(text) {
-  const seq = words(text);
-  if (seq.length < 3) return [];
-
-  // A story may be narrated across adjacent caption fragments. Match the
-  // current fragment plus a small tail of the immediately preceding context,
-  // but return no story that is supported only by old context. Require every
-  // story group to have at least one distinct word-span in the current speech.
+function match(text, context = '') {
   const current = words(text);
-  const currentOffset = seq.length - current.length;
+  const prior = words(context);
+  // Keep only a short tail of the previous caption window. It may complete
+  // who/what the preacher is talking about, but cannot independently emit a
+  // card: at least one of the distinct evidence groups must be present in the
+  // current fragment.
+  const priorTail = prior.slice(-18);
+  const seq = priorTail.concat(current);
+  if (seq.length < 3) return [];
+  const currentOffset = priorTail.length;
   const out = [];
   for (const s of STORIES) {
     const options = s.groups.map(group => group.flatMap(phrase => phraseMatches(seq, phrase))
