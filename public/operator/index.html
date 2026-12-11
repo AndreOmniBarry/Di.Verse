@@ -1569,7 +1569,7 @@ function toggleQueueReview(i) {
   renderQueue();
 }
 
-async function pushQueuePassage(i) {
+async async function pushQueuePassage(i) {
   var item = queue[i];
   if (!item) return;
   if (item.type === 'story') return openPassage(i);
