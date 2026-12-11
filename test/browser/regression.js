@@ -103,13 +103,22 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     s = await proj(); ok(/John 3:17/.test(s.lt), 'clicker forward (PageDown) goes to John 3:17');
     await op.keyboard.press('PageUp'); await wait(900);
     s = await proj(); ok(/John 3:16/.test(s.lt), 'clicker back (PageUp) returns to John 3:16');
+    // Rapid taps should be coalesced, not replayed as a long backlog of
+    // individually delayed network requests.
+    await op.evaluate(() => {
+      for (let i = 0; i < 5; i++) document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'PageDown', code: 'PageDown', bubbles: true, cancelable: true
+      }));
+    });
+    await wait(1600);
+    s = await proj(); ok(/John 3:21/.test(s.lt), 'five rapid clicker advances land on John 3:21 without a delayed backlog');
 
     console.log('— Reconnection after a server restart —');
     await stop(); await wait(500);
     ok(/Reconnecting/.test(await scr.evaluate(() => document.getElementById('reconnect').style.display === 'block' ? 'Reconnecting' : '')), 'projection shows Reconnecting while the server is down');
     await start(); await wait(3500);
     s = await proj();
-    ok(/John 3:16/.test(s.lt), 'after restart the projection shows the same verse again');
+    ok(/John 3:21/.test(s.lt), 'after restart the projection restores the latest verse after rapid navigation');
     ok(await scr.evaluate(() => document.getElementById('reconnect').style.display !== 'block'), 'reconnected');
 
     console.log('— Other pages load without errors —');

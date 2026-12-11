@@ -136,7 +136,7 @@ router.post('/detect', async (req, res) => {
       if (finished && result.type !== 'reading') {
         // Stories are suggestions from NEW speech only. Prior context may
         // explain a sentence, but must not independently trigger another card.
-        const told = stories.fresh(stories.match(text));
+        const told = stories.fresh(stories.match(text, context));
         if (told.length) result.stories = told.map(st => ({ title: st.title, reference: stories.display(st), book: st.book, chapter: st.chapter, verse: st.verse, endChapter: st.endChapter, endVerse: st.endVerse }));
       }
     } catch (e) {}
