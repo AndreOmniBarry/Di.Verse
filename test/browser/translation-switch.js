@@ -59,6 +59,7 @@ async function check(name, fn) {
       await op.evaluate(() => { activeTranslation = 'KJV'; document.getElementById('translationSelect').value = 'KJV'; document.getElementById('alertContainer').innerHTML = ''; });
       await op.fill('#quickRef', typed); await op.press('#quickRef', 'Enter');
       await op.waitForFunction(() => document.getElementById('quickRef').value === '', null, { timeout: 4000 });
+      await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")');
       await op.waitForTimeout(150);
       pushes.length = 0;
     };

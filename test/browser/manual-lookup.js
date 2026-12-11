@@ -91,6 +91,7 @@ async function check(name, fn) {
         document.getElementById('quickRef').value = '';
         lookupBusy(false);
         showView('live');
+        clearScreen();   // each check starts with nothing on air
       });
       await op.waitForTimeout(100);
     };
@@ -102,6 +103,12 @@ async function check(name, fn) {
       queue: queue.map(q => q.reference),
     }));
     const showButton = 'button[onclick="quickGo()"]';
+    // v1.12.1+: every manual lookup is review-first. The result is prepared as
+    // a queue card and only the operator's explicit queue action changes air.
+    const approveTop = async () => {
+      await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")');
+      await op.waitForTimeout(150);
+    };
     const lookupsFor = frag => verseRequests.filter(u => decodeURIComponent(u).includes(frag)).length;
 
     await check('Enter and Show call the same submission routine (no second Enter listener)', async () => {
@@ -122,9 +129,13 @@ async function check(name, fn) {
       await op.waitForTimeout(1600);
       const s = await state();
       assert.equal(lookupsFor('book=exo'), 1, 'requests: ' + JSON.stringify(verseRequests));
-      assert.deepEqual(pushes, ['Exodus 14:14'], JSON.stringify(pushes));
-      assert.equal(s.screen, 'Exodus 14:14 KJV', JSON.stringify(s));
+      assert.deepEqual(pushes, [], 'a lookup never projects by itself: ' + JSON.stringify(pushes));
+      assert.equal(s.screen, null, JSON.stringify(s));
+      assert.deepEqual(s.queue, ['Exodus 14:14'], 'one prepared card: ' + JSON.stringify(s));
       assert.equal(s.box, '', 'cleared once the result was accepted');
+      await approveTop();
+      assert.deepEqual(pushes, ['Exodus 14:14'], JSON.stringify(pushes));
+      assert.equal((await state()).screen, 'Exodus 14:14 KJV');
     });
 
     await check('the book/chapter/verse form: Enter ×3 while in flight → one request', async () => {
@@ -185,7 +196,7 @@ async function check(name, fn) {
       const upgraded = await op.evaluate(() => queue.find(q => q.reference === 'John 3:16'));
       assert.equal(upgraded.translation, 'ASV', JSON.stringify(upgraded));
       assert.match(upgraded.text, /only begotten Son/i, JSON.stringify(upgraded));
-      assert.ok(!queue.some(q => q.reference === 'John 3:16' && q.pendingTranslation), 'temporary KJV placeholder removed');
+      assert.ok(!(await op.evaluate(() => queue.some(q => q.reference === 'John 3:16' && q.pendingTranslation))), 'temporary KJV placeholder removed');
       await reset();
     });
 
@@ -254,7 +265,10 @@ async function check(name, fn) {
       await op.press('#quickRef', 'Enter');
       await op.waitForTimeout(1800);
       const s = await state();
-      assert.equal(s.screen, 'Romans 8:28 KJV', JSON.stringify(s));
+      assert.deepEqual(s.queue, ['Romans 8:28'], 'the older answer is never prepared: ' + JSON.stringify(s));
+      assert.deepEqual(pushes, [], JSON.stringify(pushes));
+      await approveTop();
+      assert.equal((await state()).screen, 'Romans 8:28 KJV');
       assert.ok(!pushes.includes('John 3:16'), 'pushes: ' + JSON.stringify(pushes));
     });
 
@@ -262,10 +276,12 @@ async function check(name, fn) {
       await reset();
       await op.fill('#quickRef', 'The LORD is my shepherd');
       await op.press('#quickRef', 'Enter');
-      await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Psalms 23:1', null, { timeout: 5000 });
+      await op.waitForFunction(() => queue.some(q => q.reference === 'Psalms 23:1'), null, { timeout: 5000 });
       const s = await state();
-      assert.equal(s.screen, 'Psalms 23:1 KJV', JSON.stringify(s));
-      assert.match(await op.evaluate(() => currentVerse.text), /The LORD is my shepherd/i);
+      assert.equal(s.screen, null, 'a phrase hit is prepared, not projected: ' + JSON.stringify(s));
+      const card = await op.evaluate(() => queue.find(q => q.reference === 'Psalms 23:1'));
+      assert.equal(card.translation, 'KJV', JSON.stringify(card));
+      assert.match(card.text, /The LORD is my shepherd/i);
       assert.equal(verseRequests.length, 0, 'exact selected-edition result must not trigger a duplicate /api/verse fetch: ' + JSON.stringify(verseRequests));
       await reset();
     });
@@ -355,8 +371,13 @@ async function check(name, fn) {
       await op.press('#quickRef', 'Enter');
       await op.waitForTimeout(3500);
       const s = await state();
-      assert.ok(s.screen && / KJV$/.test(s.screen), JSON.stringify(s));
       assert.ok(s.notes.concat(s.alerts).some(n => /NIV/.test(n)), JSON.stringify(s));
+      const card = await op.evaluate(() => queue[0] && { ref: queue[0].reference, t: queue[0].translation, fallback: !!queue[0].fallback, req: queue[0].requestedTranslation });
+      assert.deepEqual(card, { ref: 'John 3:16', t: 'KJV', fallback: true, req: 'NIV' }, 'KJV stand-in is labelled KJV, never NIV');
+      assert.match(await op.evaluate(() => document.querySelector('#queueContainer .queue-item .q-meta').textContent), /NIV unavailable.*showing KJV/);
+      assert.equal(s.screen, null, JSON.stringify(s));
+      await approveTop();
+      assert.equal((await state()).screen, 'John 3:16 KJV');
     });
 
     await check('supported reference forms reach the right verse', async () => {
@@ -371,7 +392,7 @@ async function check(name, fn) {
         await op.press('#quickRef', 'Enter');
         await op.waitForFunction(() => document.getElementById('quickRef').value === '' || document.querySelector('#alertContainer .a-msg'), null, { timeout: 4000 }).catch(() => {});
         const s = await state();
-        const got = s.screen ? s.screen.replace(/ KJV$/, '').replace('–', '-') : '(none) ' + JSON.stringify(s.alerts);
+        const got = s.queue[0] ? s.queue[0].replace('–', '-') : '(none) ' + JSON.stringify(s.alerts);
         if (got !== want) wrong.push(typed + ' → ' + got + ' (want ' + want + ')');
       }
       assert.deepEqual(wrong, []);
@@ -384,8 +405,10 @@ async function check(name, fn) {
         await op.waitForFunction(() => document.getElementById('quickRef').value === '', null, { timeout: 4000 }).catch(() => {});
         await op.waitForTimeout(150);
       }
+      await approveTop();
+      await op.waitForTimeout(400);
       const report = await op.evaluate(() => window.DiVerseLatencyReport());
-      for (const phase of ['manual.http', 'manual.submitToRendered', 'manual.submitToPushed', 'e2e.pushToPainted']) {
+      for (const phase of ['manual.http', 'manual.submitToReady', 'e2e.pushToPainted']) {
         assert.ok(report[phase] && report[phase].count >= 1, phase + ' missing: ' + JSON.stringify(report));
         assert.ok('maxMs' in report[phase], phase + ' has no maxMs');
         timings[phase] = report[phase];

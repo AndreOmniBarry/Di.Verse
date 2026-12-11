@@ -38,7 +38,7 @@ const results = [];
   const step = async (label, want) => { await op.waitForTimeout(700); const now = shown[shown.length - 1] || '(none)'; console.log(label.padEnd(60), '→', now); results.push([label, now, want]); };
 
   console.log('— Reading through —');
-  await op.fill('#quickRef', 'mark 9 9'); await op.press('#quickRef', 'Enter'); await step('operator shows Mark 9:9', 'Mark 9:9');
+  await op.fill('#quickRef', 'mark 9 9'); await op.press('#quickRef', 'Enter'); await op.waitForFunction(() => queue.length > 0, null, { timeout: 4000 }); await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")'); await step('operator shows Mark 9:9', 'Mark 9:9');
   await interim('and as they came down from the mountain he charged them'); await step('reading it aloud (mid-sentence)', 'Mark 9:9');
   await final('and as they came down from the mountain Jesus charged them saying tell the vision to no man'); await step('reading with Matthew 17:9\'s wording', 'Mark 9:9');
   await final('till the son of man were risen from the dead'); await step('finishing the verse', 'Mark 9:9');

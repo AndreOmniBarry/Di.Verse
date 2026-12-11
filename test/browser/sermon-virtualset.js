@@ -51,7 +51,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok(await vis(op, '#queueContainer') && await vis(op, '#nowPlaying'), 'the program column (on screen, queue, push) stays visible');
 
     // verse up, then a spoken point
-    await op.fill('#quickRef', 'john 3 16'); await op.press('#quickRef', 'Enter'); await wait(1200);
+    await op.fill('#quickRef', 'john 3 16'); await op.press('#quickRef', 'Enter'); await op.waitForFunction(() => queue.length > 0, null, { timeout: 4000 }); await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")'); await wait(1200);
     await op.evaluate(() => sermonHear('Point number one, God has a plan for your life'));
     await wait(800);
     ok(/God has a plan for your life/.test(await op.textContent('#liveNotes')), 'a spoken point appears as a suggestion in Live Control');

@@ -36,7 +36,7 @@ async function check(name, fn) {
     const errs = []; op.on('pageerror', e => errs.push(e.message));
     await op.goto(BASE + '/operator'); await op.waitForTimeout(900);
     await op.evaluate(() => { window.DIVERSE_SCREEN_ACK_MS = 800; });
-    const go = async typed => { await op.fill('#quickRef', typed); await op.press('#quickRef', 'Enter'); await op.waitForFunction(() => document.getElementById('quickRef').value === '', null, { timeout: 4000 }); };
+    const go = async typed => { await op.fill('#quickRef', typed); await op.press('#quickRef', 'Enter'); await op.waitForFunction(() => document.getElementById('quickRef').value === '', null, { timeout: 4000 }); await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")'); };
     const alerts = () => op.evaluate(() => [...document.querySelectorAll('#alertContainer .a-msg')].map(e => e.textContent));
     const notes = () => op.evaluate(() => [...document.querySelectorAll('#transcriptionFeed .sys')].map(e => e.textContent));
     const clearAlerts = () => op.evaluate(() => { document.getElementById('alertContainer').innerHTML = ''; });

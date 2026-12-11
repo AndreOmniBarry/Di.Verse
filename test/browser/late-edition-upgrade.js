@@ -107,13 +107,21 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
       queue: queue.map(item => item.reference + ' ' + item.translation)
     }));
 
-    console.log('— The original slow edition may upgrade its own visible fallback —');
+    // Review-first (v1.12.1+): the slow edition's temporary KJV placeholder is a
+    // queue card; the operator authorises it with Full passage. A late edition
+    // answer upgrades the queue card only — it never changes air by itself.
+    const approvePlaceholder = async ref => {
+      await op.waitForFunction(r => queue.some(q => q.reference === r && q.translation === 'KJV' && q.pendingTranslation === true), ref, { timeout: 5000 });
+      const i = await op.evaluate(r => queue.findIndex(q => q.reference === r && q.pendingTranslation === true), ref);
+      await op.click('#queueContainer .queue-item:nth-child(' + (i + 1) + ') button:has-text("Full passage")');
+      await op.waitForFunction(r => currentVerse && currentVerse.reference === r && currentVerse.translation === 'KJV' && currentVerse.pendingTranslation === true, ref, { timeout: 2000 });
+    };
+
+    console.log('— The original slow edition upgrades its own queued placeholder —');
     asvDelay = 3300;
     await op.fill('#quickRef', 'John 3:16');
     await op.press('#quickRef', 'Enter');
-    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16' &&
-      currentVerse.translation === 'KJV' && currentVerse.pendingTranslation === true,
-      null, { timeout: 5000 });
+    await approvePlaceholder('John 3:16');
     let s = await state();
     assert.equal(s.requested, 'ASV', JSON.stringify(s));
     assert.equal(s.active, 'ASV', JSON.stringify(s));
@@ -130,15 +138,16 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     assert.equal(s.pending, true, JSON.stringify(s));
     console.log('  ✓ quick lookup completed and released busy state before ASV answered');
 
-    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16' &&
-      currentVerse.translation === 'ASV' && !currentVerse.pendingTranslation,
+    await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16' && q.translation === 'ASV' && !q.pendingTranslation),
       null, { timeout: 5000 });
     s = await state();
-    assert.equal(s.reference, 'John 3:16', JSON.stringify(s));
-    assert.equal(s.translation, 'ASV', JSON.stringify(s));
-    assert.ok(pushes.some(item => item.reference === 'John 3:16' && item.translation === 'ASV'),
-      JSON.stringify(pushes));
-    console.log('  ✓ late ASV text upgraded John 3:16 only after its KJV fallback was shown');
+    assert.equal(s.translation, 'KJV', 'air keeps what the operator authorised: ' + JSON.stringify(s));
+    assert.ok(!pushes.some(item => item.reference === 'John 3:16' && item.translation === 'ASV'), JSON.stringify(pushes));
+    assert.ok(!(await op.evaluate(() => queue.some(q => q.reference === 'John 3:16' && q.pendingTranslation))), 'placeholder card replaced');
+    const asvIdx = await op.evaluate(() => queue.findIndex(q => q.reference === 'John 3:16' && q.translation === 'ASV'));
+    await op.click('#queueContainer .queue-item:nth-child(' + (asvIdx + 1) + ') button:has-text("Full passage")');
+    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16' && currentVerse.translation === 'ASV', null, { timeout: 2000 });
+    console.log('  ✓ late ASV text upgraded the John 3:16 card; the operator then put ASV on air');
 
     console.log('— A newer screen wins over a late edition response —');
     await op.evaluate(() => { queue.length = 0; renderQueue(); setTranslation('ASV', false); });
@@ -147,9 +156,7 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     asvDelay = 3800;
     await op.fill('#quickRef', 'Romans 8:28');
     await op.press('#quickRef', 'Enter');
-    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Romans 8:28' &&
-      currentVerse.translation === 'KJV' && currentVerse.pendingTranslation === true,
-      null, { timeout: 5000 });
+    await approvePlaceholder('Romans 8:28');
     await op.evaluate(async () => {
       const verse = await (await fetch('/api/verse?book=Psalms&chapter=23&verse=1&translation=KJV')).json();
       await pushVerse(Object.assign({}, verse, { type: 'manual', confidence: 1 }));
@@ -172,31 +179,27 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
 
     await op.fill('#quickRef', 'Matthew 6:33');
     await op.press('#quickRef', 'Enter');
-    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Matthew 6:33' &&
-      currentVerse.translation === 'KJV' && currentVerse.pendingTranslation === true,
-      null, { timeout: 5000 });
+    await approvePlaceholder('Matthew 6:33');
     await op.waitForFunction(() => !lookupInFlight &&
       !document.querySelector('button[onclick="quickGo()"]').disabled,
       null, { timeout: 1500 });
 
     await op.fill('#quickRef', 'Matthew 6:34');
     await op.press('#quickRef', 'Enter');
-    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Matthew 6:34' &&
-      currentVerse.translation === 'KJV' && currentVerse.pendingTranslation === true,
-      null, { timeout: 5000 });
+    await approvePlaceholder('Matthew 6:34');
     s = await state();
     assert.equal(s.reference, 'Matthew 6:34', JSON.stringify(s));
     assert.equal(s.translation, 'KJV', JSON.stringify(s));
 
-    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Matthew 6:34' &&
-      currentVerse.translation === 'ASV' && !currentVerse.pendingTranslation,
+    await op.waitForFunction(() => queue.some(q => q.reference === 'Matthew 6:34' && q.translation === 'ASV' && !q.pendingTranslation),
       null, { timeout: 6500 });
     s = await state();
     assert.equal(s.reference, 'Matthew 6:34', JSON.stringify(s));
-    assert.equal(s.translation, 'ASV', JSON.stringify(s));
-    assert.ok(!pushes.some(item => item.reference === 'Matthew 6:33' && item.translation === 'ASV'),
-      'the older Matthew 6:33 late result must not push: ' + JSON.stringify(pushes));
-    console.log('  ✓ the earlier Matthew 6:33 late result was rejected; the newer Matthew 6:34 upgrade was accepted');
+    assert.ok(!(await op.evaluate(() => queue.some(q => q.reference === 'Matthew 6:33' && q.translation === 'ASV'))),
+      'the older Matthew 6:33 late result must not reach its card: ' + JSON.stringify(s));
+    assert.ok(!pushes.some(item => item.translation === 'ASV'),
+      'no late result changes air: ' + JSON.stringify(pushes));
+    console.log('  ✓ the earlier Matthew 6:33 late result was rejected; the newer Matthew 6:34 card was upgraded');
 
     console.log('— Switching away and back does not revive an old ASV callback —');
     await op.evaluate(() => { queue.length = 0; renderQueue(); setTranslation('ASV', false); });
@@ -205,9 +208,7 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     asvDelayFor = null;
     await op.fill('#quickRef', 'John 3:18');
     await op.press('#quickRef', 'Enter');
-    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:18' &&
-      currentVerse.translation === 'KJV' && currentVerse.pendingTranslation === true,
-      null, { timeout: 5000 });
+    await approvePlaceholder('John 3:18');
     // Both selections happen while the original ASV lookup is still pending.
     await op.evaluate(() => { setTranslation('YLT', false); setTranslation('ASV', false); });
     await op.waitForTimeout(2300);
@@ -225,9 +226,7 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     asvDelay = 3800;
     await op.fill('#quickRef', 'John 3:17');
     await op.press('#quickRef', 'Enter');
-    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:17' &&
-      currentVerse.translation === 'KJV' && currentVerse.pendingTranslation === true,
-      null, { timeout: 5000 });
+    await approvePlaceholder('John 3:17');
     await op.evaluate(() => setTranslation('YLT', false));
     await op.waitForTimeout(2300);
     s = await state();

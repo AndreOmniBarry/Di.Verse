@@ -525,8 +525,8 @@
   </div>
   <div id="alertContainer"></div>
   <div class="bottom">
-    <label class="switch" title="Auto-push only high-confidence scripture references (93% or higher); weaker matches stay in the queue for your review">
-      <input type="checkbox" id="autoPushToggle" onchange="autoPush = this.checked; savePref('autoPush', this.checked ? '1' : '')"> Auto-push confident matches
+    <label class="switch" title="Off by default and every time the page opens: detected scripture waits in the queue for your review. Ticking this authorises auto-push of explicit, verified references (93% or higher) for this session only.">
+      <input type="checkbox" id="autoPushToggle" onchange="autoPush = this.checked"> Auto-push confident matches (this session only)
     </label>
     <div class="push-row">
       <button class="btn btn-accent push" onclick="pushSelected()">PUSH TO SCREEN</button>
@@ -879,6 +879,58 @@ function adoptTranslation(code) {
   document.getElementById('translationSelect').value = code;
   warmSelectedPhraseIndex(code);
   refreshStoryPreviews();
+  refreshQueueTranslations(code);
+}
+
+// Queue cards are prepared text the operator reviews before projecting, so an
+// edition change re-prepares them in the newly selected edition. Local editions
+// only (no speculative paid/API calls); real text only — a card that cannot be
+// given in the new edition keeps its old text under its old, true label and
+// says so. A newer edition choice discards older answers.
+var queueEditionSeq = 0;
+function refreshQueueTranslations(code) {
+  var mine = ++queueEditionSeq, edition = translations[code];
+  // Cards are replaced, never mutated: a card that was pushed is the same
+  // object as currentVerse, and what is on air must not change underneath.
+  var replace = function(item, changes) {
+    var i = queue.indexOf(item);
+    if (i < 0) return null;
+    queue[i] = Object.assign({}, item, changes);
+    return queue[i];
+  };
+  queue.slice().forEach(function(item) {
+    if (!item || item.type === 'story' || !item.book || !item.chapter || !item.verse) return;
+    if (baseTranslation(item.translation) === code && !item.fallback && !item.pendingTranslation) {
+      if (item.editionNote) replace(item, { editionNote: '' });
+      return;
+    }
+    if (!edition || !edition.available || edition.provider !== 'local') {
+      replace(item, { editionNote: 'prepared in ' + item.translation + ' before ' + code + ' was selected — look it up again for ' + code });
+      return;
+    }
+    var url = '/api/verse?book=' + encodeURIComponent(item.book) + '&chapter=' + item.chapter + '&verse=' + item.verse +
+      (item.verseEnd && item.verseEnd > item.verse ? '&verseEnd=' + item.verseEnd : '');
+    var hit = cachedVerse(url, code);
+    var card = item;
+    var apply = function(d) {
+      if (mine !== queueEditionSeq || baseTranslation(activeTranslation) !== code || queue.indexOf(card) < 0) return;
+      if (!d || d.fallback || d.pendingTranslation || baseTranslation(d.translation) !== code) {
+        replace(card, { editionNote: code + ' could not give this passage — still ' + card.translation });
+      } else {
+        replace(card, { reference: d.reference, translation: d.translation, text: d.text, verseEnd: d.verseEnd,
+          copyright: d.copyright, verification: d.verification, fallback: false, pendingTranslation: false,
+          requestedTranslation: undefined, fallbackReason: undefined, editionNote: '' });
+      }
+      renderQueue();
+    };
+    if (hit) { apply(hit); return; }
+    card = replace(item, { editionNote: 'preparing ' + code + '…' });
+    fetch(url + '&translation=' + encodeURIComponent(code) + '&manual=1', { cache: 'no-store' })
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(d) { if (d) rememberVerse(url, code, d); apply(d); })
+      .catch(function() { apply(null); });
+  });
+  renderQueue();
 }
 
 function setTranslation(code, fromSpeech) {
@@ -1547,6 +1599,7 @@ function renderQueue() {
     if (item.fallback) meta += ' · ' + item.requestedTranslation + ' unavailable (' + (item.fallbackReason || 'no text') + '), showing KJV';
     if (item.copyright) meta += ' · ' + item.copyright;
     if (item.note) meta += ' · ' + item.note;
+    if (item.editionNote) meta += ' · ' + item.editionNote;
     var fullText = DiVerseScriptureText.display(item.text || '');
     var expanded = !!item._reviewExpanded;
     var shownText = expanded ? fullText : fullText.slice(0, 180);
@@ -1594,7 +1647,9 @@ function queuePrev() {
 // one updated request from the original screen reference.
 var stepPending = [], stepWorkerRunning = false, stepActiveJob = null;
 function stepVerse(dir, unit) {
-  if (stepActiveJob && !stepActiveJob.applying &&
+  // Merge into the in-flight step only when nothing was tapped after it:
+  // next, prev, next must apply in that order, never as next×2 then prev.
+  if (stepActiveJob && !stepActiveJob.applying && !stepPending.length &&
       stepActiveJob.screenGeneration === screenChangeCount &&
       stepActiveJob.dir === dir && stepActiveJob.unit === unit) {
     stepActiveJob.count = Math.min(20, stepActiveJob.count + 1);
@@ -1651,7 +1706,9 @@ async function doStep(dir, unit, count, origin, screenGeneration, signal, job) {
   var q = 'book=' + encodeURIComponent(cur.book) + '&chapter=' + cur.chapter + '&verse=' + cur.verse +
     (cur.verseEnd ? '&verseEnd=' + cur.verseEnd : '') + '&dir=' + dir + '&unit=' + unit +
     (count > 1 ? '&count=' + Math.min(20, count) : '');
-  var wantedTranslation = baseTranslation(cur.requestedTranslation || cur.translation);
+  // Next / Previous follow the edition selected now, not the one the verse
+  // on screen happened to be fetched in before the operator changed it.
+  var wantedTranslation = baseTranslation(activeTranslation);
   var item = await fetchVerseFast('/api/verse/step?' + q, wantedTranslation, function(late) {
     if (signal && signal.aborted || screenChangeCount !== screenGeneration ||
         !currentVerse || currentVerse.reference !== late.reference ||
@@ -1768,7 +1825,12 @@ async function fetchVerseFast(url, translation, onLate, opts) {
       d = Object.assign({}, d, { pendingTranslation: true, requestedTranslation: translation });
       noteOnce(translation + ' is taking a moment — showing KJV, it will switch to ' + translation + ' when it arrives.');
       main.then(function(late) { if (onLate) onLate(late); }).catch(function() {});
-    } else noteOnce(translation + ' unavailable (' + first.err.message + ') — showing KJV.');
+    } else {
+      // Never silent: the card, Now Playing and the screen say this is KJV
+      // standing in for the requested edition.
+      d = Object.assign({}, d, { fallback: true, requestedTranslation: translation, fallbackReason: first.err.message });
+      showAlert(translation + ' unavailable (' + first.err.message + ') — KJV text prepared instead, labelled KJV.');
+    }
     return d;
   } catch (err) { if (signal && signal.aborted) throw err; if (opts && opts.throwNetwork && err instanceof TypeError) throw err; showAlert(err.message); return null; }
 }
@@ -1814,34 +1876,21 @@ async function pushReferenceItem(item) {
     renderNowPlaying();
   } catch (err) { showAlert('Push failed: ' + err.message); }
 }
-// A story's complete passage is prepared in the selected local translation.
-// Opening it is an explicit operator action; the preview itself never goes on air.
+// A story's complete passage is prepared on its card (in the selected local
+// translation) for the operator to review. "Open from start" is an explicit
+// operator action that projects the story's FIRST verse in the selected
+// edition; Next / Previous then walk through it verse by verse. The whole
+// story is never put on screen as one block.
 async function openPassage(i) {
   var item = queue[i];
   if (!item || !item.story) return;
-  var st = item.story, code = activeTranslation;
-  var key = st.title + '|' + code;
-  var preview = storyPreviewCache[key];
-  if (!preview || !preview.complete) {
-    try {
-      var response = await fetch('/api/story/passage?title=' + encodeURIComponent(st.title) +
-        '&translation=' + encodeURIComponent(code), { cache: 'no-store' });
-      var data = await response.json();
-      if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
-      preview = data;
-      storyPreviewCache[key] = data;
-    } catch (error) {
-      showAlert('Story passage is not ready in ' + code + ': ' + error.message);
-      return;
-    }
-  }
-  if (activeTranslation !== code) return;
-  var candidate = Object.assign({}, item, {
-    reference: preview.reference, book: preview.book, chapter: st.chapter, verse: st.verse,
-    translation: preview.translation, text: preview.text, type: 'manual',
-    confidence: 1, story: st, verification: preview.complete ? 'verified' : 'unverified'
-  });
-  await pushVerse(candidate, false, 'manual');
+  var st = item.story, code = activeTranslation, seq = translationSelectionSeq;
+  var v = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(st.book) + '&chapter=' + st.chapter + '&verse=' + st.verse, code);
+  if (!v) return;
+  // The operator changed edition while it loaded: prepare again rather than air the old one.
+  if (translationSelectionSeq !== seq || activeTranslation !== code) { noteOnce('Edition changed while opening ' + st.title + ' — press Open from start again.'); return; }
+  if (v.fallback) showAlert(code + ' could not give ' + v.reference + ' (' + (v.fallbackReason || 'no text') + ') — KJV is shown, labelled KJV.');
+  await pushVerse(Object.assign({}, v, { type: 'manual', confidence: 1, story: st }), false, 'manual');
 }
 
 // ===== Screen guard: an older result never replaces a newer screen =====
@@ -2180,16 +2229,25 @@ async function handleDetection(detection, meta) {
   // Suggestions: implicit quotes, or the verse whose words were quoted when the
   // spoken reference pointed somewhere else
   if (detection.candidates && detection.candidates.length > 0) {
-    // last first, so the likeliest ends up on top of the queue
-    for (var i = Math.min(3, detection.candidates.length) - 1; i >= 0; i--) {
-      var c = detection.candidates[i];
-      try {
-        var res = await fetch('/api/verse?book=' + encodeURIComponent(c.book) + '&chapter=' + c.chapter + '&verse=' + c.verse + '&translation=' + activeTranslation);
-        if (res.ok) {
-          var vd = await res.json();
-          addToQueue(Object.assign({}, vd, { confidence: c.confidence || 0.65, type: 'implicit' }));
-        }
-      } catch(e) {}
+    // Fetched together (local editions answer in milliseconds), in the
+    // edition selected when the words were heard; added last first, so the
+    // likeliest ends up on top of the queue. An edition change meanwhile
+    // discards them rather than queueing text in the old edition.
+    var candCode = activeTranslation, candSeq = translationSelectionSeq;
+    var picks = detection.candidates.slice(0, 3);
+    var prepared = await Promise.all(picks.map(function(c) {
+      var url = '/api/verse?book=' + encodeURIComponent(c.book) + '&chapter=' + c.chapter + '&verse=' + c.verse;
+      var hit = cachedVerse(url, candCode);
+      if (hit) return hit;
+      return fetch(url + '&translation=' + encodeURIComponent(candCode))
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(d) { if (d) rememberVerse(url, candCode, d); return d; })
+        .catch(function() { return null; });
+    }));
+    if (translationSelectionSeq === candSeq) {
+      for (var i = prepared.length - 1; i >= 0; i--) {
+        if (prepared[i]) addToQueue(Object.assign({}, prepared[i], { confidence: picks[i].confidence || 0.65, type: 'implicit' }));
+      }
     }
   }
 
@@ -3394,8 +3452,10 @@ var base64 = btoa(binary);
   document.getElementById('cameraSelect').value = loadPref('camera') || '20';
     if (loadPref('mode')) setMode(loadPref('mode'));
     if (loadPref('whisperAlways')) { whisperAlways = true; document.getElementById('whisperToggle').checked = true; }
-    autoPush = loadPref('autoPush') === '1';
-    document.getElementById('autoPushToggle').checked = autoPush;
+    // Detected scripture is never projected without operator authorisation:
+    // auto-push is not remembered between sessions, it must be armed each time.
+    autoPush = false; savePref('autoPush', '');
+    document.getElementById('autoPushToggle').checked = false;
     refreshAudioInputs();
   }
   

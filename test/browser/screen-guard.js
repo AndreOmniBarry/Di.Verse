@@ -62,7 +62,8 @@ const expect = [];
   await op.evaluate(async () => {
     const heardAt = Date.now();
     await new Promise(r => setTimeout(r, 50));
-    await quickGo.call(null, (document.getElementById('quickRef').value = 'rom 8 28'));   // operator pushes a newer verse
+    await quickGo.call(null, (document.getElementById('quickRef').value = 'rom 8 28'));   // operator prepares a newer verse
+    await pushQueuePassage(0);                                                                 // and authorises it
     const d = await fetch('/api/detect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'turn to John 3:16', fast: true }) }).then(r => r.json());
     await handleDetection(d, { heardAt });   // John 3:16 was heard BEFORE Romans went up
   });
@@ -94,6 +95,7 @@ const expect = [];
   // put ref on screen; stable: the screen last changed a minute ago
   const onAir = (ref, stable = true) => op.evaluate(async ([ref, stable]) => {
     await quickGo.call(null, (document.getElementById('quickRef').value = ref));
+    await pushQueuePassage(0);   // review-first: the operator authorises the prepared card
     queue.length = 0; renderQueue(); recentlyQueued = {};   // the quick search queued the starting verse: start each case clean
     if (stable) lastScreenChange = Date.now() - 60000;
     window.__pushes = 0;
@@ -258,9 +260,12 @@ const expect = [];
     await op.waitForTimeout(100); await rehear('double-check', 0); await op.waitForTimeout(300);
     await caption('can we have that in the American Standard Version', await op.evaluate(() => Date.now() - 1500));
     await op.waitForFunction(() => currentVerse && /ASV/.test(currentVerse.translation || ''), null, { timeout: 3000 }).catch(() => {});
+    await op.waitForFunction(() => (queue.find(q => q.reference === 'Isaiah 59:9') || {}).translation === 'ASV', null, { timeout: 3000 }).catch(() => {});
     const tr = await op.evaluate(() => ({ screen: currentVerse && currentVerse.reference, translation: currentVerse && currentVerse.translation,
       card: (queue.find(q => q.reference === 'Isaiah 59:9') || {}).translation }));
-    cueCheck('after a disagreement, an edition request re-shows the verse on screen', tr.screen === 'Isaiah 59:19' && /ASV/.test(tr.translation) && tr.card !== 'ASV',
+    // v1.12.2: queued cards follow the selected edition too, so Whisper's 59:9
+    // stays queued (never put up) but is re-prepared in ASV for review.
+    cueCheck('after a disagreement, an edition request re-shows the verse on screen', tr.screen === 'Isaiah 59:19' && /ASV/.test(tr.translation) && tr.card === 'ASV',
       `screen ${tr.screen} ${tr.translation}, queued 59:9 in ${tr.card}`);
     await op.evaluate(() => setTranslation('KJV', false));
   } else cueCheck('ASV is installed for the edition check', false, 'ASV missing from the test database');

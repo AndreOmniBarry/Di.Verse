@@ -87,9 +87,16 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const story = await op.evaluate(i => queue[i].reference, storyIdx);
     ok(/Genesis 22/.test(story), 'story reference is Genesis 22 (' + story + ')');
     await shot(op, 'operator-story-card.png');
-    await op.evaluate(i => pushReference(i), storyIdx); await wait(700);
+    // a passage is live first: the reference graphic must sit over it, never replace it
+    await pushVerse('John', 3, 16, null, 'lower-third'); await wait(600);
+    const pushesBefore = await op.evaluate(() => (window.__refPushes = 0));
+    await op.evaluate(() => { const orig = window.broadcast; window.broadcast = function(m) { if (m && m.action === 'SHOW_VERSE') window.__refPushes++; return orig.apply(this, arguments); }; });
+    const storyIdxNow = await op.evaluate(() => queue.findIndex(q => q.type === 'story'));
+    await op.evaluate(i => pushReference(i), storyIdxNow); await wait(700);
     s = await proj();
-    ok(/Scriptural Reference/i.test(s.note) && /Genesis 22/.test(s.note), 'reference-only lower third shown');
+    ok(/Scripture Reference/i.test(s.note) && /Genesis 22/.test(s.note), 'reference-only lower third shown');
+    ok(/John 3:16/.test(s.lt) && await scr.evaluate(() => document.getElementById('lowerThird').classList.contains('show')), 'reference-only display keeps the live passage underneath (John 3:16)');
+    ok(await op.evaluate(() => window.__refPushes) === pushesBefore && await op.evaluate(() => currentVerse && currentVerse.reference) === 'John 3:16', 'reference-only display sends no SHOW_VERSE and leaves the operator\'s current passage');
     await shot(scr, 'projection-reference-only.png');
     await op.evaluate(() => { queue.length = 0; renderQueue(); });
     for (const u of [601, 602]) await op.evaluate(u => detectScripture('please turn with me to Philippians 4:13', '', activeTranslation, sessionId, true, { utt: u, via: 'captions' }), u);
