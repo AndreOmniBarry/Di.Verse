@@ -265,15 +265,22 @@ const latency = require('./services/latency');
 function rememberScreen(payload) {
   switch (payload.action) {
     // the trace id belongs to that one push: a screen that reconnects later must not acknowledge it again
-    case 'SHOW_VERSE': case 'SHOW_LYRICS': { const { trace, ...shown } = payload; screenState.screen = shown; break; }
+    // New scripture or lyrics end any timed reference overlay (the projection hides it too)
+    case 'SHOW_VERSE': case 'SHOW_LYRICS': { const { trace, ...shown } = payload; screenState.screen = shown; delete screenState.overlay; break; }
     // A timed reference is a temporary graphic over the program picture.
     // Keep the underlying verse/lyrics as the real screen state so navigation,
-    // reconnects and preacher cues continue from the passage beneath it.
+    // reconnects and preacher cues continue from the passage beneath it; the
+    // overlay is kept separately with its expiry so every Operator page (and a
+    // reconnecting one) shows it only for the time it is really on air.
     case 'SHOW_REFERENCE': {
-      if (!(Number(payload.durationMs) > 0)) { const { trace, ...shown } = payload; screenState.screen = shown; }
+      if (!(Number(payload.durationMs) > 0)) { const { trace, ...shown } = payload; screenState.screen = shown; delete screenState.overlay; }
+      else {
+        const { trace, ...shown } = payload;
+        screenState.overlay = { ...shown, durationMs: Number(payload.durationMs), shownAt: Date.now() };
+      }
       break;
     }
-    case 'CLEAR': delete screenState.screen; delete screenState.note; break;
+    case 'CLEAR': delete screenState.screen; delete screenState.note; delete screenState.overlay; break;
     case 'APPLY_THEME': screenState.theme = payload; break;
     case 'APPLY_BACKGROUND': screenState.background = payload; break;
     case 'FONT_SIZE': screenState.font = payload; break;
@@ -300,6 +307,16 @@ function noteState() {
   return { note: n.note, durationMs: n.durationMs > 0 ? left : 0 };
 }
 
+// The timed reference overlay still on air, with the time it has left (null
+// once it has expired). Operator pages use it for "On Screen Now".
+function overlayState() {
+  const o = screenState.overlay;
+  if (!o) return null;
+  const left = o.durationMs - (Date.now() - o.shownAt);
+  if (left <= 250) return null;
+  return { reference: o.reference, title: o.title || '', remainingMs: Math.round(left) };
+}
+
 function replayScreen(ws) {
   for (const key of ['profile', 'background', 'theme', 'font', 'screen']) {
     if (screenState[key]) ws.send(JSON.stringify(screenState[key]));
@@ -310,6 +327,9 @@ function replayScreen(ws) {
     const left = n.durationMs > 0 ? n.durationMs - (Date.now() - n.shownAt) : 0;
     if (!(n.durationMs > 0) || left > 500) ws.send(JSON.stringify({ action: 'SHOW_NOTE', note: n.note, durationMs: n.durationMs > 0 ? left : 0 }));
   }
+  // a reference overlay still on air comes back over the passage for the time it has left
+  const o = screenState.overlay, ov = overlayState();
+  if (o && ov && ov.remainingMs >= 1000) ws.send(JSON.stringify({ ...o, shownAt: undefined, durationMs: ov.remainingMs }));
 }
 
 // ── WebSocket ──
@@ -386,7 +406,7 @@ wss.on('connection', (ws, req) => {
   console.log(`[WS] Client connected: ${type} (total: ${clients.size})`);
   if (type === 'operator') {
     // noteState: the note on the screens as the Operator page should show it (remaining time included)
-    ws.send(JSON.stringify({ action: 'STATE', state: screenState, noteState: noteState() }));
+    ws.send(JSON.stringify({ action: 'STATE', state: screenState, noteState: noteState(), overlayState: overlayState() }));
     for (const c of clients) if (c.stale) ws.send(JSON.stringify({ action: 'NOTICE', message: staleMessage(c) }));
     const bridge = [...clients].find(c => c.clientType === 'audio-bridge' && c.readyState === 1 && c.audioInputLabel);
     if (bridge) ws.send(JSON.stringify({ action: 'AUDIO_BRIDGE_STATUS', connected: true, inputLabel: bridge.audioInputLabel, sampleRate: bridge.audioSampleRate }));
@@ -535,6 +555,8 @@ function broadcast(payload) {
       (payload.action === 'SHOW_REFERENCE' && !(Number(payload.durationMs) > 0))) {
     alertOperator({ action: 'ON_SCREEN', screen: payload.action === 'CLEAR' ? null : { action: payload.action, verse: payload.verse, lyrics: payload.lyrics, reference: payload.reference } });
   }
+  // A timed reference: every Operator page shows it over the passage until it expires
+  if (payload.action === 'SHOW_REFERENCE' && Number(payload.durationMs) > 0) alertOperator({ action: 'REFERENCE_OVERLAY', overlay: overlayState() });
 }
 
 function alertOperator(payload) {

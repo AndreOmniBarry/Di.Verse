@@ -638,22 +638,19 @@ function connectWS() {
     // On (re)connect: what the screens are showing now, e.g. after a restart
     // Another operator page (or this one) changed the screen: keep "On Screen
     // Now" and Next / Previous in step with what's really showing
+    // New scripture, lyrics or a Clear also end any reference overlay (the projection hides it).
     if (msg.action === 'ON_SCREEN') {
-      var sc = msg.screen;
-      var changed = !sc ? !!currentVerse : (sc.verse ? !currentVerse || currentVerse.reference !== sc.verse.reference : true);
-      if (changed) screenChanged(sc && sc.verse ? sc.verse.reference : null);
-      if (!sc) { currentVerse = null; onScreen = null; }
-      else if (sc.action === 'SHOW_VERSE' && sc.verse) {
-        if (!currentVerse || currentVerse.reference !== sc.verse.reference || currentVerse.translation !== sc.verse.translation) currentVerse = sc.verse;
-        onScreen = { type: 'verse', item: currentVerse };
-      } else if (sc.action === 'SHOW_LYRICS' && !(onScreen && onScreen.type === 'slide')) { currentVerse = null; refOnScreen = null; onScreen = { type: 'lyrics' }; }
-      else if (sc.action === 'SHOW_REFERENCE') { currentVerse = null; refOnScreen = sc.reference; onScreen = { type: 'reference' }; }
-      if (!sc) refOnScreen = null;
-      renderNowPlaying();
+      setRefOverlay(null);
+      applyScreenState(msg.screen);
     }
+    // Another page's Reference · 10s (or our own, echoed with the server's timing)
+    if (msg.action === 'REFERENCE_OVERLAY') setRefOverlay(msg.overlay);
     if (msg.action === 'STATE' && msg.state) {
       var st = msg.state;
-      if (st.screen && st.screen.action === 'SHOW_VERSE') { currentVerse = st.screen.verse; onScreen = { type: 'verse', item: st.screen.verse }; renderNowPlaying(); }
+      // On (re)connect the server's screen is the truth, including "nothing on
+      // screen" and lyrics: another page may have changed it while we were away.
+      applyScreenState(st.screen && (st.screen.action === 'SHOW_VERSE' || st.screen.action === 'SHOW_LYRICS' || st.screen.action === 'SHOW_REFERENCE') ? st.screen : null);
+      setRefOverlay(msg.overlayState || null);
       if (st.background) {
         document.getElementById('bgSelect').value = st.background.background || 'theme';
         document.getElementById('frameSelect').value = st.background.frame || 'bar';
@@ -921,8 +918,8 @@ function refreshQueueTranslations(code) {
   renderQueue();
 }
 
-function setTranslation(code, fromSpeech) {
-  if (fromSpeech) return switchTranslation(code);
+function setTranslation(code, fromSpeech, heardAt) {
+  if (fromSpeech) return switchTranslation(code, heardAt);
   var t = translations[code];
   if (t && !t.available) { showAlert(code + ' is unavailable: ' + t.reason + '. Staying on ' + activeTranslation + '.'); return; }
   adoptTranslation(code);
@@ -968,7 +965,7 @@ async function fetchEdition(url, code) {
   else if (err) dvLatencyFail('translation.switch', 'error');
   return { data: data, err: err, timedOut: timedOut };
 }
-async function switchTranslation(code) {
+async function switchTranslation(code, heardAt) {
   code = String(code || '').toUpperCase();
   if (!code || code === switchingTo) return; // heard again (captions and Whisper) while loading
   var mine = ++switchSeq;
@@ -989,7 +986,7 @@ async function switchTranslation(code) {
     }
     // The reference just named (still waiting in the queue, screen unchanged
     // since) is what the edition request is about, not an older verse on screen.
-    var pending = pendingSpokenTarget();
+    var pending = pendingSpokenTarget(heardAt);
     if (pending) { outcome = await switchPendingTranslation(code, pending, mine); return; }
     var cur = onScreen && onScreen.type === 'verse' && currentVerse && currentVerse.book && currentVerse.chapter && currentVerse.verse ? currentVerse : null;
     if (!cur || baseTranslation(cur.translation) === code) {
@@ -1029,8 +1026,10 @@ async function switchTranslation(code) {
   }
 }
 
-function pendingSpokenTarget() {
+function pendingSpokenTarget(requestHeardAt) {
   var p = pendingSpoken;
+  // named after the edition request was said: the request was not about it
+  if (p && requestHeardAt && p.heardAt && p.heardAt > requestHeardAt) return null;
   if (!p || p.screenCount !== screenChangeCount) return null;                  // the screen changed since it was named
   if (currentVerse && currentVerse.reference === p.reference) return null;      // it is on screen: the normal path re-shows it
   if (!queue.some(function(q) { return q.reference === p.reference; })) return null; // no longer waiting
@@ -1053,6 +1052,12 @@ async function switchPendingTranslation(code, p, mine) {
     return 'fail';
   }
   adoptTranslation(code);
+  // the operator changed the screen while it loaded: the request was about
+  // the old moment, so nothing is prepared (the edition applies from the next verse)
+  if (p.screenCount !== screenChangeCount) {
+    appendTranscription('[ ' + code + ' ready — the screen moved on, so it applies from the next verse ]', false, true);
+    return 'done';
+  }
   queue = queue.filter(function(q) { return q.reference !== p.reference; });
   addToQueue(Object.assign({}, data, { type: 'explicit', confidence: 1, source: 'translation' }));
   selectedIndex = 0; renderQueue();
@@ -1848,7 +1853,35 @@ async function quickReference() {
 // ===== Reference only (for note-takers) and Bible stories =====
 // "Scriptural Reference — Genesis 22:1–19" as a lower third; the passage
 // itself isn't shown. Any queue card's reference, or a story's.
-var refOnScreen = null;
+var refOnScreen = null;   // an untimed (legacy) reference-only screen
+// The timed Reference · 10s graphic: an overlay ON TOP of whatever is on
+// screen, never a replacement for it. currentVerse / onScreen keep the
+// passage underneath, so Next / Previous, mode changes and spoken cues carry
+// on from it, and Now Playing goes back to it exactly when the overlay ends.
+var refOverlay = null;    // { reference, title, until, timer }
+function setRefOverlay(o) {
+  if (refOverlay && refOverlay.timer) clearTimeout(refOverlay.timer);
+  refOverlay = null;
+  var left = o ? Number(o.remainingMs) : 0;
+  if (o && o.reference && left > 0) {
+    refOverlay = { reference: o.reference, title: o.title || '', until: Date.now() + left };
+    refOverlay.timer = setTimeout(function() { refOverlay = null; renderNowPlaying(); }, left);
+  }
+  renderNowPlaying();
+}
+// The server's screen state (ON_SCREEN broadcasts and the STATE sent on connect)
+function applyScreenState(sc) {
+  var changed = !sc ? !!(currentVerse || onScreen) : (sc.verse ? !currentVerse || currentVerse.reference !== sc.verse.reference : true);
+  if (changed) screenChanged(sc && sc.verse ? sc.verse.reference : null);
+  if (!sc) { currentVerse = null; onScreen = null; refOnScreen = null; }
+  else if (sc.action === 'SHOW_VERSE' && sc.verse) {
+    if (!currentVerse || currentVerse.reference !== sc.verse.reference || currentVerse.translation !== sc.verse.translation) currentVerse = sc.verse;
+    refOnScreen = null;
+    onScreen = { type: 'verse', item: currentVerse };
+  } else if (sc.action === 'SHOW_LYRICS') { if (!(onScreen && onScreen.type === 'slide')) onScreen = { type: 'lyrics' }; currentVerse = null; refOnScreen = null; }
+  else if (sc.action === 'SHOW_REFERENCE') { currentVerse = null; refOnScreen = sc.reference; onScreen = { type: 'reference' }; }
+  renderNowPlaying();
+}
 async function pushReference(i) {
   var item = queue[i];
   if (item) await pushReferenceItem(item);
@@ -1862,9 +1895,8 @@ async function pushReferenceItem(item) {
       title: item.story ? item.story.title : '', label: 'Scripture Reference',
       durationMs: 10000, theme: THEMES[currentTheme] });
     if (!res.ok) throw new Error('Push HTTP ' + res.status);
-    refOnScreen = item.reference;
-    onScreen = { type: 'reference', item: item };
-    renderNowPlaying();
+    // Overlay only: the passage underneath stays this page's screen state.
+    setRefOverlay({ reference: item.reference, title: item.story ? item.story.title : '', remainingMs: 10000 });
   } catch (err) { showAlert('Push failed: ' + err.message); }
 }
 // A story's complete passage is prepared on its card (in the selected local
@@ -1998,6 +2030,7 @@ async function pushVerse(item, sameVerse, why, trace) {
     item._screenChangeStamp = screenChangeCount;
     currentVerse = item; refOnScreen = null;
     onScreen = { type: 'verse', item: item };
+    if (refOverlay) setRefOverlay(null);   // the projection ends the overlay on new scripture
     cacheDisplayedVerse(item);
     renderNowPlaying();
     setApiStatus('ok');
@@ -2016,9 +2049,11 @@ async function pushSelected() {
 
 function renderNowPlaying() {
   var el = document.getElementById('nowPlaying');
-  if (!currentVerse && refOnScreen) { el.innerHTML = '<div class="verse-card"><div class="ref">Scriptural Reference</div><div class="txt" style="font-style:italic;">' + escapeHTML(refOnScreen) + ' <span style="opacity:0.6;font-style:normal;">(reference only)</span></div></div>'; return; }
-  if (!currentVerse) { el.innerHTML = '<div class="empty-state">Nothing displayed: logo showing</div>'; return; }
-  el.innerHTML = '<div class="verse-card"><div class="ref">' + escapeHTML(currentVerse.reference) +
+  var overlay = refOverlay ? '<div class="verse-card ref-overlay" id="refOverlayNow"><div class="ref">Reference overlay</div><div class="txt" style="font-style:italic;">' +
+    escapeHTML(refOverlay.reference) + ' <span style="opacity:0.6;font-style:normal;">(on air ~' + Math.max(1, Math.round((refOverlay.until - Date.now()) / 1000)) + ' s, over the screen below)</span></div></div>' : '';
+  if (!currentVerse && refOnScreen) { el.innerHTML = overlay + '<div class="verse-card"><div class="ref">Scriptural Reference</div><div class="txt" style="font-style:italic;">' + escapeHTML(refOnScreen) + ' <span style="opacity:0.6;font-style:normal;">(reference only)</span></div></div>'; return; }
+  if (!currentVerse) { el.innerHTML = overlay + '<div class="empty-state">' + (onScreen && onScreen.type === 'lyrics' ? 'Lyrics on screen' : onScreen && onScreen.type === 'slide' ? 'Song slide on screen' : 'Nothing displayed: logo showing') + '</div>'; return; }
+  el.innerHTML = overlay + '<div class="verse-card"><div class="ref">' + escapeHTML(currentVerse.reference) +
     ' <span class="trans">' + escapeHTML(currentVerse.translation) + '</span></div>' +
     '<div class="txt">' + escapeHTML(DiVerseScriptureText.display(currentVerse.text)) + '</div></div>';
 }
@@ -2029,7 +2064,7 @@ async function clearScreen() {
   screenChanged(null);
   currentVerse = null; refOnScreen = null;
   onScreen = null;
-  renderNowPlaying();
+  setRefOverlay(null);
 }
 
 // ===== Detection handling =====
@@ -2065,6 +2100,22 @@ function retractSpoken(list) {
 }
 
 var spokenInUtt = {};
+// The last spoken edition request acted on. A request may only redirect the
+// edition while it is current: never one heard before the operator last
+// changed the screen (it was about the old screen), never one older than a
+// request already acted on, and never a Whisper re-hearing of the same audio
+// that names a different edition than the captions did (a misrecognition).
+var lastEditionRequest = null;
+function editionRequestConflict(code, meta) {
+  code = String(code || '').toUpperCase();
+  var heardAt = meta.heardAt || 0;
+  if (heardAt && heardAt < lastScreenChange) return 'the screen changed after it was said';
+  var last = lastEditionRequest;
+  if (last && heardAt && heardAt < last.heardAt) return 'a newer edition request (' + last.code + ') was already heard';
+  if (last && meta.recheck && last.code !== code && meta.audioFrom && last.heardAt >= meta.audioFrom - 500)
+    return 'Whisper re-heard the same words as ' + code + ', the captions heard ' + last.code;
+  return null;
+}
 function keepSpokenOrder(order) {
   var mine = [], rest = [];
   queue.forEach(function(q) { (q.type !== 'manual' && q.type !== 'story' && q.type !== 'implicit' && order.indexOf(q.reference) >= 0 ? mine : rest).push(q); });
@@ -2110,9 +2161,18 @@ async function handleDetection(detection, meta) {
       [v].concat(detection.also || []).forEach(function(d) { if (spoken.indexOf(d.reference) < 0) spoken.push(d.reference); });
     }
     var item = Object.assign({}, v, { confidence: detection.confidence || 0.9, type: 'explicit', source: detection.source || v.source, textSource: v.source, heardVia: meta.via || undefined });
+    // A Whisper re-hearing of audio the captions already wrote that disagrees
+    // with the verse on screen is a second opinion, not a new instruction; and
+    // words heard before the operator last changed the screen are about the
+    // old screen. Neither may become what a following edition request refers
+    // to, nor change the active edition.
+    var rehearDisagrees = !!(meta.recheck && (
+      (currentVerse && currentVerse.reference !== v.reference) ||
+      (pendingSpoken && pendingSpoken.reference !== v.reference && pendingSpoken.heardAt >= (meta.audioFrom || 0) - 500)));
+    var heardBeforeScreen = !!(meta.heardAt && meta.heardAt < lastScreenChange);
     // "Genesis 4:3 TPT": that translation, now real text is in hand, carries on for the next verses
     var said = detection.reference && detection.reference.translation;
-    if (!detection.stale && said && said !== activeTranslation && !v.fallback && baseTranslation(v.translation) === said && translations[said] && translations[said].available) {
+    if (!detection.stale && !rehearDisagrees && !heardBeforeScreen && said && said !== activeTranslation && !v.fallback && baseTranslation(v.translation) === said && translations[said] && translations[said].available) {
       adoptTranslation(said);
       appendTranscription('[ Translation: ' + said + ' ]', false, true);
     }
@@ -2121,12 +2181,8 @@ async function handleDetection(detection, meta) {
     if (addToQueue(item)) {
       // named outright by the preacher: what a following edition request refers to
       // (the operator projecting anything changes the screen, which retires it again)
-      // A Whisper re-hearing of audio the captions already wrote that disagrees
-      // with the verse on screen is a second opinion, not a new instruction:
-      // a following edition request still refers to the verse on screen.
-      var rehearDisagrees = !!(meta.recheck && currentVerse && currentVerse.reference !== v.reference);
-      if (!detection.stale && !rehearDisagrees && /^(parser|attention)$/.test(detection.source || '') && v.book && v.chapter && v.verse)
-        pendingSpoken = { reference: v.reference, book: v.book, chapter: v.chapter, verse: v.verse, verseEnd: v.verseEnd, screenCount: screenChangeCount };
+      if (!detection.stale && !rehearDisagrees && !heardBeforeScreen && /^(parser|attention)$/.test(detection.source || '') && v.book && v.chapter && v.verse)
+        pendingSpoken = { reference: v.reference, book: v.book, chapter: v.chapter, verse: v.verse, verseEnd: v.verseEnd, screenCount: screenChangeCount, heardAt: meta.heardAt || Date.now() };
       appendTranscription(v.reference, true);
       if (detection.stale) appendTranscription('[ Earlier speech result — kept in the queue for review; it will not change the live screen or translation. ]', false, true);
       if (v.fallback) appendTranscription('[ ' + v.requestedTranslation + ' not shown: ' + v.fallbackReason + ' — KJV instead ]', false, false, true);
@@ -2218,6 +2274,7 @@ async function handleDetection(detection, meta) {
     var cueAge = meta.heardAt ? Date.now() - meta.heardAt : 0;
     if (cueAge > CUE_MAX_AGE_MS) { appendTranscription('[ "' + said + '" ignored — heard ' + Math.round(cueAge / 1000) + ' s ago; spoken cues apply for ' + CUE_MAX_AGE_MS / 1000 + ' s ]', false, true); return; }
     if (cmd.follow) readingUntil = Date.now() + 12000;
+    if (meta.heardAt && meta.heardAt < lastScreenChange) { appendTranscription('[ "' + said + '" ignored — the screen changed after it was said ]', false, true); return; }
     var nav = Object.assign({}, detection.verseData, { confidence: 0.95, type: 'explicit', source: 'cue', heardVia: meta.via || undefined });
     // "read the next verse in the NKJV": the edition changes with the step (its real text came back)
     if (detection.new_translation && baseTranslation(nav.translation) === detection.new_translation && !nav.fallback) {
@@ -2225,7 +2282,6 @@ async function handleDetection(detection, meta) {
       if (detection.new_translation !== activeTranslation) adoptTranslation(detection.new_translation);
     }
     appendTranscription('[ "' + said + '" → ' + nav.reference + ' ]', false, true);
-    if (meta.heardAt && meta.heardAt < lastScreenChange) { appendTranscription('[ "' + said + '" ignored — the screen changed after it was said ]', false, true); return; }
     // A spoken cue prepares the target verse; the operator projects it
     // (Full passage on its card, or Next / Previous).
     if (addToQueue(nav)) appendTranscription('[ ' + nav.reference + ' ready for review — spoken cues never change the screen by themselves ]', false, true);
@@ -2237,7 +2293,10 @@ async function handleDetection(detection, meta) {
       appendTranscription('[ Earlier translation request ignored — a newer spoken instruction has arrived. ]', false, true);
       return;
     }
-    setTranslation(detection.new_translation, true);
+    var why = editionRequestConflict(detection.new_translation, meta);
+    if (why) { appendTranscription('[ "' + detection.new_translation + '" request ignored — ' + why + ' ]', false, true); return; }
+    lastEditionRequest = { code: String(detection.new_translation).toUpperCase(), heardAt: meta.heardAt || Date.now(), recheck: !!meta.recheck };
+    setTranslation(detection.new_translation, true, meta.heardAt);
   }
 
   if (detection.type === 'validation_error') showAlert(detection.message);

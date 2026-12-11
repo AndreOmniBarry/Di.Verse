@@ -18,12 +18,14 @@ const { spawn } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'qa-output', 'browser');
 const SUITES = [
+  { name: 'edition-requests' },
   { name: 'late-edition-upgrade' },
   { name: 'listening' },
   { name: 'live-workflow' },
   { name: 'manual-lookup' },
   { name: 'mic-lifecycle', evidence: dir => [path.join(dir, 'results.json')] },
   { name: 'projection-confirm' },
+  { name: 'reference-overlay' },
   { name: 'regression', evidence: dir => [dir] },
   { name: 'scripture-arbitration' },
   { name: 'screen-guard' },

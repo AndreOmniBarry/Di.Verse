@@ -488,8 +488,14 @@
     referenceTimer = null;
     referenceSequence++;
   }
-  function showVerse(verse, theme, fontSize) {
+  // New scripture or lyrics end a timed reference overlay: without this its
+  // timer was cancelled but the graphic stayed up until the next Clear.
+  function endReferenceOverlay() {
     cancelReferenceTimer();
+    document.getElementById('refNote').classList.remove('show');
+  }
+  function showVerse(verse, theme, fontSize) {
+    endReferenceOverlay();
     referenceRestore = { action: 'SHOW_VERSE', verse: verse, theme: theme, fontSize: fontSize };
     hide();
     try { applyTheme(theme); } catch (err) { report('theme: ' + err.message); }
@@ -519,7 +525,7 @@
   }
 
   function showLyrics(lyrics, theme, fontSize) {
-    cancelReferenceTimer();
+    endReferenceOverlay();
     referenceRestore = { action: 'SHOW_LYRICS', lyrics: lyrics, theme: theme, fontSize: fontSize };
     hide();
     try { applyTheme(theme); } catch (err) { report('theme: ' + err.message); }
@@ -700,7 +706,7 @@
         else if (msg.action === 'SHOW_REFERENCE') showReference(msg);
         else if (msg.action === 'SHOW_LYRICS') showLyrics(msg.lyrics, msg.theme, msg.fontSize);
         else if (msg.action === 'APPLY_BACKGROUND') applyBackground(msg.background, msg.frame, msg.size, msg.camera);
-        else if (msg.action === 'CLEAR')   { cancelReferenceTimer(); referenceRestore = null; hide(); hideNote(); }
+        else if (msg.action === 'CLEAR')   { endReferenceOverlay(); referenceRestore = null; hide(); hideNote(); }
         else if (msg.action === 'APPLY_THEME') applyTheme(msg.theme);
         else if (msg.action === 'FONT_SIZE')   applyFontSize(msg.delta);
         else if (msg.action === 'SHOW_NOTE')   showNote(msg);
