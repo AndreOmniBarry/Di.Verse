@@ -543,7 +543,8 @@
   function showReference(msg) {
     cancelReferenceTimer();
     var sequence = referenceSequence;
-    hide();
+    // Reference is an independent lower-third graphic over the live picture.
+    // Do not hide or re-render the scripture/lyrics underneath it.
     try { applyTheme(msg.theme); } catch (err) { report('theme: ' + err.message); }
     document.getElementById('rnLabel').textContent = msg.label || 'Scripture Reference';
     document.getElementById('rnRef').textContent = msg.reference || '';
@@ -555,10 +556,6 @@
       if (sequence !== referenceSequence) return;
       referenceTimer = null;
       document.getElementById('refNote').classList.remove('show');
-      var prior = referenceRestore;
-      if (prior && prior.action === 'SHOW_VERSE') showVerse(prior.verse, prior.theme, prior.fontSize);
-      else if (prior && prior.action === 'SHOW_LYRICS') showLyrics(prior.lyrics, prior.theme, prior.fontSize);
-      else hide();
     }, duration);
   }
 
