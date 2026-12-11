@@ -265,7 +265,14 @@ const latency = require('./services/latency');
 function rememberScreen(payload) {
   switch (payload.action) {
     // the trace id belongs to that one push: a screen that reconnects later must not acknowledge it again
-    case 'SHOW_VERSE': case 'SHOW_LYRICS': case 'SHOW_REFERENCE': { const { trace, ...shown } = payload; screenState.screen = shown; break; }
+    case 'SHOW_VERSE': case 'SHOW_LYRICS': { const { trace, ...shown } = payload; screenState.screen = shown; break; }
+    // A timed reference is a temporary graphic over the program picture.
+    // Keep the underlying verse/lyrics as the real screen state so navigation,
+    // reconnects and preacher cues continue from the passage beneath it.
+    case 'SHOW_REFERENCE': {
+      if (!(Number(payload.durationMs) > 0)) { const { trace, ...shown } = payload; screenState.screen = shown; }
+      break;
+    }
     case 'CLEAR': delete screenState.screen; delete screenState.note; break;
     case 'APPLY_THEME': screenState.theme = payload; break;
     case 'APPLY_BACKGROUND': screenState.background = payload; break;
@@ -522,7 +529,10 @@ function broadcast(payload) {
   if (payload.action === 'SHOW_VERSE') latency.record('server.broadcast.toSend', latency.now() - started);
   // Every operator page learns what's on screen, whichever page put it there,
   // so Next / Previous on the Mac continue from a verse PC 2 pushed (and back)
-  if (['SHOW_VERSE', 'SHOW_LYRICS', 'SHOW_REFERENCE', 'CLEAR'].includes(payload.action)) {
+  // Timed reference graphics are overlays, not a change of the underlying
+  // passage. Do not reset operator navigation or the preacher's current verse.
+  if (['SHOW_VERSE', 'SHOW_LYRICS', 'CLEAR'].includes(payload.action) ||
+      (payload.action === 'SHOW_REFERENCE' && !(Number(payload.durationMs) > 0))) {
     alertOperator({ action: 'ON_SCREEN', screen: payload.action === 'CLEAR' ? null : { action: payload.action, verse: payload.verse, lyrics: payload.lyrics, reference: payload.reference } });
   }
 }
