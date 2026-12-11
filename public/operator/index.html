@@ -1778,7 +1778,7 @@ async function fetchVerseFast(url, translation, onLate, opts) {
 async function quickReference() {
   var box = document.getElementById('quickRef');
   var text = box.value.trim();
-  var m = text.match(/^([1-3]?\s*[a-z][a-z .]*?)\s*(\\d{1,3})(?:\s*[:., v]\s*(\\d{1,3})(?:\s*[-–]\s*(\\d{1,3}))?)?$/i);
+  var m = text.match(/^([1-3]?\s*[a-z][a-z .]*?)\s*(\d{1,3})(?:\s*[:., v]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?$/i);
   if (!m) { showAlert('For Ref · 10s, enter a Bible reference such as John 3:16 or Numbers 11:10-34. For verse wording, use Show passage, then Ref on its queue card.'); return; }
   var code = activeTranslation, ctl = new AbortController();
   try {
@@ -1788,7 +1788,7 @@ async function quickReference() {
     if (!item) return;
     item = Object.assign({}, item, { type: 'manual', confidence: 1 });
     addToQueue(item);
-    await pushReferenceItem(item);
+    appendTranscription('[ ' + item.reference + ' is ready for review in ' + item.translation + ' — choose Reference ·10s or Full passage in the queue ]', false, true);
   } catch (err) { showAlert('Reference lookup failed: ' + err.message); }
 }
 
@@ -1796,7 +1796,7 @@ async function quickReference() {
 // "Scriptural Reference — Genesis 22:1–19" as a lower third; the passage
 // itself isn't shown. Any queue card's reference, or a story's.
 var refOnScreen = null;
-async function pushReference(i) {
+async async function pushReference(i) {
   var item = queue[i];
   if (item) await pushReferenceItem(item);
 }
@@ -1814,13 +1814,34 @@ async function pushReferenceItem(item) {
     renderNowPlaying();
   } catch (err) { showAlert('Push failed: ' + err.message); }
 }
-// A story's passage on screen, from its first verse (the screen follows the reading)
+// A story's complete passage is prepared in the selected local translation.
+// Opening it is an explicit operator action; the preview itself never goes on air.
 async function openPassage(i) {
   var item = queue[i];
   if (!item || !item.story) return;
-  var st = item.story;
-  var v = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(st.book) + '&chapter=' + st.chapter + '&verse=' + st.verse, activeTranslation);
-  if (v) await pushVerse(Object.assign({}, v, { type: 'manual', confidence: 1 }), false, 'manual');
+  var st = item.story, code = activeTranslation;
+  var key = st.title + '|' + code;
+  var preview = storyPreviewCache[key];
+  if (!preview || !preview.complete) {
+    try {
+      var response = await fetch('/api/story/passage?title=' + encodeURIComponent(st.title) +
+        '&translation=' + encodeURIComponent(code), { cache: 'no-store' });
+      var data = await response.json();
+      if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+      preview = data;
+      storyPreviewCache[key] = data;
+    } catch (error) {
+      showAlert('Story passage is not ready in ' + code + ': ' + error.message);
+      return;
+    }
+  }
+  if (activeTranslation !== code) return;
+  var candidate = Object.assign({}, item, {
+    reference: preview.reference, book: preview.book, chapter: st.chapter, verse: st.verse,
+    translation: preview.translation, text: preview.text, type: 'manual',
+    confidence: 1, story: st, verification: preview.complete ? 'verified' : 'unverified'
+  });
+  await pushVerse(candidate, false, 'manual');
 }
 
 // ===== Screen guard: an older result never replaces a newer screen =====
