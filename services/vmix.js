@@ -96,8 +96,10 @@ function modeOf(payload) {
 // Called for every screen change. notify(message) tells the operator;
 // screen() returns the current screen state (for the Camera size setting).
 function onScreen(payload, notify, screen) {
-  // a reference note is a lower third: the camera goes back to full size for it
-  const showing = payload.action === 'SHOW_VERSE' || payload.action === 'SHOW_LYRICS' || payload.action === 'SHOW_REFERENCE';
+  // Reference-only is a short overlay in Di.Verse, not a vMix scene change.
+  // Keep the current Program camera/input and any active squeeze geometry intact.
+  if (payload.action === 'SHOW_REFERENCE') return;
+  const showing = payload.action === 'SHOW_VERSE' || payload.action === 'SHOW_LYRICS';
   if (!configured()) {
     if (showing && WINDOWED.includes(modeOf(payload)) && !warnedUnset) {
       warnedUnset = true;
