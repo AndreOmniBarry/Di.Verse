@@ -1526,7 +1526,7 @@ function renderQueue() {
       return '<div class="queue-item story' + (i===selectedIndex?' selected':'') + '" onclick="selectItem(' + i + ')">' +
         '<div class="q-ref">Bible story: ' + escapeHTML(item.story.title) + '</div>' +
         '<div class="q-text" style="font-style:italic;">' + escapeHTML(item.reference) + '</div>' +
-        '<div class="q-actions"><button class="btn btn-dim" onclick="event.stopPropagation();pushReference(' + i + ')">Ref on screen</button>' +
+        '<div class="q-actions"><button class="btn btn-dim" onclick="event.stopPropagation();pushReference(' + i + ')">Reference · 10s</button>' +
         '<button class="btn btn-dim" onclick="event.stopPropagation();openPassage(' + i + ')">Open passage</button></div>' +
         '<div class="q-meta">Bible story · R = reference on screen · O = open the passage</div></div>';
     }
@@ -1539,7 +1539,7 @@ function renderQueue() {
     return '<div class="queue-item' + (i===selectedIndex?' selected':'') + (item.type==='implicit'?' implicit':'') + (item.verification==='unverified'?' unverified':'') + '" onclick="selectItem(' + i + ')">' +
       '<div class="q-ref">' + escapeHTML(item.reference) + ' <span class="q-trans">' + escapeHTML(item.translation) + '</span></div>' +
       '<div class="q-text">' + escapeHTML(DiVerseScriptureText.display(item.text).slice(0,180)) + (item.text.length>180?'...':'') + '</div>' +
-      '<div class="q-meta">' + escapeHTML(meta) + '<button class="q-ref-btn" title="Show just the reference, for note-takers (R)" onclick="event.stopPropagation();pushReference(' + i + ')">Ref</button></div></div>';
+      '<div class="q-meta">' + escapeHTML(meta) + '<button class="q-ref-btn" title="Show just the reference, for note-takers (R)" onclick="event.stopPropagation();pushReference(' + i + ')">Ref · 10s</button></div></div>';
   }).join('');
 }
 
@@ -1750,10 +1750,14 @@ async function pushReference(i) {
   var item = queue[i];
   if (!item) return;
   try {
-    var res = await broadcast({ action: 'SHOW_REFERENCE', reference: item.reference, title: item.story ? item.story.title : '', label: 'Scriptural Reference', theme: THEMES[currentTheme] });
+    // A reference card is a temporary lower-third overlay. The projection
+    // restores the previous scripture/lyrics automatically after 10 seconds.
+    var res = await broadcast({ action: 'SHOW_REFERENCE', reference: item.reference,
+      title: item.story ? item.story.title : '', label: 'Scripture Reference',
+      durationMs: 10000, theme: THEMES[currentTheme] });
     if (!res.ok) throw new Error('Push HTTP ' + res.status);
-    screenChanged(null);
-    currentVerse = null; refOnScreen = item.reference; onScreen = { type: 'reference' };
+    refOnScreen = item.reference;
+    onScreen = { type: 'reference', item: item };
     renderNowPlaying();
   } catch (err) { showAlert('Push failed: ' + err.message); }
 }
