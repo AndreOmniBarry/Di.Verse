@@ -1,8 +1,72 @@
 const express = require('express');
 const router = express.Router();
-const { getPassage, listTranslations, localTranslations, getDb } = require('../services/bibleDb');
+const { getPassage, listTranslations, localTranslations, getDb, getBookNum } = require('../services/bibleDb');
 const { validateReference, normaliseBook } = require('../services/validation');
 const { step } = require('../services/navigation');
+
+// Local story preview: prepare the complete passage for operator review without
+// calling AI or remote APIs. The reference can therefore be ready immediately;
+// text is returned only from the exact selected local translation.
+router.get('/story/passage', (req, res) => {
+  const title = String(req.query.title || '').trim().slice(0, 160);
+  const requested = String(req.query.translation || 'KJV').trim().toUpperCase();
+  const translation = /^[A-Z0-9]{1,12}$/.test(requested) ? requested : 'KJV';
+  const stories = require('../services/stories');
+  const story = stories.STORIES.find(item => item.title === title);
+  if (!story) return res.status(404).json({ error: 'Story not found in the story index.' });
+
+  const bookNum = getBookNum(story.book);
+  if (!bookNum) return res.status(422).json({ error: 'Story book is not in the local Bible structure.' });
+  const db = getDb();
+  const installed = db.prepare(
+    "SELECT COUNT(*) AS n FROM verses WHERE translation = ? AND book_num = ? AND COALESCE(substr(source, 1, 3), '') != 'ai_'"
+  ).get(translation, bookNum).n;
+  if (!installed) return res.status(404).json({
+    error: translation + ' has no local text for ' + story.book + '. Preview is not substituted with another translation.'
+  });
+
+  const chapters = db.prepare(
+    'SELECT chapter, max_verse FROM bible_structure WHERE book_num = ? AND chapter BETWEEN ? AND ? ORDER BY chapter'
+  ).all(bookNum, story.chapter, story.endChapter);
+  if (!chapters.length) return res.status(404).json({ error: 'Bible structure for this story is unavailable.' });
+
+  let expectedVerses = 0;
+  chapters.forEach(ch => {
+    const first = ch.chapter === story.chapter ? story.verse : 1;
+    const last = ch.chapter === story.endChapter ? story.endVerse : ch.max_verse;
+    expectedVerses += Math.max(0, last - first + 1);
+  });
+  const rows = db.prepare(
+    "SELECT book, chapter, verse, COALESCE(NULLIF(verse_end, 0), verse) AS verse_end, text " +
+    "FROM verses WHERE translation = ? AND book_num = ? AND chapter BETWEEN ? AND ? " +
+    "AND COALESCE(substr(source, 1, 3), '') != 'ai_' ORDER BY chapter, verse"
+  ).all(translation, bookNum, story.chapter, story.endChapter);
+
+  const superscript = n => String(n).split('').map(d => ({0:'⁰',1:'¹',2:'²',3:'³',4:'⁴',5:'⁵',6:'⁶',7:'⁷',8:'⁸',9:'⁹'}[d] || d)).join('');
+  const covered = new Set();
+  const blocks = [];
+  rows.forEach(row => {
+    const first = Math.max(row.verse, row.chapter === story.chapter ? story.verse : 1);
+    const last = Math.min(row.verse_end, row.chapter === story.endChapter ? story.endVerse : (chapters.find(c => c.chapter === row.chapter) || {}).max_verse || row.verse_end);
+    if (last < first) return;
+    for (let v = first; v <= last; v++) covered.add(row.chapter + ':' + v);
+    const marker = superscript(first) + (last > first ? '–' + superscript(last) : '');
+    blocks.push((row.chapter === story.chapter ? '' : '') + marker + '\u2009' + row.text);
+  });
+  const complete = covered.size === expectedVerses && expectedVerses > 0;
+  res.json({
+    title: story.title,
+    reference: stories.display(story),
+    book: story.book,
+    translation,
+    text: blocks.join(' '),
+    complete,
+    expectedVerses,
+    availableVerses: covered.size,
+    missingVerses: Math.max(0, expectedVerses - covered.size),
+    source: 'local'
+  });
+});
 
 router.get('/verse', async (req, res) => {
   // manual=1: the operator searched by hand and reads the result before
