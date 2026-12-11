@@ -279,7 +279,8 @@
   <section class="view" id="view-live" aria-label="Live Control">
     <div class="quick-row">
       <input type="text" id="quickRef" placeholder="A reference or the words of a verse, then Enter: rom 8 28 · jn 3:16-18 · i wish above all things that thou mayest prosper   ( / jumps here )" autocomplete="off" spellcheck="false">
-      <button class="btn btn-accent" onclick="quickGo()"><svg class="icon"><use href="/assets/icons.svg#i-play"/></svg>Show</button>
+      <button class="btn btn-dim" onclick="quickReference()" title="Show only the scripture reference for 10 seconds">Ref · 10s</button>
+      <button class="btn btn-accent" onclick="quickGo()"><svg class="icon"><use href="/assets/icons.svg#i-play"/></svg>Show passage</button>
     </div>
     <div class="card transcription-panel">
       <div class="label row" style="justify-content:space-between;">
@@ -1742,16 +1743,38 @@ async function fetchVerseFast(url, translation, onLate, opts) {
   } catch (err) { if (signal && signal.aborted) throw err; if (opts && opts.throwNetwork && err instanceof TypeError) throw err; showAlert(err.message); return null; }
 }
 
+// Manual quick-search shortcut: resolve an exact reference in the selected
+// edition, then show only its reference card for the standard 10-second slot.
+async function quickReference() {
+  var box = document.getElementById('quickRef');
+  var text = box.value.trim();
+  var m = text.match(/^([1-3]?\\s*[a-z][a-z .]*?)\\s*(\\d{1,3})(?:\\s*[:., v]\\s*(\\d{1,3})(?:\\s*[-–]\\s*(\\d{1,3}))?)?$/i);
+  if (!m) { showAlert('For Ref · 10s, enter a Bible reference such as John 3:16 or Numbers 11:10-34. For verse wording, use Show passage, then Ref on its queue card.'); return; }
+  var code = activeTranslation, ctl = new AbortController();
+  try {
+    var item = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(m[1].replace(/\\.$/, '').trim()) +
+      '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : ''), code,
+      null, { signal: ctl.signal, throwNetwork: true });
+    if (!item) return;
+    item = Object.assign({}, item, { type: 'manual', confidence: 1 });
+    addToQueue(item);
+    await pushReferenceItem(item);
+  } catch (err) { showAlert('Reference lookup failed: ' + err.message); }
+}
+
 // ===== Reference only (for note-takers) and Bible stories =====
 // "Scriptural Reference — Genesis 22:1–19" as a lower third; the passage
 // itself isn't shown. Any queue card's reference, or a story's.
 var refOnScreen = null;
 async function pushReference(i) {
   var item = queue[i];
-  if (!item) return;
+  if (item) await pushReferenceItem(item);
+}
+async function pushReferenceItem(item) {
+  if (!item || !item.reference) return;
   try {
-    // A reference card is a temporary lower-third overlay. The projection
-    // restores the previous scripture/lyrics automatically after 10 seconds.
+    // Temporary reference-only lower third; the projection restores the
+    // previous scripture/lyrics after exactly the configured ten-second slot.
     var res = await broadcast({ action: 'SHOW_REFERENCE', reference: item.reference,
       title: item.story ? item.story.title : '', label: 'Scripture Reference',
       durationMs: 10000, theme: THEMES[currentTheme] });
