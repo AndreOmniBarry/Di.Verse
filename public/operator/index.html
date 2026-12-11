@@ -1092,16 +1092,9 @@ async function manualSearch() {
     // Exact local references use the same fast, bounded cache as Bible Show.
     var data = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(book) + '&chapter=' + chapter + '&verse=' + verse + (verseEnd ? '&verseEnd=' + verseEnd : ''), requestedTranslation, function(late) {
       if (!isLatest() || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
+      // A late edition response only corrects the queued review candidate.
+      // Manual lookup never grants permission to replace what is on air.
       addLateTranslationToQueue(late, 'manual', 1);
-      // Upgrade only the exact pending fallback that is still on screen.
-      // If the operator has moved on, the queue remains corrected but the
-      // late response never takes over the newer screen.
-      if (currentVerse && currentVerse.reference === late.reference &&
-          currentVerse.pendingTranslation &&
-          baseTranslation(currentVerse.requestedTranslation) === baseTranslation(requestedTranslation) &&
-          currentVerse._screenChangeStamp === screenChangeCount) {
-        pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
-      }
     }, { signal: controller.signal, throwNetwork: true });
     if (!isCurrent()) return;
     if (!data) return;
