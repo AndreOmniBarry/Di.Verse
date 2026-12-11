@@ -128,8 +128,8 @@ async function check(name, fn) {
     });
 
     await check('the book/chapter/verse form: Enter ×3 while in flight → one request', async () => {
-      await op.evaluate(() => showView('scripture'));
       await reset();
+      await op.evaluate(() => showView('scripture'));
       behaviour = () => 600;
       await op.evaluate(() => { document.getElementById('bookInput').value = 'Exodus'; document.getElementById('chapterInput').value = '14'; document.getElementById('verseInput').value = '14'; });
       // the form sits in a collapsed panel by default: the key events go straight to its field
@@ -140,8 +140,8 @@ async function check(name, fn) {
     });
 
     await check('manual book/chapter/verse form returns the selected translation, not KJV', async () => {
-      await op.evaluate(() => showView('scripture'));
       await reset();
+      await op.evaluate(() => showView('scripture'));
       await op.evaluate(async () => {
         await loadTranslations();
         if (!translations.ASV || !translations.ASV.available) throw new Error('ASV must be installed for this test');
@@ -162,8 +162,8 @@ async function check(name, fn) {
     });
 
     await check('the manual form upgrades its queued KJV placeholder when the selected edition arrives late', async () => {
-      await op.evaluate(() => showView('scripture'));
       await reset();
+      await op.evaluate(() => showView('scripture'));
       await op.evaluate(async () => {
         await loadTranslations();
         if (!translations.ASV || !translations.ASV.available) throw new Error('ASV must be installed for this test');
@@ -190,8 +190,8 @@ async function check(name, fn) {
     });
 
     await check('recently opened verses are served from the bounded translation-aware cache', async () => {
-      await op.evaluate(() => showView('scripture'));
       await reset();
+      await op.evaluate(() => showView('scripture'));
       await op.evaluate(() => {
         document.getElementById('bookInput').value = 'John';
         document.getElementById('chapterInput').value = '3';
@@ -208,8 +208,8 @@ async function check(name, fn) {
     });
 
     await check('changing translation during a manual form lookup cannot queue stale edition text', async () => {
-      await op.evaluate(() => showView('scripture'));
       await reset();
+      await op.evaluate(() => showView('scripture'));
       await op.evaluate(async () => {
         await loadTranslations();
         if (!translations.ASV || !translations.ASV.available) throw new Error('ASV must be installed for this test');
