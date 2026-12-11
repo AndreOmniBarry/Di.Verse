@@ -310,7 +310,7 @@ function instrument() {
       const view = () => op.evaluate(() => ({ screen: currentVerse && currentVerse.reference, pushes: __pushes, queue: queue.map(q => q.reference),
         lines: [...document.querySelectorAll('#transcriptionFeed > span')].filter(e => !/sys|err|interim/.test(e.className)).map(e => e.textContent.trim()) }));
       await reset();
-      await op.evaluate(() => { __cap.mode = 'healthy'; __cap.startDelay = 0; autoPush = true; whisperAlways = false; });
+      await op.evaluate(() => { __cap.mode = 'healthy'; __cap.startDelay = 0; whisperAlways = false; });
       await startTimed();
 
       // K1: a pause mid-sentence makes Chrome finalise "and the next"; the sentence goes on
@@ -332,19 +332,21 @@ function instrument() {
       v = await view();
       check('five-word-fragment-is-not-a-command', v.screen === 'John 3:16' && v.pushes === 0 && det.finals.slice(f0).length === 1, { note: `screen ${v.screen}, pushes ${v.pushes}, sentences sent ${JSON.stringify(det.finals.slice(f0))}` });
 
-      // K2: a bare "Next." on its own (nothing follows) still moves the screen, once
-      await verse('John', 3, 16);
+      // K2: a bare "Next." on its own (nothing follows) prepares the next verse once
+      // (v1.12.2: spoken cues never move the screen; the operator does)
+      const clearQueue = () => op.evaluate(() => { queue.length = 0; renderQueue(); recentlyQueued = {}; });
+      await verse('John', 3, 16); await clearQueue();
       await op.evaluate(() => __captionScript([[0, 'next', true]]));
       await op.evaluate(() => new Promise(r => setTimeout(r, 1500)));
       v = await view();
-      check('bare-next-on-its-own-still-steps-once', v.screen === 'John 3:17' && v.pushes === 1, { note: `screen ${v.screen}, pushes ${v.pushes}` });
+      check('bare-next-on-its-own-prepares-once', v.screen === 'John 3:16' && v.pushes === 0 && v.queue.filter(q => q === 'John 3:17').length === 1, { note: `screen ${v.screen}, pushes ${v.pushes}, queue ${JSON.stringify(v.queue.slice(0, 3))}` });
 
-      // K3: an unambiguous short command acts at once even when speech carries on
-      await verse('John', 3, 16);
+      // K3: an unambiguous short command is acted on at once (prepared) even when speech carries on
+      await verse('John', 3, 16); await clearQueue();
       await op.evaluate(() => __captionScript([[0, 'next verse', true], [300, 'now look at this', false], [300, 'now look at this with me', true]]));
       await op.evaluate(() => new Promise(r => setTimeout(r, 1500)));
       v = await view();
-      check('short-unambiguous-command-steps-once', v.screen === 'John 3:17' && v.pushes === 1, { note: `screen ${v.screen}, pushes ${v.pushes}` });
+      check('short-unambiguous-command-prepares-once', v.screen === 'John 3:16' && v.pushes === 0 && v.queue.filter(q => q === 'John 3:17').length === 1, { note: `screen ${v.screen}, pushes ${v.pushes}, queue ${JSON.stringify(v.queue.slice(0, 3))}` });
 
       // K4: a reference split over two caption finals is found once
       await verse('John', 3, 16);
@@ -352,7 +354,7 @@ function instrument() {
       await op.evaluate(() => __captionScript([[0, 'turn to Romans', true], [400, 'chapter 8 verse 28', true]]));
       await op.evaluate(() => new Promise(r => setTimeout(r, 1500)));
       v = await view();
-      check('split-reference-found-once', v.screen === 'Romans 8:28' && v.pushes === 1, { note: `screen ${v.screen}, pushes ${v.pushes}, queue ${JSON.stringify(v.queue.slice(0, 3))}` });
+      check('split-reference-found-once', v.screen === 'John 3:16' && v.pushes === 0 && v.queue.filter(q => q === 'Romans 8:28').length === 1, { note: `screen ${v.screen}, pushes ${v.pushes}, queue ${JSON.stringify(v.queue.slice(0, 3))}` });
 
       // K5: Chrome ends recognition mid-speech and takes 1.5 s to listen again;
       // the audio it missed must still reach Whisper (as a check: no cue repeats)
@@ -882,17 +884,25 @@ function instrument() {
       // Wait for the actual push request instead of assuming detection and the
       // browser event loop always finish within 2.5 s. Under parallel CI load,
       // the request can legitimately arrive later even when the pipeline works.
+      // v1.12.2: the spoken reference is prepared, never pushed by speech.
+      await op.evaluate(() => { queue.length = 0; renderQueue(); recentlyQueued = {}; lastScreenChange = Date.now() - 60000; });
+      await op.evaluate(() => __caption('turn with me to Ephesians 2:8', true));
+      const prepared = await op.waitForFunction(() => queue.some(q => q.reference === 'Ephesians 2:8'), null, { timeout: 10000 }).then(() => true, () => false);
+      await wait(1500);   // a window in which an automatic push would have arrived
+      const pushesBySpeech = spokenPushes.length;
+      const cards = await op.evaluate(() => queue.filter(q => q.reference === 'Ephesians 2:8').length);
+      check('spoken-reference-prepared-not-pushed', prepared && pushesBySpeech === 0 && cards === 1,
+        { note: `prepared: ${prepared}; cards: ${cards}; SHOW_VERSE requests from speech: ${JSON.stringify(spokenPushes)}` });
+      // the operator authorises it: exactly one push, from the queue card
       const pushSeen = op.waitForRequest(request => {
         if (request.method() !== 'POST' || request.url().indexOf('/api/push') < 0) return false;
         try { return JSON.parse(request.postData() || '{}').action === 'SHOW_VERSE'; } catch (e) { return false; }
       }, { timeout: 10000 }).then(() => true, () => false);
-      await op.evaluate(() => { autoPush = true; queue.length = 0; renderQueue(); recentlyQueued = {}; lastScreenChange = Date.now() - 60000; });
-      await op.evaluate(() => __caption('turn with me to Ephesians 2:8', true));
+      await op.evaluate(async () => { await pushQueuePassage(queue.findIndex(q => q.reference === 'Ephesians 2:8')); });
       const pushReceived = await pushSeen;
-      // Keep a short duplicate-observation window after the first push.
       if (pushReceived) await wait(500);
       op.off('request', observeSpokenPush);
-      check('spoken-reference-pushed-once-not-replaced', pushReceived && spokenPushes.length === 1 && spokenPushes[0].ref === 'Ephesians 2:8',
+      check('operator-push-of-spoken-reference-once', pushReceived && spokenPushes.length === 1 && spokenPushes[0].ref === 'Ephesians 2:8' && spokenPushes[0].why === 'queue',
         { note: `push received: ${pushReceived}; SHOW_VERSE requests: ${JSON.stringify(spokenPushes)}` });
 
       const projectionPainted = await scr.waitForFunction(
@@ -903,7 +913,7 @@ function instrument() {
       const renderedEphesians = projectionPainted
         ? await scr.evaluate(() => (window.__seen || []).find(x => x.ref === 'Ephesians 2:8') || null)
         : null;
-      check('spoken-reference-rendered-on-projection', !!renderedEphesians, {
+      check('approved-spoken-reference-rendered-on-projection', !!renderedEphesians, {
         timing: renderedEphesians ? { pushToPaintMs: renderedEphesians.at - (spokenPushes[0] && spokenPushes[0].at || 0) } : undefined,
         note: renderedEphesians ? 'Ephesians 2:8 observed in the projection DOM' : 'Ephesians 2:8 was not observed in the projection DOM within 6 s'
       });
@@ -914,11 +924,11 @@ function instrument() {
       }, traceId, { timeout: 6000 }).then(() => true, () => false) : false;
       const tlog2 = await op.evaluate(() => DiVerseTraceLog());
       const sp = traceId ? tlog2.find(t => t.id === traceId) : null;
-      const st = sp && sp.stagesMs, order = st && ['heard', 'transcribed', 'detectSent', 'detected', 'pushStart', 'pushAck'];
+      const st = sp && sp.stagesMs, order = st && ['pushStart', 'pushAck'];
       const ordered = !!st && order.every(k => typeof st[k] === 'number') && order.every((k, i) => i === 0 || st[k] >= st[order[i - 1]]);
-      check('trace-speech-to-painted', ordered && traceAcknowledged && !!renderedEphesians,
+      check('trace-review-push-to-painted', ordered && traceAcknowledged && !!renderedEphesians,
         { timing: st ? Object.assign({}, st, { painted: sp.screens[0] && sp.screens[0].afterSpeechMs }) : undefined,
-          note: sp ? `stages ${JSON.stringify(st)}, ${sp.screens.length} screen ack(s), projection rendered: ${!!renderedEphesians}, ack wait: ${traceAcknowledged}` : 'no matching speech trace' });
+          note: sp ? `stages ${JSON.stringify(st)}, ${sp.screens.length} screen ack(s), projection rendered: ${!!renderedEphesians}, ack wait: ${traceAcknowledged}` : 'no matching push trace' });
       const blob = JSON.stringify(tlog2) + JSON.stringify(await scr.evaluate(() => DiVerseRenderLog()));
       check('trace-holds-no-wording', !/Ephesians|Psalms|turn with me|grace/i.test(blob), { note: `${blob.length} bytes of trace data, ids and milliseconds only` });
       record('trace-e2e-report', 'INFO', { timing: await op.evaluate(() => { const r = DiVerseLatencyReport(), o = {}; Object.keys(r).filter(k => k.indexOf('e2e.') === 0).forEach(k => o[k] = r[k]); return o; }) });

@@ -21,6 +21,8 @@ is already in `691d653`, in an equal or stricter form, and RC tests cover it.
 `public/operator/index.html`, `handleDetection()`. A result with
 `stale: true`:
 
+> **Superseded in v1.12.2:** auto-push was removed completely. There is no auto-push control, state, saved preference or server `autoPushEligible` flag; every detection (explicit, implied, story, AI, spoken cue or edition request) only enters the operator review queue, and only an explicit operator action projects. The text below is kept as history.
+
 - is never auto-pushed (`!detection.stale && autoPush …`, line 1535);
 - never switches the translation (line 1512);
 - never re-listens (line 1485);

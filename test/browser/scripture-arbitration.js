@@ -1,8 +1,8 @@
 // Browser check: the Operator page acts on the server's reference arbitration.
 // Through the page's own detectScripture/handleDetection, against the real
 // /api/detect:
-//  · auto-push happens only for a result the server marks autoPushEligible
-//    (one reference, named, final, current speech that corrects nothing);
+//  · there is no auto-push: every detection, even one reference named in
+//    final, current speech, waits in the queue for the operator;
 //  · interim captions, several references, quotes and corrections wait in
 //    the queue;
 //  · a rejected reference's spoken queue card is removed, a typed one stays;
@@ -41,18 +41,19 @@ async function check(name, fn) {
     const op = await b.newPage({ viewport: { width: 1440, height: 900 } });
     const errs = []; op.on('pageerror', e => errs.push(e.message));
     await op.goto(BASE + '/operator'); await op.waitForTimeout(800);
-    assert.equal(await op.evaluate(() => autoPush), false, 'auto-push is off by default');
+    assert.equal(await op.evaluate(() => typeof autoPush), 'undefined', 'auto-push no longer exists');
+    assert.equal(await op.$('#autoPushToggle'), null, 'no auto-push control');
 
     let utt = 100;
     // a fresh listening session, an empty queue, nothing on screen
-    const fresh = async (auto) => {
-      await op.evaluate(async (auto) => {
+    const fresh = async () => {
+      await op.evaluate(async () => {
         await fetch('/api/detect/reset', { method: 'POST' });
         await fetch('/api/clear', { method: 'POST' }).catch(() => {});
-        isListening = true; autoPush = auto; queue.length = 0; recentlyQueued = {}; pendingSpoken = null; renderQueue();
+        isListening = true; queue.length = 0; recentlyQueued = {}; pendingSpoken = null; renderQueue();
         document.getElementById('alertContainer').innerHTML = '';
         lastScreenChange = Date.now() - 60000; currentVerse = null;
-      }, auto);
+      });
     };
     const say = (text, opts = {}) => op.evaluate(([text, u, opts]) =>
       detectScripture(text, '', activeTranslation, sessionId, true, Object.assign({ utt: u, via: 'captions', heardAt: Date.now() }, opts)), [text, utt++, opts]);
@@ -64,15 +65,29 @@ async function check(name, fn) {
     }));
     const settle = () => op.waitForTimeout(250);
 
-    await check('a single reference named in final speech is auto-pushed (auto-push on)', async () => {
-      await fresh(true);
+    await check('a single reference named in final speech is queued for review, never projected', async () => {
+      await fresh();
       await say('Turn to John 3:16.'); await settle();
       const s = await state();
-      assert.equal(s.screen, 'John 3:16', JSON.stringify(s));
+      assert.equal(s.screen, null, JSON.stringify(s));
+      assert.ok(s.queue.includes('John 3:16'), JSON.stringify(s));
+    });
+
+    await check('even a forged "eligible" parser result at 99% is only queued', async () => {
+      await fresh();
+      const verse = await (await fetch(BASE + '/api/verse?book=Romans&chapter=8&verse=28&translation=KJV')).json();
+      await op.evaluate(async ([v, u]) => {
+        await handleDetection({ type: 'explicit', verseData: v, confidence: 0.99, source: 'parser', intent: 'cited',
+          autoPushEligible: true, verification: 'verified' }, { utt: u, via: 'captions', heardAt: Date.now() });
+      }, [verse, utt++]);
+      await settle();
+      const s = await state();
+      assert.equal(s.screen, null, JSON.stringify(s));
+      assert.ok(s.queue.includes('Romans 8:28'), JSON.stringify(s));
     });
 
     await check('an exact quotation is never auto-pushed, even at high confidence', async () => {
-      await fresh(true);
+      await fresh();
       const verse = await (await fetch(BASE + '/api/verse?book=John&chapter=3&verse=16&translation=KJV')).json();
       await op.evaluate(async ([v, u]) => {
         await handleDetection({
@@ -87,7 +102,7 @@ async function check(name, fn) {
     });
 
     await check('an interim caption is never auto-pushed; it waits in the queue', async () => {
-      await fresh(true);
+      await fresh();
       await say('Turn to Romans 8:28', { interim: true, via: undefined }); await settle();
       const s = await state();
       assert.equal(s.screen, null, JSON.stringify(s));
@@ -95,7 +110,7 @@ async function check(name, fn) {
     });
 
     await check('two references in one breath: both queued in spoken order, neither auto-pushed', async () => {
-      await fresh(true);
+      await fresh();
       await say('Romans 8:28 and Philippians 4:13.'); await settle();
       const s = await state();
       assert.equal(s.screen, null, JSON.stringify(s));
@@ -103,7 +118,7 @@ async function check(name, fn) {
     });
 
     await check('a correction: the replacement is queued, not auto-pushed; the rejected never appear', async () => {
-      await fresh(true);
+      await fresh();
       await say('That is not correct. Malachi 3:8 is not the passage. Hebrews 7:3 is also wrong. The correct passage is Revelation 1:6.'); await settle();
       const s = await state();
       assert.equal(s.screen, null, 'speech that corrects itself waits for the operator ' + JSON.stringify(s));
@@ -111,7 +126,7 @@ async function check(name, fn) {
     });
 
     await check('"that is not the passage" in the next sentence removes the spoken card; a typed card stays', async () => {
-      await fresh(false);
+      await fresh();
       await say('Turn with me to Malachi 3:8.'); await settle();
       await op.evaluate(async () => {
         const v = await (await fetch('/api/verse?book=Hebrews&chapter=7&verse=3&translation=KJV')).json();
@@ -130,8 +145,11 @@ async function check(name, fn) {
     });
 
     await check('a rejected reference already on screen: alert, screen left for the operator', async () => {
-      await fresh(true);
+      await fresh();
       await say('Turn to John 3:17.'); await settle();
+      assert.equal((await state()).screen, null, 'queued, not projected');
+      await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")');   // the operator projects it
+      await settle();
       assert.equal((await state()).screen, 'John 3:17');
       await say('John 3:17 is not the passage.'); await settle();
       const s = await state();
@@ -140,7 +158,7 @@ async function check(name, fn) {
     });
 
     await check('a late result for earlier words cannot bring a rejected reference back', async () => {
-      await fresh(false);
+      await fresh();
       const t = Date.now();
       await say('John 3:16 is not the passage, it is John 3:17.', { heardAt: t + 5000 }); await settle();
       await say('Turn to John 3:16.', { heardAt: t, via: 'whisper' }); await settle();

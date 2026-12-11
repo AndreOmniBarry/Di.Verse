@@ -471,7 +471,7 @@
         <label class="switch" title="Off: Whisper runs only when Chrome captions miss a sentence. On: send every speech chunk to Whisper as well and display its independent transcript for comparison; this uses more transcription quota.">
           <input type="checkbox" id="whisperToggle" onchange="whisperAlways = this.checked; savePref('whisperAlways', this.checked ? '1' : '')"> Whisper double-check
         </label>
-        <div class="hint">Auto-push sits next to Push in the program column, so it is always in reach.</div>
+        <div class="hint">Detected scripture always waits in the queue: nothing goes on screen until you choose Reference · 10s, Full passage or Push.</div>
       </div>
       <div class="card">
         <div class="label">System</div>
@@ -525,9 +525,6 @@
   </div>
   <div id="alertContainer"></div>
   <div class="bottom">
-    <label class="switch" title="Off by default and every time the page opens: detected scripture waits in the queue for your review. Ticking this authorises auto-push of explicit, verified references (93% or higher) for this session only.">
-      <input type="checkbox" id="autoPushToggle" onchange="autoPush = this.checked"> Auto-push confident matches (this session only)
-    </label>
     <div class="push-row">
       <button class="btn btn-accent push" onclick="pushSelected()">PUSH TO SCREEN</button>
       <button class="btn btn-dim" id="listenBtn" onclick="toggleListening()">Start</button>
@@ -569,19 +566,10 @@ var lastHeartbeat = Date.now();
 var currentFontSize = 0; // relative offset in px sent to projection
 var apiFailCount = 0;
 var isOffline = false;
-var autoPush = false;
-var AUTO_PUSH_MIN_CONFIDENCE = 0.93;
-// Defence in depth: only a final, validated, explicitly cited parser result
-// may auto-project. Implicit, quote, finder, AI and story results stay queued.
-function mayAutoPush(detection, item) {
-  return !!(detection && item && detection.type === 'explicit' &&
-    detection.autoPushEligible === true && !detection.stale &&
-    detection.source === 'parser' &&
-    (detection.intent === 'cited' || detection.intent === 'assembled') &&
-    !detection.also && !detection.candidates &&
-    item.type === 'explicit' && item.verification !== 'unverified' &&
-    Number(item.confidence) >= AUTO_PUSH_MIN_CONFIDENCE);
-}
+// There is no auto-push. Every detection — explicit, implied, story, AI,
+// spoken navigation — is prepared in the review queue, and only an explicit
+// operator action (Reference · 10s, Full passage, Open from start, Push,
+// Next / Previous) changes what is projected.
 var whisperAlways = false; // see "Whisper double-check"
 var activeUsesCustomAudioInput = false;
 var remoteAudioBridgeConnected = false;
@@ -941,9 +929,9 @@ function setTranslation(code, fromSpeech) {
 }
 
 // Spoken translation change. The verse on screen (with its range) is fetched
-// in the new translation and re-shown, so Now Playing and the projection
-// change, not just the dropdown. Nothing changes unless the real text of that
-// translation arrives: no KJV stand-in under another name. A newer request
+// in the new translation and prepared as a queue card for the operator — the
+// screen itself is never changed by speech. Nothing is prepared unless the
+// real text of that translation arrives: no KJV stand-in under another name. A newer request
 // always wins over an older one still loading, and if the screen moves on
 // while it loads, the new translation applies from the next verse.
 var switchSeq = 0, switchingTo = null, switchStatusTimer = null;
@@ -1028,7 +1016,10 @@ async function switchTranslation(code) {
       appendTranscription('[ ' + code + ' ready — the screen moved on, so it applies from the next verse ]', false, true);
       return;
     }
-    await pushVerse(Object.assign({}, data, { type: 'explicit', confidence: 1, source: 'translation' }), true, 'translation');
+    // Prepared, not projected: the operator reviews the new wording and
+    // chooses Full passage (or Reference · 10s) to put it on air.
+    addToQueue(Object.assign({}, data, { type: 'explicit', confidence: 1, source: 'translation', note: 'spoken edition request — review, then Full passage' }));
+    appendTranscription('[ ' + data.reference + ' ready in ' + code + ' — choose Full passage to show it ]', false, true);
   } finally {
     if (mine === switchSeq) {
       switchingTo = null;
@@ -1530,7 +1521,7 @@ function surety(item) {
 function addToQueue(item) {
   var key = item.reference + '|' + item.translation, prev = recentlyQueued[key];
   // 8 s: long enough for captions and Whisper reporting the same words; the
-  // screen guard (holdBack) handles anything later
+  // a later repeat simply stays as the one card already queued
   // (and only while the screen hasn't since been changed by something else —
   // after a clear, the preacher saying it again must show it)
   var screenMovedSince = prev && lastScreenChange > prev.t && lastScreenRef !== item.reference;
@@ -1893,14 +1884,11 @@ async function openPassage(i) {
   await pushVerse(Object.assign({}, v, { type: 'manual', confidence: 1, story: st }), false, 'manual');
 }
 
-// ===== Screen guard: an older result never replaces a newer screen =====
-// Several listening paths report on the same speech — live words, the
-// finished sentence, Whisper's double-check, the AI window — and some answer
-// seconds later about speech that's already past. Every result carries the
-// time its words were heard (heardAt); it may only change the screen if the
-// screen hasn't changed since. A verse shown in the last 10 minutes isn't
-// brought back by a quote, paraphrase or AI match — only by naming it again.
-// Anything held back goes to the queue, so nothing is lost.
+// ===== Screen state =====
+// Speech never changes the screen: every listening path (live words, the
+// finished sentence, Whisper's double-check, the AI window) only prepares
+// queue cards. These track the last operator screen change so late spoken
+// cues and edition requests can tell whether they still refer to it.
 var lastScreenChange = 0, lastScreenRef = null, shownAt = {}, readingUntil = 0;
 // The reference the preacher last named that is waiting in the queue rather
 // than on screen (queue-first, or held back). A spoken edition request ("in the
@@ -1913,40 +1901,11 @@ function screenChanged(reference) {
   if (reference) shownAt[reference] = Date.now();
   for (var r in shownAt) if (Date.now() - shownAt[r] > 3600000) delete shownAt[r];
 }
-// Why not to push automatically (null = fine to push)
-function holdBack(item, source, heardAt) {
-  if (currentVerse && currentVerse.reference === item.reference && baseTranslation(currentVerse.translation) === baseTranslation(item.translation)) return 'already on screen';
-  if (heardAt && heardAt < lastScreenChange) return 'the screen changed after these words were heard';
-  if (Date.now() < readingUntil && source !== 'parser' && source !== 'cue') return 'the verse on screen is being read';
-  var since = shownAt[item.reference] ? Date.now() - shownAt[item.reference] : Infinity;
-  var named = source === 'parser' || source === 'cue';   // the preacher said it (again): always allowed
-  if (!named && since < 600000) return 'shown in the last 10 minutes — say it again to bring it back';
-  return null;
-}
-
-// Whisper re-hearing audio the captions already wrote (double-check, caption-
-// gap check, listening harder) is a second opinion on the same sentence. If
-// the captions put a verse up from that sentence and Whisper reads a different
-// one, the two disagree: the screen keeps the captions' verse and Whisper's
-// reading waits in the queue (2 December: Isaiah 59:19 -> 59:9 and Hebrews
-// 12:7 -> 1 Timothy 2:7 went up on their own). A reference the captions did
-// not put up from that audio is unaffected.
-var lastSpeechPush = null; // { reference, heardAt } of the last verse speech put up
-function noteSpeechPush(reference, heardAt) { lastSpeechPush = { reference: reference, heardAt: heardAt || Date.now() }; }
-function rehearConflict(item, meta) {
-  var p = lastSpeechPush;
-  if (!meta || !meta.recheck || !p || !meta.audioFrom || !meta.heardAt) return null;
-  if (p.reference === item.reference || !currentVerse || currentVerse.reference !== p.reference) return null;
-  // the captions' sentence was heard during this audio (its final is sent up to ~2 s after the audio ends)
-  if (p.heardAt < meta.audioFrom || p.heardAt > meta.heardAt + 2500) return null;
-  return 'the captions showed ' + p.reference + ' for the same words';
-}
-
 // ===== Push =====
 // What the screens show right now, so a mode change can re-show it
 var onScreen = null; // { type: 'verse', item } | { type: 'slide', index }
 
-// why: auto | cue | queue | step | manual | mode | upgrade — for the session report
+// why: queue | step | manual | mode | upgrade | translation — for the session report
 // ===== End-to-end trace (speech → detection → push → each screen painted) =====
 // One id per spoken result (or per manual push), carried with the push to the
 // screens; each screen acknowledges once painted. Timestamps are this page's
@@ -2013,7 +1972,7 @@ function cancelPendingSteps() {
 async function pushVerse(item, sameVerse, why, trace) {
   if (why !== 'step' && why !== 'upgrade' && why !== 'mode') cancelPendingSteps();
   if (followSinger && !sameVerse) { setFollow(false); noteOnce('Follow the singer paused while a verse is on screen — tick it again for the next song.'); }
-  if (!trace) trace = newTrace(why === 'auto' || why === 'cue' ? 'speech' : 'manual');
+  if (!trace) trace = newTrace('manual');   // every push is an operator action
   else if (!trace.id) { var reg = newTrace(trace.origin, trace.t); trace = reg; }
   trace.t.pushStart = Date.now();
   try {
@@ -2024,8 +1983,8 @@ async function pushVerse(item, sameVerse, why, trace) {
       listening: isListening,
       detected: item.type !== 'manual',
       // for the session report: which listening path heard it and what read it (labels only)
-      via: why === 'auto' || why === 'cue' ? (item.heardVia || undefined) : undefined,
-      source: why === 'auto' || why === 'cue' ? (item.source || undefined) : undefined,
+      via: item.type !== 'manual' ? (item.heardVia || undefined) : undefined,
+      source: item.type !== 'manual' ? (item.source || undefined) : undefined,
       verse: { reference: item.reference, translation: item.translation, requestedTranslation: item.requestedTranslation,
                fallback: !!item.fallback, text: item.text, displayMode: displayMode,
                book: item.book, chapter: item.chapter, verse: item.verse, verseEnd: item.verseEnd },
@@ -2137,13 +2096,9 @@ async function handleDetection(detection, meta) {
     var v = detection.verseData;
     // the finished sentence repeats what was already caught mid-sentence;
     // if the first reference is done, the next new one in it takes its place
-    // promote: this utterance's interim caption queued the verse; the finished
-    // sentence, judged eligible, may now put it up (once)
-    var promote = false;
     if (meta.utt != null) {
       var seenInUtt = handledInUtt[meta.utt] || (handledInUtt[meta.utt] = {});
-      if (seenInUtt[v.reference] === 'queued' && detection.autoPushEligible === true && !detection.stale) promote = true;
-      else if (seenInUtt[v.reference]) {
+      if (seenInUtt[v.reference]) {
         var next = (detection.also || []).filter(function(d) { return !seenInUtt[d.reference]; });
         if (!next.length) return;
         v = next[0];
@@ -2155,28 +2110,22 @@ async function handleDetection(detection, meta) {
       [v].concat(detection.also || []).forEach(function(d) { if (spoken.indexOf(d.reference) < 0) spoken.push(d.reference); });
     }
     var item = Object.assign({}, v, { confidence: detection.confidence || 0.9, type: 'explicit', source: detection.source || v.source, textSource: v.source, heardVia: meta.via || undefined });
-    // a re-hearing that disagrees with the captions' verse on screen: queued, and
-    // not what a following edition request refers to (that is the verse on screen)
-    var rehear = rehearConflict(item, meta);
     // "Genesis 4:3 TPT": that translation, now real text is in hand, carries on for the next verses
     var said = detection.reference && detection.reference.translation;
     if (!detection.stale && said && said !== activeTranslation && !v.fallback && baseTranslation(v.translation) === said && translations[said] && translations[said].available) {
       adoptTranslation(said);
       appendTranscription('[ Translation: ' + said + ' ]', false, true);
     }
-    // Queued once even though live captions and Whisper both hear it
-    if (promote) {
-      if (autoPush && mayAutoPush(detection, item) && !(currentVerse && currentVerse.reference === v.reference)) {
-        var whyP = holdBack(item, detection.source, meta.heardAt) || rehear;
-        if (whyP) appendTranscription('[ ' + v.reference + ' in the queue — ' + whyP + ' ]', false, true);
-        else { noteSpeechPush(item.reference, meta.heardAt); await pushVerse(item, false, 'auto', meta.trace); }
-      }
-      return;
-    }
+    // Every detection goes to the review queue (once, even though live captions
+    // and Whisper both hear it). Nothing here changes the screen.
     if (addToQueue(item)) {
       // named outright by the preacher: what a following edition request refers to
-      // (a push below changes the screen, which retires it again)
-      if (!detection.stale && !rehear && /^(parser|attention)$/.test(detection.source || '') && v.book && v.chapter && v.verse)
+      // (the operator projecting anything changes the screen, which retires it again)
+      // A Whisper re-hearing of audio the captions already wrote that disagrees
+      // with the verse on screen is a second opinion, not a new instruction:
+      // a following edition request still refers to the verse on screen.
+      var rehearDisagrees = !!(meta.recheck && currentVerse && currentVerse.reference !== v.reference);
+      if (!detection.stale && !rehearDisagrees && /^(parser|attention)$/.test(detection.source || '') && v.book && v.chapter && v.verse)
         pendingSpoken = { reference: v.reference, book: v.book, chapter: v.chapter, verse: v.verse, verseEnd: v.verseEnd, screenCount: screenChangeCount };
       appendTranscription(v.reference, true);
       if (detection.stale) appendTranscription('[ Earlier speech result — kept in the queue for review; it will not change the live screen or translation. ]', false, true);
@@ -2191,13 +2140,7 @@ async function handleDetection(detection, meta) {
       // (also when the server read a reference in that window with the parser:
       // it may be an older one that was already shown, e.g. John 3:16 before Ephesians 2:8)
       else if (meta.aiWindow || !/^(parser|quote|finder|attention)$/.test(detection.source || '')) appendTranscription('[ ' + v.reference + ' — AI suggestion, in the queue ]', false, true);
-      // auto-push only for what the server judged eligible: one reference,
-      // named outright, in final, current speech that corrects nothing
-      else if (autoPush && mayAutoPush(detection, item)) {
-        var why = holdBack(item, detection.source, meta.heardAt) || rehear;
-        if (why) appendTranscription('[ ' + v.reference + ' in the queue — ' + why + ' ]', false, true);
-        else { noteSpeechPush(item.reference, meta.heardAt); await pushVerse(item, false, 'auto', meta.trace); }
-      }
+      else appendTranscription('[ ' + v.reference + ' ready for review — choose Reference · 10s or Full passage ]', false, true);
     }
   }
 
@@ -2283,9 +2226,9 @@ async function handleDetection(detection, meta) {
     }
     appendTranscription('[ "' + said + '" → ' + nav.reference + ' ]', false, true);
     if (meta.heardAt && meta.heardAt < lastScreenChange) { appendTranscription('[ "' + said + '" ignored — the screen changed after it was said ]', false, true); return; }
-    var cueConflict = rehearConflict(nav, meta);
-    if (cueConflict) { addToQueue(nav); appendTranscription('[ ' + nav.reference + ' in the queue — ' + cueConflict + ' ]', false, true); return; }
-    if (autoPush) { noteSpeechPush(nav.reference, meta.heardAt); await pushVerse(nav, false, 'cue', meta.trace); } else addToQueue(nav);
+    // A spoken cue prepares the target verse; the operator projects it
+    // (Full passage on its card, or Next / Previous).
+    if (addToQueue(nav)) appendTranscription('[ ' + nav.reference + ' ready for review — spoken cues never change the screen by themselves ]', false, true);
     return;
   }
 
@@ -3452,10 +3395,9 @@ var base64 = btoa(binary);
   document.getElementById('cameraSelect').value = loadPref('camera') || '20';
     if (loadPref('mode')) setMode(loadPref('mode'));
     if (loadPref('whisperAlways')) { whisperAlways = true; document.getElementById('whisperToggle').checked = true; }
-    // Detected scripture is never projected without operator authorisation:
-    // auto-push is not remembered between sessions, it must be armed each time.
-    autoPush = false; savePref('autoPush', '');
-    document.getElementById('autoPushToggle').checked = false;
+    // Auto-push no longer exists. Remove the setting older builds stored so
+    // nothing can read it back.
+    try { localStorage.removeItem('diverse.autoPush'); } catch (e) {}
     refreshAudioInputs();
   }
   

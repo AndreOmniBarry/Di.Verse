@@ -37,6 +37,8 @@ Inputs reviewed: `docs/reliability/INVENTORY.md` and `ARBITRATION_RECONCILIATION
 
 Details for each area are in `P0_SCRIPTURE_ACCURACY.md`, `P1_MANUAL_LOOKUP.md`, `P1_TRANSLATION_SWITCH.md`, `P1_PROJECTION.md` and `P1_AUDIO_AI.md`.
 
+> **Superseded in v1.12.2:** auto-push was removed completely. There is no auto-push control, state, saved preference or server `autoPushEligible` flag; every detection (explicit, implied, story, AI, spoken cue or edition request) only enters the operator review queue, and only an explicit operator action projects. The text below is kept as history.
+
 | Area | Root cause | Fix |
 |---|---|---|
 | Rejected or corrected references shown | The first parsed reference became the answer; nothing read what was said *about* a reference. | `services/intent.js` classifies each reference from the words around it (cited, rejected, corrected, mentioned, uncertain). Only cited references are actionable. |

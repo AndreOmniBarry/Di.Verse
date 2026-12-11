@@ -29,26 +29,27 @@ const results = [];
   // Whisper, simulated: the second listen hears the reference clearly
   await op.route('**/api/transcribe', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: 'turn with me to Romans 8:28', provider: 'groq' }) }));
   await op.goto('http://localhost:3983/operator'); await op.waitForTimeout(800);
-  await op.evaluate(() => { isListening = true; whisperReady = true; autoPush = true; }); // auto-push is opt-in since v1.11.1
+  await op.evaluate(() => { isListening = true; whisperReady = true; }); // no auto-push since v1.12.2: speech only prepares queue cards
   let utt = 100;
   // saidFrom: when the caption sentence began (its first caption result), as onCaptionFinal sends it
   const final = (t, saidFrom) => op.evaluate(([t, u, from]) => { appendTranscription(t); transcriptionContext.push(t); if (transcriptionContext.length > 3) transcriptionContext.shift();
     return detectScripture(t, transcriptionContext.slice(0, -1).join(' '), activeTranslation, sessionId, true, { utt: u, via: 'captions', saidFrom: from || 0 }); }, [t, utt++, saidFrom || 0]);
   const interim = t => op.evaluate(([t, u]) => detectScripture(t.split(/\s+/).slice(-14).join(' '), '', activeTranslation, sessionId, true, { interim: true, utt: u }), [t, utt]);
-  const step = async (label, want) => { await op.waitForTimeout(700); const now = shown[shown.length - 1] || '(none)'; console.log(label.padEnd(60), '→', now); results.push([label, now, want]); };
+  const step = async (label, want, queued) => { await op.waitForTimeout(700); const now = shown[shown.length - 1] || '(none)'; console.log(label.padEnd(60), '→', now); results.push([label, now, want]);
+    if (queued) { const has = await op.evaluate(r => queue.some(q => q.reference === r), queued); results.push([label + ' — ' + queued + ' prepared in the queue', has ? 'yes' : 'no', 'yes']); } };
 
   console.log('— Reading through —');
   await op.fill('#quickRef', 'mark 9 9'); await op.press('#quickRef', 'Enter'); await op.waitForFunction(() => queue.length > 0, null, { timeout: 4000 }); await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")'); await step('operator shows Mark 9:9', 'Mark 9:9');
   await interim('and as they came down from the mountain he charged them'); await step('reading it aloud (mid-sentence)', 'Mark 9:9');
   await final('and as they came down from the mountain Jesus charged them saying tell the vision to no man'); await step('reading with Matthew 17:9\'s wording', 'Mark 9:9');
   await final('till the son of man were risen from the dead'); await step('finishing the verse', 'Mark 9:9');
-  await final('and they kept that saying with themselves questioning one with another'); await step('reading on into verse 10', 'Mark 9:10');
-  await final('and they asked him saying why say the scribes that Elias must first come'); await step('…and verse 11', 'Mark 9:11');
-  await final('so church Jesus wanted them to wait'); await step('back to preaching', 'Mark 9:11');
+  await final('and they kept that saying with themselves questioning one with another'); await step('reading on into verse 10', 'Mark 9:9', 'Mark 9:10');
+  await final('and they asked him saying why say the scribes that Elias must first come'); await step('…and verse 11', 'Mark 9:9', 'Mark 9:11');
+  await final('so church Jesus wanted them to wait'); await step('back to preaching', 'Mark 9:9');
 
   console.log('— Book now, numbers next —');
-  await final('let us turn with me to the book of Romans'); await step('"let us turn with me to the book of Romans"', 'Mark 9:11');
-  await final('chapter eight verse twenty eight'); await step('"chapter eight verse twenty eight"', 'Romans 8:28');
+  await final('let us turn with me to the book of Romans'); await step('"let us turn with me to the book of Romans"', 'Mark 9:9');
+  await final('chapter eight verse twenty eight'); await step('"chapter eight verse twenty eight"', 'Mark 9:9', 'Romans 8:28');
 
   console.log('— Listening again —');
   // Clear through the Operator itself, not the bare endpoint: this also resets
@@ -65,15 +66,16 @@ const results = [];
   // The second transcription is asynchronous: wait for the focus pass and its
   // verse lookup/push, rather than assuming it completes inside the 700 ms
   // caption-check window used by the other steps.
-  await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Romans 8:28', { timeout: 5000 }).catch(() => {});
+  await op.evaluate(() => { queue.length = 0; recentlyQueued = {}; handledInUtt = {}; renderQueue(); });
+  await op.waitForFunction(() => queue.some(q => q.reference === 'Romans 8:28'), null, { timeout: 5000 }).catch(() => {});
   const focusState = await op.evaluate(() => ({
     current: currentVerse && currentVerse.reference,
     onScreen: onScreen && onScreen.item && onScreen.item.reference,
-    autoPush, queue: queue.map(q => ({ reference: q.reference, source: q.source, confidence: q.confidence, type: q.type })),
+    queue: queue.map(q => ({ reference: q.reference, source: q.source, confidence: q.confidence, type: q.type })),
     transcript: [...document.querySelectorAll('#transcriptionFeed .sys')].map(e => e.textContent).filter(t => /listened again|Romans 8:28|queue|ignored|failed/i.test(t)).slice(-8)
   }));
   console.log('   focus result:', JSON.stringify(focusState));
-  await step('captions garble the numbers: "Romans ate twenty ate"', 'Romans 8:28');
+  await step('captions garble the numbers: "Romans ate twenty ate"', '(none)', 'Romans 8:28');
   const again = await op.evaluate(() => [...document.querySelectorAll('#transcriptionFeed .sys')].map(e => e.textContent).filter(t => /listened again/.test(t)).pop());
   console.log('   transcript:', again);
   results.push(['the second listen is shown in the transcript', again ? 'yes' : 'no', 'yes']);

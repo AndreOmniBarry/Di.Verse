@@ -56,7 +56,7 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  �
   const alerts = () => op.evaluate(() => document.getElementById('alertBox') ? document.getElementById('alertBox').textContent : document.body.innerText);
   // a finished sentence through the real detection route, as listening sends it
   let utt = 100;
-  const say = (t) => op.evaluate(([t, u]) => { isListening = true; autoPush = true; return detectScripture(t, '', activeTranslation, sessionId, true, { utt: u, via: 'captions' }); }, [t, utt++]);
+  const say = (t) => op.evaluate(([t, u]) => { isListening = true; return detectScripture(t, '', activeTranslation, sessionId, true, { utt: u, via: 'captions' }); }, [t, utt++]);
 
   console.log('— Open Operator page picks up imported and removed translations —');
   ok(!(await options()).includes('TST'), 'TST not offered before the import');
@@ -84,101 +84,145 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  �
   const timers = await op.evaluate(() => window.__translationRefresh === true);
   ok(timers, 'refresh registered once');
 
+  // v1.12.2: speech never changes the screen. A spoken edition request (or a
+  // reference named with an edition) prepares the real text as the top queue
+  // card; the operator then puts it on air. Each case checks both halves.
+  const top = () => op.evaluate(() => queue[0] ? { ref: queue[0].reference.replace('–', '-'), badge: queue[0].translation, text: queue[0].text, source: queue[0].source } : null);
+  const fromSpeech = () => op.evaluate(() => { const q = queue.find(x => x.source === 'translation'); return q ? { ref: q.reference.replace('–', '-'), badge: q.translation, text: q.text } : null; });
+  // wait for the spoken request to finish preparing (or failing) before reading the queue
+  const settleSpeech = () => op.waitForFunction(() => !switchingTo, null, { timeout: 4000 }).catch(() => {}).then(() => op.waitForTimeout(150));
+  const approve = async () => { await op.evaluate(async () => { selectedIndex = 0; await pushQueuePassage(0); }); return screen(); };
+  const clearQ = () => op.evaluate(() => { queue.length = 0; recentlyQueued = {}; cuesDone = {}; renderQueue(); });
+  const unchanged = async (was, label) => { const now = await screen(); ok(JSON.stringify(now) === JSON.stringify(was), label + ' — screen unchanged (' + now.ref + ' ' + now.badge + ')'); };
+
   console.log('— Spoken translation switching —');
   let s = await show('John', 3, 16, null, 'KJV');
   ok(s.badge === 'KJV' && /For God so loved/.test(s.text), 'John 3:16 KJV on screen');
+  await clearQ();
   await say('can we have that in the American Standard Version');
-  s = await screen();
-  ok(s.ref === 'John 3:16' && s.badge === 'ASV', 'translation-only: same verse, now ASV');
-  ok(/only begotten Son/.test(s.text) && s.text !== before.text, 'ASV text actually fetched');
+  await unchanged(s, '"in the American Standard Version"');
+  await settleSpeech(); let c = await fromSpeech();
+  ok(c && c.ref === 'John 3:16' && c.badge === 'ASV' && /only begotten Son/.test(c.text) && c.text !== before.text, 'translation-only: same verse prepared in ASV with the real ASV text');
   ok((await selected()).join() === 'ASV,ASV', 'dropdown follows');
+  s = await approve();
+  ok(s.ref === 'John 3:16' && s.badge === 'ASV', 'operator approves: ASV on screen');
   ok(await op.evaluate(() => currentVerse.translation === 'ASV' && /ASV/.test(nowPlaying.textContent)), 'Now Playing updated');
 
-  s = await show('John', 3, 16, 18, 'KJV');
+  s = await show('John', 3, 16, 18, 'KJV'); await clearQ();
   await say("let's read it in Young's Literal");
-  s = await screen();
-  ok(/John 3:16-18/.test(s.ref) && s.badge === 'YLT' && /¹⁸/.test(s.text), 'range kept (John 3:16-18) in YLT');
+  await unchanged(s, '"Young\'s Literal"');
+  await settleSpeech(); c = await fromSpeech();
+  ok(c && /John 3:16-18/.test(c.ref) && c.badge === 'YLT' && /¹⁸/.test(c.text), 'range kept (John 3:16-18) and prepared in YLT');
+  s = await approve();
+  ok(/John 3:16-18/.test(s.ref) && s.badge === 'YLT', 'operator approves the YLT range');
 
-  const kept = await screen();
+  const kept = await screen(); await clearQ();
   await say('give us that in the Amplified');
   await op.waitForTimeout(300);
-  ok(JSON.stringify(await screen()) === JSON.stringify(kept), 'Amplified unavailable: screen unchanged');
+  await unchanged(kept, 'Amplified unavailable');
+  ok(!(await fromSpeech()), 'nothing prepared under the AMP name');
   ok((await selected()).join() === 'YLT,YLT', 'selection unchanged');
   ok(/AMP requested, but it is unavailable/.test(await alerts()), 'reported honestly');
   await say("let's read from the Passion Translation");
-  ok((await screen()).badge === 'YLT', 'Passion (TPT) unavailable: never shown as KJV under its name');
+  ok((await screen()).badge === 'YLT' && !(await fromSpeech()), 'Passion (TPT) unavailable: never prepared or shown as KJV under its name');
 
   await say('back to the King James');
-  s = await screen();
-  ok(/John 3:16-18/.test(s.ref) && s.badge === 'KJV', 'back to KJV, range kept');
+  await settleSpeech(); c = await fromSpeech();
+  ok(c && /John 3:16-18/.test(c.ref) && c.badge === 'KJV', 'back to KJV prepared, range kept');
+  s = await approve();
+  ok(/John 3:16-18/.test(s.ref) && s.badge === 'KJV', 'operator approves: KJV range on screen');
 
   console.log('— Reference with a translation —');
+  let was = await screen(); await clearQ();
   await say('Genesis 4:3 in the ASV');
-  s = await screen();
-  ok(s.ref === 'Genesis 4:3' && s.badge === 'ASV' && /Jehovah/.test(s.text), 'Genesis 4:3 ASV shown directly');
+  await op.waitForTimeout(300);
+  await unchanged(was, '"Genesis 4:3 in the ASV"');
+  await settleSpeech(); c = await top();
+  ok(c && c.ref === 'Genesis 4:3' && c.badge === 'ASV' && /Jehovah/.test(c.text), 'Genesis 4:3 prepared in ASV');
   ok((await selected()).join() === 'ASV,ASV', 'and ASV carries on');
+  s = await approve();
+  ok(s.ref === 'Genesis 4:3' && s.badge === 'ASV', 'operator approves Genesis 4:3 ASV');
+  await clearQ();
   await say('Genesis 4:4 TPT');
-  s = await screen();
-  ok(s.badge !== 'TPT', 'Genesis 4:4 TPT unavailable: nothing labelled TPT (got ' + s.badge + ')');
+  await op.waitForTimeout(300);
+  await settleSpeech(); c = await top();
+  ok(!c || c.badge !== 'TPT', 'Genesis 4:4 TPT unavailable: nothing labelled TPT (got ' + (c && c.badge) + ')');
   ok(/TPT not shown/.test(await op.evaluate(() => document.body.innerText)), 'operator told TPT was not shown');
+  ok((await screen()).ref === 'Genesis 4:3', 'screen unchanged');
 
   console.log('— Overlapping requests —');
-  await show('Psalms', 23, 1, null, 'KJV');
+  await show('Psalms', 23, 1, null, 'KJV'); await clearQ();
   slowASV = 1500;
   const p1 = say('in the American Standard Version');        // slow
   await op.waitForTimeout(150);
   const p2 = say("in Young's Literal");                       // fast, newer
   await Promise.all([p1, p2]);
   await op.waitForTimeout(1800);
-  s = await screen();
-  ok(s.badge === 'YLT', 'newer YLT request wins over the slower ASV one (got ' + s.badge + ')');
+  await settleSpeech(); c = await fromSpeech();
+  ok(c && c.badge === 'YLT' && !(await op.evaluate(() => queue.some(q => q.source === 'translation' && q.translation === 'ASV'))), 'newer YLT request wins over the slower ASV one (prepared ' + (c && c.badge) + ')');
   ok((await selected()).join() === 'YLT,YLT', 'selection is the newer one');
-  slowASV = 1500;
+  ok((await screen()).badge === 'KJV', 'screen unchanged (KJV)');
+  slowASV = 1500; await clearQ();
   const p3 = say('in the American Standard Version');
   await op.waitForTimeout(200);
-  await show('Psalms', 23, 2, null, 'KJV');                   // screen moves on meanwhile
+  await show('Psalms', 23, 2, null, 'KJV');                   // the operator moves the screen on meanwhile
   await p3; await op.waitForTimeout(1800);
   s = await screen();
-  ok(s.ref === 'Psalms 23:2' && s.badge === 'KJV', 'a late answer never replaces a screen that moved on');
+  ok(s.ref === 'Psalms 23:2' && s.badge === 'KJV' && !(await fromSpeech()), 'a late answer for a screen that moved on is neither shown nor prepared');
   slowASV = 0;
 
   console.log('— Natural requests (examples of how a preacher asks, not fixed commands) —');
   await op.evaluate(() => setTranslation('KJV', false));
-  let kjvRange = await show('John', 3, 16, 18, 'KJV');
+  let kjvRange = await show('John', 3, 16, 18, 'KJV'); await clearQ();
   ok(/John 3:16-18/.test(kjvRange.ref) && kjvRange.badge === 'KJV', 'John 3:16-18 KJV on screen');
   await say('Can we have YLT on screen?');
-  s = await screen();
-  ok(/John 3:16-18/.test(s.ref) && s.badge === 'YLT' && /¹⁸/.test(s.text) && s.text !== kjvRange.text, '"Can we have YLT on screen?": same range, YLT text projected');
+  await unchanged(kjvRange, '"Can we have YLT on screen?"');
+  await settleSpeech(); c = await fromSpeech();
+  ok(c && /John 3:16-18/.test(c.ref) && c.badge === 'YLT' && /¹⁸/.test(c.text) && c.text !== kjvRange.text, '"Can we have YLT on screen?": same range prepared with YLT text');
+  s = await approve();
+  ok(/John 3:16-18/.test(s.ref) && s.badge === 'YLT', 'operator approves the YLT range');
+  await clearQ();
   await say('Keep this reference, but show it in the American Standard Version.');
-  s = await screen();
-  ok(/John 3:16-18/.test(s.ref) && s.badge === 'ASV' && /only begotten Son/.test(s.text), '"Keep this reference, but show it in the ASV": range kept, ASV text');
+  await settleSpeech(); c = await fromSpeech();
+  ok(c && /John 3:16-18/.test(c.ref) && c.badge === 'ASV' && /only begotten Son/.test(c.text), '"Keep this reference, but show it in the ASV": range kept, ASV text prepared');
   ok((await selected()).join() === 'ASV,ASV', 'dropdown follows the natural request');
+  s = await approve();
+  ok(s.badge === 'ASV', 'operator approves ASV');
+  await clearQ();
   await say('Can we read this same passage on BBE?');
-  s = await screen();
-  ok(/John 3:16-18/.test(s.ref) && s.badge === 'BBE', '"Can we read this same passage on BBE?": range kept, BBE');
-  await op.evaluate(() => { cuesDone = {}; });
+  await settleSpeech(); c = await fromSpeech();
+  ok(c && /John 3:16-18/.test(c.ref) && c.badge === 'BBE', '"Can we read this same passage on BBE?": range kept, BBE prepared');
+  s = await approve();
+  ok(/John 3:16-18/.test(s.ref) && s.badge === 'BBE', 'operator approves BBE');
+  await clearQ();
+  was = await screen();
   await say('Read the next verse in the YLT.');
-  s = await screen();
-  ok(s.ref === 'John 3:19' && s.badge === 'YLT', '"Read the next verse in the YLT": moves on to John 3:19 and changes edition');
+  await op.waitForTimeout(300);
+  await unchanged(was, '"Read the next verse in the YLT"');
+  await settleSpeech(); c = await top();
+  ok(c && c.ref === 'John 3:19' && c.badge === 'YLT', '"Read the next verse in the YLT": John 3:19 prepared in YLT');
   ok((await selected()).join() === 'YLT,YLT', 'and YLT carries on');
-  const beforeMissing = await screen();
+  s = await approve();
+  ok(s.ref === 'John 3:19' && s.badge === 'YLT', 'operator approves John 3:19 YLT');
+  const beforeMissing = await screen(); await clearQ();
   await say('Put the New Living Translation on screen.');
   await say('Can we read this same passage in the Message?');
   s = await screen();
   ok(JSON.stringify(s) === JSON.stringify(beforeMissing), 'NLT and MSG (not installed): screen unchanged, never shown under their names');
+  ok(!(await op.evaluate(() => queue.some(q => /NLT|MSG/.test(q.translation)))), 'nothing prepared under NLT or MSG');
   ok(!/NLT|MSG/.test(s.badge) && (await selected()).join() === 'YLT,YLT', 'badge and selection unchanged');
   await say('Read the next verse in the NKJV.');
   s = await screen();
-  ok(s.badge !== 'NKJV' && s.ref === beforeMissing.ref, '"Read the next verse in the NKJV" (not installed): nothing moves on under a stand-in label');
-  await show('John', 3, 16, 18, 'KJV');
+  ok(s.badge !== 'NKJV' && s.ref === beforeMissing.ref && !(await op.evaluate(() => queue.some(q => q.translation === 'NKJV'))), '"Read the next verse in the NKJV" (not installed): nothing prepared or moved under a stand-in label');
+  await show('John', 3, 16, 18, 'KJV'); await clearQ();
   slowASV = 1500;
   const n1 = say('Can we have this passage in the American Standard Version?');   // slow
   await op.waitForTimeout(150);
   const n2 = say("Let's change to the YLT.");                                     // newer
   await Promise.all([n1, n2]); await op.waitForTimeout(1800);
-  s = await screen();
-  if (!(s.badge === 'YLT' && /John 3:16-18/.test(s.ref))) console.log('   screen:', s.ref, s.badge, '| transcript:', (await op.evaluate(() => [...document.querySelectorAll('#transcriptionFeed div')].slice(-6).map(e => e.textContent).join(' || '))));
-  ok(s.badge === 'YLT' && /John 3:16-18/.test(s.ref), 'overlapping natural requests: the newer one (YLT) wins, range kept');
+  await settleSpeech(); c = await fromSpeech();
+  ok(c && c.badge === 'YLT' && /John 3:16-18/.test(c.ref) && !(await op.evaluate(() => queue.some(q => q.source === 'translation' && q.translation === 'ASV'))), 'overlapping natural requests: the newer one (YLT) is prepared, range kept');
+  ok((await screen()).badge === 'KJV', 'screen unchanged until the operator approves');
   slowASV = 0;
 
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
@@ -188,7 +232,7 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  �
   // the reference just asked for (Isaiah 59:19), never to the one that happens
   // to be on screen (Isaiah 59:9). Editions here stand in for TPT / GNT.
   console.log('— A translation request follows the reference just asked for —');
-  const sayQ = (t) => op.evaluate(([t, u]) => { isListening = true; autoPush = false; return detectScripture(t, '', activeTranslation, sessionId, true, { utt: u, via: 'captions' }); }, [t, utt++]);
+  const sayQ = (t) => op.evaluate(([t, u]) => { isListening = true; return detectScripture(t, '', activeTranslation, sessionId, true, { utt: u, via: 'captions' }); }, [t, utt++]);
   const opState = () => op.evaluate(() => ({ active: activeTranslation, top: queue[0] ? queue[0].reference + ' ' + queue[0].translation : null,
     has: queue.map(q => q.reference + ' ' + q.translation), screen: currentVerse ? currentVerse.reference + ' ' + currentVerse.translation : null, sys: [...document.querySelectorAll('#transcriptionFeed .sys')].map(e => e.textContent).slice(-3).join(' | ') }));
   await op.evaluate(() => { setTranslation('KJV', false); queue.length = 0; renderQueue(); });
@@ -213,13 +257,19 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  �
   st = await opState(); shown = await screen();
   ok(st.top === 'Isaiah 59:19 ASV' && st.active === 'ASV' && /Isaiah 59:9/.test(shown.ref) && shown.badge === 'KJV', `NKJV (not installed): queue, edition and screen unchanged (${st.top}, ${st.active}, ${shown.ref} ${shown.badge})`);
   ok(/NKJV/.test(await alerts()), 'the operator is told NKJV is unavailable');
-  // once Isaiah 59:19 is on screen, a translation request re-shows it (existing behaviour)
+  // once the operator has put Isaiah 59:19 on screen, a translation request
+  // prepares it in the new edition; the operator puts that up too
   await op.evaluate(async () => { selectedIndex = 0; await pushSelected(); });
   await op.waitForTimeout(400);
+  const isa19 = await screen();
   await sayQ('Can we have that in Basic English?');
-  await op.waitForFunction(() => currentVerse && currentVerse.translation === 'BBE', null, { timeout: 4000 }).catch(() => {});
+  await op.waitForFunction(() => queue.some(q => q.source === 'translation' && q.translation === 'BBE'), null, { timeout: 4000 }).catch(() => {});
+  await unchanged(isa19, '"in Basic English"');
+  await settleSpeech(); c = await fromSpeech();
+  ok(c && /Isaiah 59:19/.test(c.ref) && c.badge === 'BBE', `with Isaiah 59:19 on screen, "in Basic English" prepares it in BBE (${c && c.ref} ${c && c.badge})`);
+  await op.evaluate(async () => { const i = queue.findIndex(q => q.source === 'translation' && q.translation === 'BBE'); await pushQueuePassage(i); });
   shown = await screen();
-  ok(/Isaiah 59:19/.test(shown.ref) && shown.badge === 'BBE', `with Isaiah 59:19 on screen, "in Basic English" re-shows it in BBE (${shown.ref} ${shown.badge})`);
+  ok(/Isaiah 59:19/.test(shown.ref) && shown.badge === 'BBE', `operator approves: Isaiah 59:19 BBE on screen (${shown.ref} ${shown.badge})`);
 
   const switchTiming = await op.evaluate(() => (typeof DiVerseLatencyReport === 'function' ? DiVerseLatencyReport() : {})['translation.switch'] || null);
   console.log('  · translation switch timing (request to done): ' + JSON.stringify(switchTiming));

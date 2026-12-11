@@ -154,7 +154,7 @@ test('no AI keys at all → parser-only, no error spam', async () => {
   try {
     const d = await detect(3926);
     assert.strictEqual(d.type, 'none');
-    assert.strictEqual(d.autoPushEligible, false);
+    assert.ok(!('autoPushEligible' in d), 'no auto-push flag exists');
   } finally { p.kill(); }
 });
 

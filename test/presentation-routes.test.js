@@ -144,7 +144,7 @@ test('presentation history records scripture and notes', async () => {
 test('the operator page keeps every control, adds the sections and has no emoji', async () => {
   const op = await (await fetch(base + '/operator')).text();
   for (const id of ['view-live', 'view-scripture', 'view-sermon', 'view-songs', 'view-vset', 'view-history', 'view-settings', 'noteOnAir', 'vsPreview',
-    'quickRef', 'translationSelect', 'modeBtn', 'cameraSelect', 'autoPushToggle', 'whisperToggle', 'themeSelect', 'bgSelect', 'frameSelect', 'sizeSelect',
+    'quickRef', 'translationSelect', 'modeBtn', 'cameraSelect', 'whisperToggle', 'themeSelect', 'bgSelect', 'frameSelect', 'sizeSelect',
     'transcriptionFeed', 'audioInputSelect', 'bookInput', 'chapterInput', 'verseInput', 'songSearch', 'songList', 'slideList', 'followToggle',
     'nowPlaying', 'queueContainer', 'alertContainer', 'listenBtn', 'wsStatus', 'apiStatus', 'versionBadge'])
     assert.ok(op.includes(`id="${id}"`), id);

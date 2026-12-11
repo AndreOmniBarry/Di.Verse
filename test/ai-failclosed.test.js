@@ -114,13 +114,13 @@ test('a named reference never waits for the AI, even while the provider hangs', 
   assert.ok(ms < 1000, 'answered locally at once: ' + ms + ' ms');
 });
 
-test('an AI answer is checked against the local Bible and is never auto-push eligible', async () => {
+test('an AI answer is checked against the local Bible and is never marked for automatic projection', async () => {
   await gap();
   const { body } = await detect('he told them about the love that gave everything for the whole world', { ai: true });
   assert.equal(body.type, 'explicit', JSON.stringify(body));
   assert.equal(body.verseData.reference, 'John 3:16');
   assert.match(body.verseData.text, /God so loved the world/, 'the text is the local Bible\'s, not the model\'s');
-  assert.notEqual(body.autoPushEligible, true, JSON.stringify(body));
+  assert.ok(!('autoPushEligible' in body), JSON.stringify(body));
   assert.notEqual(body.intent, 'cited');
 });
 

@@ -1,7 +1,8 @@
 // Browser check: changing edition (P1 of the v1.12.1 reliability programme).
 // Through the real Operator page and server:
 //  · an immediate busy state, and a visible completion or failure state;
-//  · the visible passage stays as it is until the new edition's real text arrives;
+//  · the visible passage is never changed by speech: the new edition's real
+//    text is prepared as a queue card for the operator to put on air;
 //  · newest request wins: an older, slower answer never overwrites a newer choice;
 //  · a request that never answers times out, says so, and does not block
 //    asking for the same edition again;
@@ -61,6 +62,7 @@ async function check(name, fn) {
       await op.waitForFunction(() => document.getElementById('quickRef').value === '', null, { timeout: 4000 });
       await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")');
       await op.waitForTimeout(150);
+      await op.evaluate(() => { queue.length = 0; recentlyQueued = {}; renderQueue(); });
       pushes.length = 0;
     };
     const state = () => op.evaluate(() => ({
@@ -69,7 +71,14 @@ async function check(name, fn) {
       busy: document.getElementById('translationSelect').getAttribute('aria-busy'),
       status: (document.getElementById('translationStatus') || {}).textContent || '',
       alerts: [...document.querySelectorAll('#alertContainer .a-msg')].map(e => e.textContent),
+      // what a spoken edition request prepared for review (the screen is never changed by speech)
+      prepared: (queue.find(q => q.source === 'translation') || {}).reference ? queue.find(q => q.source === 'translation').reference + ' ' + queue.find(q => q.source === 'translation').translation : null,
     }));
+    const approvePrepared = async () => {
+      const i = await op.evaluate(() => queue.findIndex(q => q.source === 'translation'));
+      await op.click('#queueContainer .queue-item:nth-child(' + (i + 1) + ') button:has-text("Full passage")');
+      await op.waitForTimeout(200);
+    };
 
     await check('an immediate busy state while the edition loads, the passage unchanged, then a visible completion', async () => {
       await show('jn 3:16');
@@ -82,7 +91,11 @@ async function check(name, fn) {
       assert.equal(during.screen, 'John 3:16 KJV', 'the visible passage stays until the new text arrives ' + JSON.stringify(during));
       await done; await op.waitForTimeout(200);
       const after = await state();
-      assert.equal(after.screen, 'John 3:16 ASV', JSON.stringify(after));
+      assert.equal(after.screen, 'John 3:16 KJV', 'speech never changes the screen ' + JSON.stringify(after));
+      assert.equal(after.prepared, 'John 3:16 ASV', 'the ASV wording is prepared for review ' + JSON.stringify(after));
+      assert.deepEqual(pushes, [], JSON.stringify(pushes));
+      await approvePrepared();
+      assert.equal((await state()).screen, 'John 3:16 ASV', 'the operator puts it on air');
       assert.notEqual(after.busy, 'true', JSON.stringify(after));
       assert.match(after.status, /ASV/, 'completion is shown ' + JSON.stringify(after));
     });
@@ -95,9 +108,11 @@ async function check(name, fn) {
       const y = op.evaluate(() => switchTranslation('YLT'));
       await Promise.all([a, y]); await op.waitForTimeout(1100);
       const s = await state();
-      assert.equal(s.screen, 'Romans 8:28 YLT', JSON.stringify(s));
+      assert.equal(s.screen, 'Romans 8:28 KJV', JSON.stringify(s));
+      assert.equal(s.prepared, 'Romans 8:28 YLT', JSON.stringify(s));
       assert.equal(s.active, 'YLT');
-      assert.ok(!pushes.some(p => / ASV$/.test(p)), JSON.stringify(pushes));
+      assert.ok(!(await op.evaluate(() => queue.some(q => q.translation === 'ASV'))), 'the slower ASV answer is discarded');
+      assert.deepEqual(pushes, [], JSON.stringify(pushes));
     });
 
     await check('a request that never answers times out visibly and does not block asking again', async () => {
@@ -115,7 +130,8 @@ async function check(name, fn) {
       await op.waitForTimeout(300);
       s = await state();
       await op.evaluate(() => { delete window.DIVERSE_SWITCH_TIMEOUT_MS; });
-      assert.equal(s.screen, 'John 3:16 BBE', 'asking for the same edition again works ' + JSON.stringify(s));
+      assert.equal(s.prepared, 'John 3:16 BBE', 'asking for the same edition again works ' + JSON.stringify(s));
+      assert.equal(s.screen, 'John 3:16 KJV', JSON.stringify(s));
     });
 
     await check('a range is kept when the edition changes', async () => {
@@ -123,7 +139,9 @@ async function check(name, fn) {
       await op.evaluate(() => switchTranslation('ASV'));
       await op.waitForTimeout(300);
       const s = await state();
-      assert.equal(s.screen.replace('–', '-'), 'John 3:16-18 ASV', JSON.stringify(s));
+      assert.equal(String(s.prepared).replace('–', '-'), 'John 3:16-18 ASV', JSON.stringify(s));
+      await approvePrepared();
+      assert.equal((await state()).screen.replace('–', '-'), 'John 3:16-18 ASV');
     });
 
     await check('an edition that cannot give the text: refused, failure shown, nothing relabelled', async () => {
@@ -132,6 +150,7 @@ async function check(name, fn) {
       await op.waitForTimeout(400);
       const s = await state();
       assert.equal(s.screen, 'John 3:16 KJV', JSON.stringify(s));
+      assert.equal(s.prepared, null, 'nothing prepared under the NIV name ' + JSON.stringify(s));
       assert.ok(s.alerts.some(a => /NIV/.test(a)), JSON.stringify(s));
       assert.ok(!pushes.some(p => / NIV$/.test(p)), JSON.stringify(pushes));
       assert.notEqual(s.busy, 'true', JSON.stringify(s));

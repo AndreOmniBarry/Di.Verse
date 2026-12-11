@@ -144,7 +144,7 @@ Chrome opens the **Operator** page. The Terminal window shows two more addresses
 
 1. On the Operator page, click **Start** and allow the microphone.
 2. Say: *"Turn with me to John chapter 3 verse 16."*
-3. Within a few seconds the words appear under Live Transcription, the verse appears in the Queue, and it shows on the projector (Auto-push is on).
+3. Within a few seconds the words appear under Live Transcription, and the verse appears in the Queue with its text. Nothing goes on the projector by itself: choose **Reference · 10s** or **Full passage** on the card to show it.
 4. Say: *"Let's read that in the Passion Translation."* The translation switches to TPT.
 5. Try a range: *"Romans chapter 8 verses 28 through 30."* All three verses show, numbered.
 6. Try a song: add one in **Admin** (`/admin`), then click its slides in the Operator's **Songs** panel.
@@ -213,7 +213,7 @@ Changing `.env` always needs a restart: Ctrl+C in Terminal, then `npm start`.
 
 When a verse is on screen:
 - **Next verse ▶ / ◀ Prev verse** under "On Screen Now", or the **→ / ←** keys, or a presentation clicker (**Page Down / Page Up**). **Shift + → / ←** or **Ch ⏭ / ⏮ Ch** move a whole chapter. It carries on into the next chapter and book by itself.
-- **The preacher can drive it** while you listen: *"next verse"*, *"the following verse"*, *"take it back"*, *"previous verse"*, *"next chapter"*, *"verse 17"*, *"verses 17 to 19"*, *"chapter 5 verse 3"* (same book). The transcript shows each one, e.g. `[ "next verse" → Romans 8:29 ]`. With Auto-push off, they go to the queue instead.
+- **The preacher can drive it** while you listen: *"next verse"*, *"the following verse"*, *"take it back"*, *"previous verse"*, *"next chapter"*, *"verse 17"*, *"verses 17 to 19"*, *"chapter 5 verse 3"* (same book). The transcript shows each one, e.g. `[ "next verse" → Romans 8:29 ]`, and the verse is prepared in the queue; the screen only changes when you choose **Full passage** (or press Next / Previous yourself).
 - **↑ / ↓** choose in the queue; **Space** pushes the chosen one.
 
 **Manual, any time:** type a reference in the top box and press **Enter**, e.g. `rom 8 28`, `jn 3:16-18`, `esther 8 9`, `ps 23`. Or type **the words of a verse** (any wording): `i wish above all things that thou mayest prosper`, `the man Isaac sowed in the land`. A clear match goes on screen; if several are close, they go to the queue to pick from. Press **/** to jump to the box. It works whether or not listening is on. A translation that has to be looked up online shows KJV after 2.5 seconds and switches over when it arrives.

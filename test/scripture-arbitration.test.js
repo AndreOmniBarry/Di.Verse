@@ -84,7 +84,7 @@ async function detect(text, opts = {}) {
 }
 
 const primary = r => r && r.verseData ? r.verseData.reference : null;
-const show = r => JSON.stringify({ type: r.type, primary: primary(r), also: refs(r.also), candidates: refs(r.candidates), retract: refs(r.retract), intent: r.intent, autoPushEligible: r.autoPushEligible, stale: r.stale });
+const show = r => JSON.stringify({ type: r.type, primary: primary(r), also: refs(r.also), candidates: refs(r.candidates), retract: refs(r.retract), intent: r.intent, stale: r.stale });
 
 // ── Specification acceptance scenarios ──
 
@@ -128,7 +128,7 @@ test('scenario 5: two references cited together → both kept in spoken order, a
   assert.equal(primary(r), 'Romans 8:28', show(r));
   assert.deepEqual(refs(r.also), ['Philippians 4:13'], show(r));
   assert.deepEqual(refs(r.retract), [], show(r));
-  assert.notEqual(r.autoPushEligible, true, 'more than one reference: the operator chooses ' + show(r));
+  assert.ok(!('autoPushEligible' in r), 'no auto-push flag exists: ' + show(r));
 });
 
 test('scenario 6a: correction in the next caption fragment ("that is not the passage") retracts the reference just cited', async () => {
@@ -143,7 +143,7 @@ test('scenario 6a: correction in the next caption fragment ("that is not the pas
 test('scenario 6b: an interim caption naming a reference, then the final sentence rejecting it → retracted, never auto-pushed', async () => {
   const t = await session();
   const interim = await detect('Malachi 3:8', { heardAt: t, interim: true, via: undefined });
-  assert.notEqual(interim.autoPushEligible, true, 'an interim caption is never auto-pushed ' + show(interim));
+  assert.ok(!('autoPushEligible' in interim), 'no auto-push flag exists: ' + show(interim));
   const final = await detect('Malachi 3:8 is not the passage.', { heardAt: t + 400 });
   assert.equal(final.type, 'none', show(final));
   assert.deepEqual(refs(final.retract), ['Malachi 3:8'], show(final));
@@ -177,7 +177,7 @@ test('scenario 7b: a delayed result for a reference that was not rejected is sti
   const late = await detect('Turn to Romans 8:28.', { heardAt: t, via: 'whisper' });
   assert.equal(primary(late), 'Romans 8:28', show(late));
   assert.equal(late.stale, true, show(late));
-  assert.notEqual(late.autoPushEligible, true, show(late));
+  assert.ok(!('autoPushEligible' in late), 'no auto-push flag exists: ' + show(late));
 });
 
 test('a book said in one sentence, its numbers in the next: eligible like a named reference; a rejected book is never joined', async () => {
@@ -185,7 +185,8 @@ test('a book said in one sentence, its numbers in the next: eligible like a name
   await detect('Let us turn with me to the book of Romans.', { heardAt: t });
   const joined = await detect('Chapter eight verse twenty eight.', { heardAt: t + 2000 });
   assert.equal(primary(joined), 'Romans 8:28', show(joined));
-  assert.equal(joined.autoPushEligible, true, show(joined));
+  assert.ok(['cited', 'assembled'].includes(joined.intent), 'joined like a named reference ' + show(joined));
+  assert.ok(!('autoPushEligible' in joined), 'no auto-push flag exists: ' + show(joined));
   const t2 = await session();
   await detect('We are not going to the book of Romans.', { heardAt: t2 });
   const after = await detect('Chapter eight verse twenty eight.', { heardAt: t2 + 2000 });
@@ -226,19 +227,19 @@ test('guard: an anaphoric "that is not correct" with nothing cited recently retr
 test('guard: a reference mentioned as an example or as history is never auto-pushed', async () => {
   const t = await session();
   const r = await detect('Some people quote Jeremiah 29:11 out of context.', { heardAt: t });
-  assert.notEqual(r.autoPushEligible, true, show(r));
+  assert.ok(!('autoPushEligible' in r), 'no auto-push flag exists: ' + show(r));
   const t2 = await session();
   const h = await detect('Last week we read Romans 8:28; today turn to Romans 12:1.', { heardAt: t2 });
   assert.equal(primary(h), 'Romans 12:1', 'the reference cited for today comes first ' + show(h));
 });
 
-// ── Auto-push eligibility: only a fresh, final, unambiguous, validated, named reference ──
+// ── No auto-push: the server never marks any detection for automatic projection ──
 
-test('auto-push: a single, final, named reference is eligible', async () => {
+test('no auto-push: a single, final, named reference is identified as cited and carries no auto-push flag', async () => {
   const t = await session();
   const r = await detect('Turn to John 3:16.', { heardAt: t });
   assert.equal(primary(r), 'John 3:16', show(r));
-  assert.equal(r.autoPushEligible, true, show(r));
+  assert.ok(!('autoPushEligible' in r), 'no auto-push flag exists: ' + show(r));
   assert.equal(r.intent, 'cited', show(r));
 });
 
@@ -246,7 +247,7 @@ test('auto-push: a quoted verse (no reference named) is never eligible', async (
   const t = await session();
   const r = await detect('For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish.', { heardAt: t });
   if (r.type === 'explicit') {
-    assert.notEqual(r.autoPushEligible, true, 'a quote is inferred, not named ' + show(r));
+    assert.ok(!('autoPushEligible' in r), 'no auto-push flag exists: ' + show(r));
     assert.notEqual(r.intent, 'cited', show(r));
   }
 });
@@ -254,13 +255,13 @@ test('auto-push: a quoted verse (no reference named) is never eligible', async (
 test('auto-push: a rolling-AI window request is never eligible, even for a named reference', async () => {
   const t = await session();
   const r = await detect('Turn to John 3:16.', { heardAt: t, ai: true, via: undefined });
-  assert.notEqual(r.autoPushEligible, true, show(r));
+  assert.ok(!('autoPushEligible' in r), 'no auto-push flag exists: ' + show(r));
 });
 
 test('auto-push: a reference whose number may have been misheard (alternatives offered) is not eligible', async () => {
   const t = await session();
   const r = await detect('Turn to Psalm 11.', { heardAt: t });
-  if (r.candidates && r.candidates.length) assert.notEqual(r.autoPushEligible, true, show(r));
+  if (r.candidates && r.candidates.length) assert.ok(!('autoPushEligible' in r), 'no auto-push flag exists: ' + show(r));
 });
 
 // ── Punctuation, route level ──

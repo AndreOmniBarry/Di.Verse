@@ -100,22 +100,15 @@ router.post('/detect', async (req, res) => {
     if (result.candidates) { result.candidates = result.candidates.filter(c => !rejected(c)); if (!result.candidates.length) { delete result.candidates; if (result.type === 'implicit') result = { type: 'none' }; } }
     if (retract.length && finalSpeech) result.retract = retract;
     if (result.type === 'explicit' && !result.intent) result.intent = 'inferred';
-    // Auto-push (when the operator turns it on) only for a fresh, final,
-    // unambiguous, validated reference named outright, alone, in speech that
-    // corrects or rejects nothing
-    if (result.type === 'explicit') result.autoPushEligible = Boolean(result.verseData && result.source === 'parser' &&
-      (result.intent === 'cited' || result.intent === 'assembled') && !result.also && !result.candidates && !said.markers && !retract.length &&
-      finalSpeech && attention.isCurrent(heardAt));
-    // Suggestions, story references, quote/finder results and AI guesses are
-    // operator-review only. Explicitly deny eligibility for every other type.
-    if (result.type !== 'explicit' || !result.autoPushEligible) result.autoPushEligible = false;
+    // There is no auto-push: every detection (explicit, implied, story, AI) is
+    // prepared for the operator's review queue and only an explicit operator
+    // action projects it. No eligibility flag is sent to the Operator page.
     // Keep an older, independently understood reference available to the
     // operator's queue, but never let it mutate cross-utterance context. The
     // Operator's heardAt screen guard will prevent it replacing newer content.
     if (!req.body.ai && !attention.isCurrent(heardAt)) {
-      result.stale = true; // queue for the operator; never auto-push an older utterance
+      result.stale = true; // queue for the operator; never touches the screen or context
       diag.record('stale', { via: req.body.via || 'unknown' });
-      if (result.type === 'explicit') result.autoPushEligible = false;
     }
     if (result.type === 'explicit' && result.intent === 'cited' && result.verseData && contextIsCurrent) {
       attention.noteCited([result.verseData, ...(result.also || [])].filter(d => d.book), heardAt);

@@ -1,6 +1,8 @@
-// Browser check: an older listening result must never replace a newer screen.
-// Replays the live-test sequence from 18 Nov 2026 (Hebrews 4:15 overwriting
-// Genesis) through the Operator page's own code, plus the race cases.
+// Browser check: speech never changes the screen. Auto-push was removed in
+// v1.12.2: every listening result — named references, quotes, AI finds,
+// spoken cues, Whisper re-hearings — is prepared in the queue, and only the
+// operator projects. Replays the live-test sequence from 18 Nov 2026 (Hebrews
+// 4:15 overwriting Genesis) and the race cases through the page's own code.
 //
 //   node test/browser/screen-guard.js      (needs Playwright: npm i -g playwright)
 //
@@ -26,9 +28,8 @@ const expect = [];
   const op = await b.newPage({ viewport: { width: 1440, height: 900 } });
   const errs = []; op.on('pageerror', e => errs.push(e.message));
   await op.goto('http://localhost:3981/operator'); await op.waitForTimeout(800);
-  // auto-push is off by default since v1.11.1 (queue first); this check is about auto-push
-  if (await op.evaluate(() => autoPush)) throw new Error('auto-push should be off by default');
-  await op.evaluate(() => { isListening = true; autoPush = true; });
+  if (await op.evaluate(() => typeof autoPush !== 'undefined' || !!document.getElementById('autoPushToggle'))) throw new Error('auto-push must not exist');
+  await op.evaluate(() => { isListening = true; });
   // exactly what the page sends: interim = newest 14 words (utt n), final = full sentence with context (utt n)
   const interim = (t, utt) => op.evaluate(([t, utt]) => detectScripture(t.split(/\s+/).slice(-14).join(' '), '', activeTranslation, sessionId, true, { interim: true, utt }), [t, utt]);
   const final = (t, utt) => op.evaluate(([t, utt]) => { appendTranscription(t); transcriptionContext.push(t); if (transcriptionContext.length > 3) transcriptionContext.shift();
@@ -48,6 +49,7 @@ const expect = [];
   const queuedHeb = await inQueue('Hebrews 4:15');
   await interim('in the Book of Genesis 32:32 it says therefore', 2); await final('in the Book of Genesis 32:32 it says therefore', 2);
   await screen('"in the Book of Genesis 32:32 it says therefore"');
+  const queuedGen32 = await inQueue('Genesis 32:32');
   console.log('   queue top:', await op.evaluate(() => queue.slice(0, 4).map(q => q.reference + (q.type === 'implicit' ? '?' : '')).join(', ')));
   await final('let me go for the day breaketh and he said I will not let thee go except thou bless me', 3);
   await screen('preacher quotes Genesis 32:26 exactly');
@@ -80,6 +82,7 @@ const expect = [];
   console.log('— Explicitly naming a recent verse again brings it back —');
   await op.evaluate(() => { shownAt['Hebrews 4:15'] = Date.now() - 60000; });
   await final('so again Hebrews 4:15 says', 10); await screen('"so again Hebrews 4:15 says"');
+  const queuedHebAgain = await inQueue('Hebrews 4:15');
 
   // Spoken navigation cues have a freshness window (CUE_MAX_AGE_MS in the
   // Operator page). Each case: a known verse on screen, the real /api/detect
@@ -109,19 +112,18 @@ const expect = [];
   }, [text, ageMs, utt]);
   const now = () => op.evaluate(() => ({ screen: currentVerse && currentVerse.reference, pushes: __pushes, queue: queue.map(q => q.reference),
     note: [...document.querySelectorAll('#transcriptionFeed .sys')].map(e => e.textContent).pop() || '' }));
-  await op.evaluate(() => { autoPush = true; });
 
-  // 1. fresh cue: moves exactly once
+  // 1. fresh cue: prepared once in the queue, the screen untouched
   await onAir('john 3 16');
   let u = cueUtt++, r = await cue('next verse', 1000, u), st = await now();
-  cueCheck('fresh "next verse" (1 s old) moves the screen', r.type === 'navigate' && st.screen === 'John 3:17' && st.pushes === 1, `screen ${st.screen}, pushes ${st.pushes}`);
+  cueCheck('fresh "next verse" (1 s old) prepares John 3:17, screen unchanged', r.type === 'navigate' && st.screen === 'John 3:16' && st.pushes === 0 && st.queue.filter(q => q === 'John 3:17').length === 1, `screen ${st.screen}, pushes ${st.pushes}, queue ${JSON.stringify(st.queue)}`);
   // 2. duplicate cue in the same sentence (interim then final): not a second step
   await cue('next verse', 900, u); st = await now();
-  cueCheck('the same cue again in the same sentence does not step twice', st.screen === 'John 3:17' && st.pushes === 1, `screen ${st.screen}, pushes ${st.pushes}`);
+  cueCheck('the same cue again in the same sentence is not prepared twice', st.screen === 'John 3:16' && st.pushes === 0 && st.queue.filter(q => q === 'John 3:17').length === 1, `screen ${st.screen}, pushes ${st.pushes}, queue ${JSON.stringify(st.queue)}`);
   // 3. just inside the window
   await onAir('romans 8 28');
   r = await cue('next verse', LIMIT - 1000, cueUtt++); st = await now();
-  cueCheck(`cue ${(LIMIT - 1000) / 1000} s old (inside the ${LIMIT / 1000} s window) still works`, st.screen === 'Romans 8:29' && st.pushes === 1, `screen ${st.screen}, pushes ${st.pushes}`);
+  cueCheck(`cue ${(LIMIT - 1000) / 1000} s old (inside the ${LIMIT / 1000} s window) is still prepared`, st.screen === 'Romans 8:28' && st.pushes === 0 && st.queue.includes('Romans 8:29'), `screen ${st.screen}, pushes ${st.pushes}, queue ${JSON.stringify(st.queue)}`);
   // 4. expired, screen unchanged since: no step, no queue card, for every cue kind
   for (const [text, start, kind] of [['next verse', 'psalm 23 1', 'next'], ['take it back', 'psalm 23 4', 'previous'], ['go to verse 5', 'psalm 23 1', 'direct verse'], ['read that again', 'psalm 23 2', 'repeat']]) {
     await onAir(start);
@@ -134,8 +136,7 @@ const expect = [];
   await onAir('john 3 16', false);
   r = await cue('next verse', LIMIT + 1000, cueUtt++); st = await now();
   cueCheck('expired cue after a screen change is ignored', st.pushes === 0 && st.screen === 'John 3:16' && !st.queue.includes(r.target), `screen ${st.screen}, pushes ${st.pushes}, queued ${st.queue.includes(r.target)}`);
-  // 6. queue-first (auto-push off): a fresh cue is queued once, not pushed
-  await op.evaluate(() => { autoPush = false; });
+  // 6. a fresh cue heard by captions and Whisper: queued once, not pushed
   await onAir('psalm 23 1');
   u = cueUtt++; r = await cue('next verse', 1000, u); await cue('next verse', 900, u); st = await now();
   cueCheck('queue-first: fresh cue goes to the queue once, screen unchanged', st.pushes === 0 && st.screen === 'Psalms 23:1' && st.queue.filter(q => q === r.target).length === 1, `target ${r.target}, queue ${JSON.stringify(st.queue)}, pushes ${st.pushes}`);
@@ -143,7 +144,6 @@ const expect = [];
   await onAir('psalm 23 4');
   r = await cue('next verse', LIMIT + 1000, cueUtt++); st = await now();
   cueCheck('queue-first: expired cue is not queued', st.pushes === 0 && !st.queue.includes(r.target), `target ${r.target}, queue ${JSON.stringify(st.queue)}`);
-  await op.evaluate(() => { autoPush = true; });
 
   // The rolling AI window rechecks the last few sentences together. When it
   // holds an older named reference (John 3:16, already shown) and a newer one
@@ -183,10 +183,10 @@ const expect = [];
   let before = (await focusState()).again;
   let saidFrom = await op.evaluate(() => { var from = Date.now() - 2000; lastChunk = { pcm: new Int16Array(16000), rate: 16000, at: Date.now() - 300, sent: false }; return from; });
   await caption('turn with me to Romans ate twenty ate', saidFrom);
-  await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Romans 8:28', null, { timeout: 5000 }).catch(() => {});
+  await op.waitForFunction(() => queue.some(q => q.reference === 'Romans 8:28'), null, { timeout: 5000 }).catch(() => {});
   let fs2 = await focusState();
-  cueCheck('second listen of the same sentence corrects it on screen', fs2.screen === 'Romans 8:28' && fs2.again === before + 1 && whisperCalls === 1,
-    `screen ${fs2.screen}, second listens ${fs2.again - before}, Whisper calls ${whisperCalls}`);
+  cueCheck('second listen of the same sentence prepares the corrected verse; screen unchanged', fs2.screen === 'Ephesians 2:8' && fs2.queue.includes('Romans 8:28') && fs2.again === before + 1 && whisperCalls === 1,
+    `screen ${fs2.screen}, queue ${JSON.stringify(fs2.queue)}, second listens ${fs2.again - before}, Whisper calls ${whisperCalls}`);
 
   // 2. The last chunk is an older sentence (it ended before the garbled one
   //    began); newer scripture went up in between. It keeps its own time.
@@ -197,13 +197,13 @@ const expect = [];
   await op.waitForTimeout(150);
   saidFrom = await op.evaluate(() => Date.now());
   await caption('turn with me to Philippians 4:13', saidFrom - 20);   // newer scripture, said after that chunk
-  await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Philippians 4:13', null, { timeout: 3000 }).catch(() => {});
+  await op.waitForFunction(() => queue.some(q => q.reference === 'Philippians 4:13'), null, { timeout: 3000 }).catch(() => {});
   await op.evaluate(() => { lastChunk.sent = false; });                 // still unsent: the next garbled sentence would pick it up
   await caption('and Romans ate twenty ate', saidFrom + 50);
   await op.waitForFunction(n => [...document.querySelectorAll('#transcriptionFeed .sys')].filter(e => /listened again/.test(e.textContent)).length > n, before, { timeout: 5000 }).catch(() => {});
   await op.waitForTimeout(500);
   fs2 = await focusState();
-  cueCheck('second listen of an older sentence does not replace newer scripture', fs2.screen === 'Philippians 4:13' && fs2.again === before + 1 && whisperCalls === 1,
+  cueCheck('second listen of an older sentence never changes the screen', fs2.screen === 'Ephesians 2:8' && fs2.queue.includes('Philippians 4:13') && fs2.again === before + 1 && whisperCalls === 1,
     `screen ${fs2.screen}, second listens ${fs2.again - before}, queue ${JSON.stringify(fs2.queue)}`);
 
   // 3. The same sentence, but its second listen answers after a newer
@@ -219,7 +219,7 @@ const expect = [];
   await op.waitForFunction(n => [...document.querySelectorAll('#transcriptionFeed .sys')].filter(e => /listened again/.test(e.textContent)).length > n, before, { timeout: 5000 }).catch(() => {});
   await op.waitForTimeout(500);
   fs2 = await focusState();
-  cueCheck('a late second listen does not replace scripture said after it', fs2.screen === 'Philippians 4:13' && fs2.again === before + 1,
+  cueCheck('a late second listen never changes the screen', fs2.screen === 'Ephesians 2:8' && fs2.queue.includes('Philippians 4:13') && fs2.again === before + 1,
     `screen ${fs2.screen}, second listens ${fs2.again - before}, queue ${JSON.stringify(fs2.queue)}`);
   whisperDelay = 0;
 
@@ -243,12 +243,12 @@ const expect = [];
   for (const [kind, said, ref, misheard, wrong] of disagreements) {
     await onAir('psalm 23 1'); await resetFocus(); whisperText = misheard; whisperCalls = 0;
     await caption(said, await op.evaluate(() => Date.now() - 2500));
-    await op.waitForFunction(r => currentVerse && currentVerse.reference === r, ref, { timeout: 3000 }).catch(() => {});
+    await op.waitForFunction(r => queue.some(q => q.reference === r), ref, { timeout: 3000 }).catch(() => {});
     await op.waitForTimeout(100);
     await rehear(kind, 0);                                  // its audio ended just after the caption final
     await op.waitForTimeout(400);
     fs2 = await focusState();
-    cueCheck(`${kind}: Whisper's "${wrong}" does not replace the captions' ${ref}`, fs2.screen === ref && fs2.queue.includes(wrong) && whisperCalls === 1,
+    cueCheck(`${kind}: the captions' ${ref} and Whisper's "${wrong}" both wait for the operator`, fs2.screen === 'Psalms 23:1' && fs2.queue.includes(ref) && fs2.queue.includes(wrong) && whisperCalls === 1,
       `screen ${fs2.screen}, queue ${JSON.stringify(fs2.queue)}, Whisper calls ${whisperCalls}`);
   }
   // after such a disagreement, "in the ASV" is about the verse on screen, not Whisper's queued reading
@@ -256,17 +256,20 @@ const expect = [];
   if (asv) {
     await onAir('psalm 23 1'); await resetFocus(); whisperText = 'turn with me to Isaiah 59 verse 9';
     await caption('turn with me to Isaiah 59:19', await op.evaluate(() => Date.now() - 2500));
-    await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Isaiah 59:19', null, { timeout: 3000 }).catch(() => {});
+    await op.waitForFunction(() => queue.some(q => q.reference === 'Isaiah 59:19'), null, { timeout: 3000 }).catch(() => {});
+    await op.evaluate(() => pushQueuePassage(queue.findIndex(q => q.reference === 'Isaiah 59:19')));   // the operator projects it
     await op.waitForTimeout(100); await rehear('double-check', 0); await op.waitForTimeout(300);
     await caption('can we have that in the American Standard Version', await op.evaluate(() => Date.now() - 1500));
-    await op.waitForFunction(() => currentVerse && /ASV/.test(currentVerse.translation || ''), null, { timeout: 3000 }).catch(() => {});
+    await op.waitForFunction(() => queue.some(q => q.reference === 'Isaiah 59:19' && q.source === 'translation' && q.translation === 'ASV'), null, { timeout: 3000 }).catch(() => {});
     await op.waitForFunction(() => (queue.find(q => q.reference === 'Isaiah 59:9') || {}).translation === 'ASV', null, { timeout: 3000 }).catch(() => {});
     const tr = await op.evaluate(() => ({ screen: currentVerse && currentVerse.reference, translation: currentVerse && currentVerse.translation,
+      prepared: !!queue.find(q => q.reference === 'Isaiah 59:19' && q.source === 'translation' && q.translation === 'ASV'),
       card: (queue.find(q => q.reference === 'Isaiah 59:9') || {}).translation }));
-    // v1.12.2: queued cards follow the selected edition too, so Whisper's 59:9
-    // stays queued (never put up) but is re-prepared in ASV for review.
-    cueCheck('after a disagreement, an edition request re-shows the verse on screen', tr.screen === 'Isaiah 59:19' && /ASV/.test(tr.translation) && tr.card === 'ASV',
-      `screen ${tr.screen} ${tr.translation}, queued 59:9 in ${tr.card}`);
+    // "in the ASV" is about the verse on screen (59:19), not Whisper's queued
+    // 59:9: the ASV wording of 59:19 is prepared; the screen keeps the KJV the
+    // operator put up until they choose Full passage.
+    cueCheck('after a disagreement, an edition request prepares the on-screen verse in ASV; screen unchanged', tr.screen === 'Isaiah 59:19' && tr.translation === 'KJV' && tr.prepared && tr.card === 'ASV',
+      `screen ${tr.screen} ${tr.translation}, prepared ASV ${tr.prepared}, queued 59:9 in ${tr.card}`);
     await op.evaluate(() => setTranslation('KJV', false));
   } else cueCheck('ASV is installed for the edition check', false, 'ASV missing from the test database');
 
@@ -275,13 +278,13 @@ const expect = [];
   await caption('and when the enemy shall come in', await op.evaluate(() => Date.now() - 2500));
   await op.waitForTimeout(200);
   await rehear('double-check', 0);
-  await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Isaiah 59:19', null, { timeout: 3000 }).catch(() => {});
+  await op.waitForFunction(() => queue.some(q => q.reference === 'Isaiah 59:19'), null, { timeout: 3000 }).catch(() => {});
   fs2 = await focusState();
-  cueCheck('a reference only Whisper heard still goes up', fs2.screen === 'Isaiah 59:19', `screen ${fs2.screen}, queue ${JSON.stringify(fs2.queue)}`);
+  cueCheck('a reference only Whisper heard is prepared, not projected', fs2.screen === 'Psalms 23:1' && fs2.queue.includes('Isaiah 59:19'), `screen ${fs2.screen}, queue ${JSON.stringify(fs2.queue)}`);
   // agreeing with the captions changes nothing
   await onAir('psalm 23 1'); await resetFocus(); whisperText = 'turn with me to Isaiah 59:19'; whisperCalls = 0;
   await caption('turn with me to Isaiah 59:19', await op.evaluate(() => Date.now() - 2500));
-  await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Isaiah 59:19', null, { timeout: 3000 }).catch(() => {});
+  await op.waitForFunction(() => queue.some(q => q.reference === 'Isaiah 59:19'), null, { timeout: 3000 }).catch(() => {});
   const pushesBefore = await op.evaluate(() => { window.__pushes = 0; return 0; });
   await rehear('double-check', 0); await op.waitForTimeout(400);
   fs2 = await focusState();
@@ -296,24 +299,27 @@ const expect = [];
   const luke = await op.evaluate(() => ({ screen: currentVerse && currentVerse.reference, pushes: window.__pushes, cards: queue.filter(q => q.reference === 'Luke 9:56').length }));
   cueCheck('a repeated quotation (Luke 9:56) is queued once and never pushed on its own', luke.screen === 'Psalms 23:1' && luke.pushes === 0 && luke.cards === 1,
     `screen ${luke.screen}, pushes ${luke.pushes}, Luke 9:56 cards ${luke.cards}`);
-  cueCheck('Whisper agreeing with the captions pushes nothing again', fs2.screen === 'Isaiah 59:19' && agreePushes === pushesBefore, `screen ${fs2.screen}, pushes ${agreePushes}`);
+  cueCheck('Whisper agreeing with the captions pushes nothing and adds no second card', fs2.screen === 'Psalms 23:1' && agreePushes === pushesBefore && fs2.queue.filter(q => q === 'Isaiah 59:19').length === 1, `screen ${fs2.screen}, pushes ${agreePushes}`);
   await b.close();
+  // the projection never changes because of speech: only the operator's own
+  // Romans 8:28 (pushed through its queue card) ever reaches it in the replay
   const want = {
-    'final of that whole sentence arrives': '(none)',          // the quote waits in the queue (checked below)
-    '"in the Book of Genesis 32:32 it says therefore"': 'Genesis 32:32',
-    'preacher quotes Genesis 32:26 exactly': 'Genesis 32:32',   // queued, not pushed
-    '"...Jabez...Hannah cried unto the Lord" (suggestions)': 'Genesis 32:32',
-    'Hebrews 4:15 quoted again 1 min later (shown recently)': 'Genesis 32:32',
+    'final of that whole sentence arrives': '(none)',
+    '"in the Book of Genesis 32:32 it says therefore"': '(none)',
+    'preacher quotes Genesis 32:26 exactly': '(none)',
+    '"...Jabez...Hannah cried unto the Lord" (suggestions)': '(none)',
+    'Hebrews 4:15 quoted again 1 min later (shown recently)': '(none)',
     'late "John 3:16" result after the operator showed Romans 8:28': 'Romans 8:28',
-    // was 'Isaiah 40:31' (interim captions pushed each reference in turn);
-    // since P0 the screen is left as it was and both wait in the queue
     'interim: Philippians 4:13': 'Romans 8:28',
     'interim grows: ...Isaiah 40:31': 'Romans 8:28',
     'final of the whole sentence': 'Romans 8:28',
-    '"so again Hebrews 4:15 says"': 'Hebrews 4:15',
+    '"so again Hebrews 4:15 says"': 'Romans 8:28',
   };
+
   assert.ok(queuedHeb, 'the Hebrews 4:15 quote is waiting in the queue');
   assert.ok(queuedGen, 'the Genesis 32:26 quote is waiting in the queue');
+  assert.ok(queuedGen32, 'the named Genesis 32:32 is waiting in the queue');
+  assert.ok(queuedHebAgain, 'naming Hebrews 4:15 again prepares it in the queue');
   assert.deepStrictEqual(twoRefs.slice(0, 2), ['Philippians 4:13', 'Isaiah 40:31'], 'both references said in one breath are queued, first said on top: ' + JSON.stringify(twoRefs));
   try {
     assert.deepStrictEqual(errs, [], 'page errors');

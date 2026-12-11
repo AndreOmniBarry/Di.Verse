@@ -41,6 +41,8 @@ Further rules:
 - `noteRejected` and `isRejected` record rejections by speech time. A result for words heard at or before a rejection cannot bring that verse back. Citing it again later works.
 - All of this is cleared by `_reset`.
 
+> **Superseded in v1.12.2:** auto-push was removed completely. There is no auto-push control, state, saved preference or server `autoPushEligible` flag; every detection (explicit, implied, story, AI, spoken cue or edition request) only enters the operator review queue, and only an explicit operator action projects. The text below is kept as history.
+
 ### `routes/detect.js`
 - `POST /api/detect/reset` resets memory only. The Operator calls it on Start listening.
 - **Parser layer.** Only `cited` references are actionable, in spoken order. Mentioned and uncertain references become queue candidates. If nothing is cited, the answer is `none`, or an `implicit` queue-only suggestion.

@@ -1,7 +1,11 @@
 // Browser check: the live scripture workflow end to end (v1.12.2 handover).
 // Through the real Operator page, projection page and server:
-//  · detection prepares, never projects: auto-push is off at every page load,
-//    even when an older build remembered it as on;
+//  · voice detection never projects: auto-push does not exist (no control,
+//    no state, an old saved preference is wiped and has no effect); named,
+//    forged-"eligible", implied, story, cue, edition-request, AI-window and
+//    stale results all only enter the review queue, observed at the HTTP
+//    push layer and on the projection page; only the operator's Reference ·
+//    10s / Full passage actions push;
 //  · explicit, implied and story detections arrive as reviewable queue cards
 //    with their passage text in the selected edition;
 //  · reference-only display keeps the passage on the projection underneath;
@@ -44,7 +48,7 @@ async function check(name, fn) {
     await scr.goto(BASE + '/projection'); await scr.waitForTimeout(400);
     const op = await ctx.newPage();
     const errs = []; op.on('pageerror', e => errs.push(e.message));
-    // an older build stored auto-push as on: it must not survive a reload
+    // an older build stored auto-push as on: it must be wiped and have no effect
     await op.goto(BASE + '/operator');
     await op.evaluate(() => localStorage.setItem('diverse.autoPush', '1'));
     await op.reload(); await op.waitForTimeout(900);
@@ -69,6 +73,7 @@ async function check(name, fn) {
     const reset = async () => {
       stepDelay = () => 0; stepRequests.length = 0; pushes.length = 0;
       await op.evaluate(async () => {
+        await fetch('/api/detect/reset', { method: 'POST' });   // a fresh listening session
         cancelPendingSteps();
         queue.length = 0; recentlyQueued = {}; handledInUtt = {}; cuesDone = {}; spokenInUtt = {}; renderQueue();
         if (verseResponseCache) verseResponseCache.clear();
@@ -99,9 +104,107 @@ async function check(name, fn) {
     const say = (text, utt) => op.evaluate(([t, u]) => { isListening = true; return detectScripture(t, '', activeTranslation, sessionId, true, { utt: u, via: 'captions' }); }, [text, utt]);
     let utt = 7000;
 
-    await check('auto-push is off after reload even when a previous build stored it on', async () => {
-      const st = await op.evaluate(() => ({ auto: autoPush, box: document.getElementById('autoPushToggle').checked, pref: localStorage.getItem('diverse.autoPush') }));
-      assert.deepEqual(st, { auto: false, box: false, pref: '' }, JSON.stringify(st));
+    // every push the page sends to the server, as it goes over HTTP
+    const httpPushes = [];
+    op.on('request', req => {
+      if (req.method() !== 'POST' || !/\/api\/push$/.test(new URL(req.url()).pathname)) return;
+      try { const b = JSON.parse(req.postData() || '{}'); if (b.action === 'SHOW_VERSE' || b.action === 'SHOW_REFERENCE') httpPushes.push(b.action + ' ' + (b.verse ? b.verse.reference : b.reference)); } catch (e) {}
+    });
+    const projected = () => scr.evaluate(() => ({ lt: (document.getElementById('ltRef') || {}).textContent || '', note: document.getElementById('refNote').classList.contains('show') ? document.getElementById('refNote').textContent : '' }));
+    // speech must leave the screen exactly as it was: nothing over HTTP, nothing on the projection
+    const noProjection = async (label, before) => {
+      await op.waitForTimeout(600);
+      assert.deepEqual(httpPushes, [], label + ': pushed ' + JSON.stringify(httpPushes));
+      assert.deepEqual(await projected(), before, label + ': projection changed');
+    };
+
+    await check('auto-push does not exist: no control, no state, legacy saved preference wiped', async () => {
+      const st = await op.evaluate(() => ({ state: typeof autoPush, gate: typeof mayAutoPush, box: !!document.getElementById('autoPushToggle'),
+        label: /auto-push/i.test(document.body.innerText), pref: localStorage.getItem('diverse.autoPush') }));
+      assert.deepEqual(st, { state: 'undefined', gate: 'undefined', box: false, label: false, pref: null }, JSON.stringify(st));
+    });
+
+    await check('voice never projects: named, forged-eligible, implied, story, cue, edition, AI window and stale results only queue', async () => {
+      await reset();
+      // with something on air (the case that matters during a service)
+      await showVerse('Psalms 23:1');
+      await op.waitForTimeout(300);
+      httpPushes.length = 0;
+      const before = await projected();
+      assert.match(before.lt, /Psalms 23:1/);
+      const queued = r => op.evaluate(x => queue.some(q => q.reference === x), r);
+      // 1. a single reference named outright in final, current speech
+      await say('please turn with me to John 3:16', utt++);
+      await noProjection('named reference', before);
+      assert.ok(await queued('John 3:16'), 'named reference queued');
+      // 2. a hand-made detection claiming every old auto-push condition
+      const rom = await (await fetch(BASE + '/api/verse?book=Romans&chapter=8&verse=28&translation=KJV')).json();
+      await op.evaluate(async ([v, u]) => handleDetection({ type: 'explicit', verseData: v, confidence: 1, source: 'parser', intent: 'cited', autoPushEligible: true, verification: 'verified' },
+        { utt: u, via: 'captions', heardAt: Date.now() }), [rom, utt++]);
+      await noProjection('forged eligible detection', before);
+      assert.ok(await queued('Romans 8:28'), 'forged detection queued');
+      // 3. the interim caption then the final sentence of the same utterance
+      const u3 = utt++;
+      await op.evaluate(u => detectScripture('turn to Ephesians 2:8', '', activeTranslation, sessionId, true, { interim: true, utt: u }), u3);
+      await op.evaluate(u => detectScripture('turn to Ephesians 2:8', '', activeTranslation, sessionId, true, { utt: u, via: 'captions' }), u3);
+      await noProjection('interim then final', before);
+      assert.ok(await queued('Ephesians 2:8'));
+      // 4. an implied quotation
+      await say('the Lord is my shepherd I shall not want', utt++);
+      await noProjection('implied quotation', before);
+      // 5. a Bible story (a different one from the later story checks: the server tells each story once a while)
+      await say('David took a stone and slung it and struck the Philistine Goliath in his forehead', utt++);
+      await noProjection('Bible story', before);
+      assert.ok(await op.evaluate(() => queue.some(q => q.type === 'story')), 'story queued');
+      // 6. spoken navigation cues
+      for (const cue of ['next verse', 'go to verse 4', 'read that again']) {
+        await op.evaluate(async ([text, u]) => {
+          const cur = { book: currentVerse.book, chapter: currentVerse.chapter, verse: currentVerse.verse, translation: baseTranslation(currentVerse.translation) };
+          const d = await fetch('/api/detect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, activeTranslation, fast: true, current: cur, cues: true, via: 'captions' }) }).then(r => r.json());
+          await handleDetection(d, { utt: u, heardAt: Date.now() - 500 });
+        }, [cue, utt++]);
+        await noProjection('spoken cue "' + cue + '"', before);
+      }
+      assert.ok(await queued('Psalms 23:2'), '"next verse" target prepared');
+      // 7. a spoken edition request
+      await say('can we have that in the American Standard Version', utt++);
+      await op.waitForFunction(() => queue.some(q => q.source === 'translation' && q.translation === 'ASV'), null, { timeout: 4000 });
+      await noProjection('spoken edition request', before);
+      // 8. the rolling AI window
+      await op.evaluate(async () => { aiBuffer = ['turn with me to Hebrews 11:1']; aiFresh = aiBuffer.slice(); aiBusy = false; aiLastSent = 0; await sendAI(sessionId); });
+      await noProjection('AI window', before);
+      // 9. a late result about words heard before the screen last changed
+      await op.evaluate(async () => {
+        const d = await fetch('/api/detect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'turn to Isaiah 40:31', fast: true }) }).then(r => r.json());
+        await handleDetection(Object.assign({}, d, { stale: true }), { heardAt: Date.now() - 30000 });
+      });
+      await noProjection('stale result', before);
+      assert.equal(await screen(), 'Psalms 23:1 KJV', 'Now Playing unchanged');
+    });
+
+    await check('only explicit operator actions project: Reference · 10s pushes a reference, Full passage pushes the passage', async () => {
+      httpPushes.length = 0;
+      // bring each card to the top (selecting it as the operator would), then use its own button
+      const toTop = r => op.evaluate(x => { const i = queue.findIndex(q => q.reference === x); const [c] = queue.splice(i, 1); queue.unshift(c); selectedIndex = 0; renderQueue(); }, r);
+      await toTop('John 3:16');
+      await op.click('#queueContainer .queue-item:first-child button:has-text("Reference")');
+      await op.waitForTimeout(400);
+      assert.deepEqual(httpPushes, ['SHOW_REFERENCE John 3:16'], JSON.stringify(httpPushes));
+      await toTop('Romans 8:28');
+      await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")');
+      await op.waitForTimeout(400);
+      assert.deepEqual(httpPushes, ['SHOW_REFERENCE John 3:16', 'SHOW_VERSE Romans 8:28'], JSON.stringify(httpPushes));
+      assert.match((await projected()).lt, /Romans 8:28/);
+    });
+
+    await check('with nothing on air, voice detection leaves the projection empty', async () => {
+      await reset();
+      httpPushes.length = 0;
+      const before = await projected();
+      await say('turn with me to Philippians 4:13', utt++);
+      await say('the Lord is my shepherd I shall not want', utt++);
+      await noProjection('empty screen', before);
+      assert.equal(await screen(), null);
     });
 
     await check('an explicit spoken reference is prepared with its passage, not projected', async () => {
