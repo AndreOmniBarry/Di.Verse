@@ -280,7 +280,7 @@
     <div class="quick-row">
       <input type="text" id="quickRef" placeholder="A reference or the words of a verse, then Enter: rom 8 28 · jn 3:16-18 · i wish above all things that thou mayest prosper   ( / jumps here )" autocomplete="off" spellcheck="false">
       <button class="btn btn-dim" onclick="quickReference()" title="Show only the scripture reference for 10 seconds">Ref · 10s</button>
-      <button class="btn btn-accent" onclick="quickGo()"><svg class="icon"><use href="/assets/icons.svg#i-play"/></svg>Show passage</button>
+      <button class="btn btn-accent" onclick="quickGo()"><svg class="icon"><use href="/assets/icons.svg#i-play"/></svg>Find &amp; review</button>
     </div>
     <div class="card transcription-panel">
       <div class="label row" style="justify-content:space-between;">
@@ -764,6 +764,52 @@ function warmSelectedPhraseIndex(code) {
     .finally(function() { if (phraseIndexWarmRequest === controller) phraseIndexWarmRequest = null; });
 }
 
+var storyPreviewCache = {};
+function prefetchStoryPreview(item, code) {
+  if (!item || !item.story) return;
+  code = String(code || activeTranslation || 'KJV').toUpperCase();
+  var key = item.story.title + '|' + code;
+  var cached = storyPreviewCache[key];
+  if (cached) {
+    item.previewText = cached.text;
+    item.previewTranslation = cached.translation;
+    item.previewComplete = cached.complete;
+    item.previewLoading = false;
+    renderQueue();
+    return;
+  }
+  var editionSeq = translationSelectionSeq;
+  item.previewLoading = true;
+  fetch('/api/story/passage?title=' + encodeURIComponent(item.story.title) + '&translation=' + encodeURIComponent(code),
+    { cache: 'no-store' })
+    .then(function(r) { return r.json().then(function(d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
+    .then(function(data) {
+      if (editionSeq !== translationSelectionSeq || activeTranslation !== code) return;
+      storyPreviewCache[key] = data;
+      var current = queue.find(function(q) { return q.type === 'story' && q.story && q.story.title === item.story.title; });
+      if (!current) return;
+      current.previewText = data.text;
+      current.previewTranslation = data.translation;
+      current.previewComplete = data.complete;
+      current.previewLoading = false;
+      current.previewError = null;
+      renderQueue();
+    })
+    .catch(function(err) {
+      if (editionSeq !== translationSelectionSeq || activeTranslation !== code) return;
+      var current = queue.find(function(q) { return q.type === 'story' && q.story && q.story.title === item.story.title; });
+      if (!current) return;
+      current.previewLoading = false;
+      current.previewError = err.message;
+      renderQueue();
+    });
+}
+function refreshStoryPreviews() {
+  queue.filter(function(q) { return q.type === 'story'; }).forEach(function(item) {
+    if (item.previewTranslation !== activeTranslation) prefetchStoryPreview(item, activeTranslation);
+  });
+}
+
 function loadTranslations() {
   if (translationsLoading) return translationsLoading; // one request at a time
   translationsLoading = (async function() {
@@ -832,6 +878,7 @@ function adoptTranslation(code) {
   activeTranslation = code;
   document.getElementById('translationSelect').value = code;
   warmSelectedPhraseIndex(code);
+  refreshStoryPreviews();
 }
 
 function setTranslation(code, fromSpeech) {
@@ -1146,20 +1193,17 @@ async function quickGo() {
     var url = '/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) + '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : '');
     var requestedTranslation = activeTranslation;
     var requestedSelectionSeq = translationSelectionSeq;
-    var submittedScreenChange = screenChangeCount;
-    // The original lookup promise completes after the KJV fallback is pushed.
-    // Its late exact-edition response may therefore arrive after lookupInFlight
-    // is cleared. A later request, edition choice, or screen change wins.
-    var lateUpgrade = { eligible: false, pending: null, screenChange: null };
+    var submittedManualSearchSeq = manualSearchSequence;
+    // The requested edition may arrive after a fast KJV placeholder. Upgrade
+    // the queue card only; a lookup response is never permission to change air.
     function acceptLateEdition(late) {
-      if (late.fallback || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
-      if (!lateUpgrade.eligible) { lateUpgrade.pending = late; return; }
-      if (lookupSeq !== mine.seq || translationSelectionSeq !== requestedSelectionSeq ||
-          baseTranslation(activeTranslation) !== baseTranslation(requestedTranslation) ||
-          screenChangeCount !== lateUpgrade.screenChange || !currentVerse ||
-          currentVerse.reference !== late.reference || !currentVerse.pendingTranslation ||
-          baseTranslation(currentVerse.requestedTranslation) !== baseTranslation(requestedTranslation)) return;
-      pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
+      if (late.fallback || lookupSeq !== mine.seq ||
+          manualSearchSequence !== submittedManualSearchSeq ||
+          translationSelectionSeq !== requestedSelectionSeq ||
+          baseTranslation(activeTranslation) !== baseTranslation(requestedTranslation)) return;
+      addLateTranslationToQueue(Object.assign({}, late, { type: 'manual', confidence: 1 }),
+        'manual', 1, 'selected-edition text arrived');
+      appendTranscription('[ ' + late.reference + ' is ready in ' + late.translation + ' — the queued preview was updated ]', false, true);
     }
     var item = await fetchVerseFast(url, requestedTranslation, acceptLateEdition,
       { signal: controller.signal, throwNetwork: true });
@@ -1171,34 +1215,13 @@ async function quickGo() {
     item = Object.assign({}, item, { confidence: 1, type: 'manual' });
     addToQueue(item);
 
-    // A user may have changed the screen or edition during the network request.
-    // Retain the result in the queue instead of putting stale text on screen.
-    if (screenChangeCount !== submittedScreenChange ||
-        translationSelectionSeq !== requestedSelectionSeq ||
-        baseTranslation(activeTranslation) !== baseTranslation(requestedTranslation)) {
-      noteOnce(item.reference + ' finished loading after the screen or edition changed. It is in the queue; push it when ready.');
-      return;
-    }
-
-    dvLatencyRecord('manual.submitToRendered', performance.now() - t0);
-    var beforePush = screenChangeCount;
-    await pushVerse(item);
-    dvLatencyRecord('manual.submitToPushed', performance.now() - t0);
+    // Manual lookup prepares a reviewable candidate. Only a queue-card action
+    // may show its reference or full passage on the live screen.
+    dvLatencyRecord('manual.submitToReady', performance.now() - t0);
     lookupRetryAttemptKey = null;
-    var fallbackAccepted = !!item.pendingTranslation && current() && currentVerse &&
-      currentVerse.reference === item.reference && currentVerse.pendingTranslation &&
-      baseTranslation(currentVerse.requestedTranslation) === baseTranslation(requestedTranslation) &&
-      screenChangeCount > beforePush;
-    if (fallbackAccepted) {
-      lateUpgrade.eligible = true;
-      lateUpgrade.screenChange = screenChangeCount;
-      if (lateUpgrade.pending) {
-        var pendingLate = lateUpgrade.pending;
-        lateUpgrade.pending = null;
-        acceptLateEdition(pendingLate);
-      }
-    }
     if (current() && box.value.trim().toLowerCase().replace(/\s+/g, ' ') === key) box.value = '';
+    appendTranscription('[ ' + item.reference + ' ready for review in ' + item.translation +
+      ' — choose Reference ·10s or Full passage in the queue ]', false, true);
   } catch (err) {
     if (!current()) return;                                            // cancelled by a newer submission
     if (mine.timedOut) { lookupRetryAttemptKey = null; dvLatencyFail('manual.lookup', 'timeout'); showAlert('The lookup for "' + text + '" timed out — Di.Verse did not answer in ' + Math.round((window.DIVERSE_LOOKUP_TIMEOUT_MS || LOOKUP_TIMEOUT_MS) / 1000) + ' s. Press Enter to try again.'); }
@@ -1274,17 +1297,14 @@ async function phraseSearch(box, ctl) {
       var exactSelected = r.how === 'exact-selected' &&
         baseTranslation(r.translation) === baseTranslation(requestedTranslation) &&
         r.text && r.book && r.chapter && r.verse;
-      var latePhrase = null, latePhraseEligible = false, latePhraseScreenChange = null;
+      var latePhrase = null, latePhraseEligible = false;
       function acceptLatePhrase(late) {
         if (late.fallback || !sameLookupGeneration() || !sameEdition() ||
             baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
         if (!latePhraseEligible) { latePhrase = late; return; }
-        addLateTranslationToQueue(late, data.best ? 'manual' : 'implicit', data.best ? 1 : 0.7,
+        addLateTranslationToQueue(Object.assign({}, late, { confidence: data.best ? 1 : 0.7 }),
+          data.best ? 'manual' : 'implicit', data.best ? 1 : 0.7,
           data.best ? 'found from the words typed' : 'possible match — check before pushing');
-        if (!data.best || screenChangeCount !== latePhraseScreenChange ||
-            !currentVerse || currentVerse.reference !== late.reference || !currentVerse.pendingTranslation ||
-            baseTranslation(currentVerse.requestedTranslation) !== baseTranslation(requestedTranslation)) return;
-        pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
       }
       var item = exactSelected
         ? Object.assign({}, r, { fallback: false, pendingTranslation: false })
@@ -1297,27 +1317,12 @@ async function phraseSearch(box, ctl) {
       if (!item) continue;
       item = Object.assign({}, item, { confidence: data.best ? 1 : 0.7, type: data.best ? 'manual' : 'implicit', note: data.best ? 'found from the words typed' : 'possible match — check before pushing' });
       addToQueue(item);
-      if (!data.best) {
-        latePhraseEligible = true;
-        latePhraseScreenChange = screenChangeCount;
-        if (latePhrase) acceptLatePhrase(latePhrase);
-      }
+      latePhraseEligible = true;
+      if (latePhrase) acceptLatePhrase(latePhrase);
 
-      // Suggestions may safely remain in the queue, but a definite match
-      // cannot take over a screen that changed while the request was pending.
-      if (data.best) {
-        if (screenChangeCount !== submittedScreenChange) {
-          noteOnce(item.reference + ' matched the submitted phrase, but the screen changed while it loaded. It is in the queue for review.');
-        } else {
-          await pushVerse(item);
-          if (item.pendingTranslation && sameLookupGeneration() && sameEdition() && screenChangeCount > submittedScreenChange &&
-              currentVerse && currentVerse.reference === item.reference && currentVerse.pendingTranslation) {
-            latePhraseEligible = true;
-            latePhraseScreenChange = screenChangeCount;
-            if (latePhrase) acceptLatePhrase(latePhrase);
-          }
-        }
-      }
+      // Exact matches are still candidates, not display commands. The operator
+      // reviews the full wording and explicitly chooses Reference or Passage.
+      if (data.best) noteOnce(item.reference + ' matched the words and is ready in the queue for operator review.');
     }
     if (!data.best) noteOnce('Not sure which verse — the closest ' + picks.length + ' are in the queue. Click one and push.');
     if (ctl.t0) dvLatencyRecord('manual.phraseSearch', performance.now() - ctl.t0);
@@ -1522,14 +1527,19 @@ function renderQueue() {
     return;
   }
   el.innerHTML = queue.slice(0, 8).map(function(item, i) {
-    // A Bible story being told: show its reference for note-takers, or open the passage
     if (item.type === 'story') {
+      var storyBody = item.previewText || (item.previewLoading ? 'Preparing full story preview…' :
+        item.previewError ? 'Preview unavailable in ' + activeTranslation + ': ' + item.previewError : 'Story reference ready; preview not loaded.');
+      var storyExpanded = !!item._reviewExpanded;
+      var storyShown = storyExpanded ? storyBody : storyBody.slice(0, 180);
       return '<div class="queue-item story' + (i===selectedIndex?' selected':'') + '" onclick="selectItem(' + i + ')">' +
         '<div class="q-ref">Bible story: ' + escapeHTML(item.story.title) + '</div>' +
         '<div class="q-text" style="font-style:italic;">' + escapeHTML(item.reference) + '</div>' +
+        '<div class="q-text">' + escapeHTML(storyShown) + (!storyExpanded && storyBody.length>180 ? '…' : '') + '</div>' +
+        '<div class="q-meta">' + escapeHTML(item.previewTranslation ? item.previewTranslation + (item.previewComplete ? ' · Complete local preview' : ' · Partial local preview') : 'Preview uses the selected locally stored translation') + '</div>' +
         '<div class="q-actions"><button class="btn btn-dim" onclick="event.stopPropagation();pushReference(' + i + ')">Reference · 10s</button>' +
-        '<button class="btn btn-dim" onclick="event.stopPropagation();openPassage(' + i + ')">Open passage</button></div>' +
-        '<div class="q-meta">Bible story · R = reference on screen · O = open the passage</div></div>';
+        '<button class="btn btn-dim" onclick="event.stopPropagation();openPassage(' + i + ')">Open from start</button>' +
+        '<button class="btn btn-dim" onclick="event.stopPropagation();toggleQueueReview(' + i + ')">' + (storyExpanded ? 'Hide review' : 'Review story') + '</button></div></div>';
     }
     var meta = item.type === 'manual' ? 'Manual' :
       item.type === 'implicit' ? 'Implicit — confirm before pushing' :
@@ -1537,14 +1547,34 @@ function renderQueue() {
     if (item.fallback) meta += ' · ' + item.requestedTranslation + ' unavailable (' + (item.fallbackReason || 'no text') + '), showing KJV';
     if (item.copyright) meta += ' · ' + item.copyright;
     if (item.note) meta += ' · ' + item.note;
+    var fullText = DiVerseScriptureText.display(item.text || '');
+    var expanded = !!item._reviewExpanded;
+    var shownText = expanded ? fullText : fullText.slice(0, 180);
     return '<div class="queue-item' + (i===selectedIndex?' selected':'') + (item.type==='implicit'?' implicit':'') + (item.verification==='unverified'?' unverified':'') + '" onclick="selectItem(' + i + ')">' +
-      '<div class="q-ref">' + escapeHTML(item.reference) + ' <span class="q-trans">' + escapeHTML(item.translation) + '</span></div>' +
-      '<div class="q-text">' + escapeHTML(DiVerseScriptureText.display(item.text).slice(0,180)) + (item.text.length>180?'...':'') + '</div>' +
-      '<div class="q-meta">' + escapeHTML(meta) + '<button class="q-ref-btn" title="Show just the reference, for note-takers (R)" onclick="event.stopPropagation();pushReference(' + i + ')">Ref · 10s</button></div></div>';
+      '<div class="q-ref">' + escapeHTML(item.reference) + ' <span class="q-trans">' + escapeHTML(item.translation || '') + '</span></div>' +
+      '<div class="q-text">' + escapeHTML(shownText) + (!expanded && fullText.length>180 ? '…' : '') + '</div>' +
+      '<div class="q-meta">' + escapeHTML(meta) + '</div>' +
+      '<div class="q-actions"><button class="btn btn-dim" onclick="event.stopPropagation();pushReference(' + i + ')">Reference · 10s</button>' +
+      '<button class="btn btn-dim" onclick="event.stopPropagation();pushQueuePassage(' + i + ')">Full passage</button>' +
+      '<button class="btn btn-dim" onclick="event.stopPropagation();toggleQueueReview(' + i + ')">' + (expanded ? 'Hide review' : 'Review full text') + '</button></div></div>';
   }).join('');
 }
 
 function selectItem(i) { selectedIndex = i; renderQueue(); }
+
+function toggleQueueReview(i) {
+  var item = queue[i];
+  if (!item) return;
+  item._reviewExpanded = !item._reviewExpanded;
+  renderQueue();
+}
+
+async function pushQueuePassage(i) {
+  var item = queue[i];
+  if (!item) return;
+  if (item.type === 'story') return openPassage(i);
+  await pushVerse(item);
+}
 
 function queueNext() {
   if (queue.length === 0) return;
@@ -2104,8 +2134,11 @@ async function handleDetection(detection, meta) {
   // A Bible story being told: its reference, ready to show or open
   if (detection.stories && detection.stories.length) {
     detection.stories.slice().reverse().forEach(function(st) {
-      if (addToQueue({ type: 'story', reference: st.reference, translation: '', text: st.title, story: st, confidence: 0.6 }))
-        appendTranscription('[ Bible story: ' + st.title + ' — ' + st.reference + ' (in the queue: R shows the reference, O opens it) ]', false, true);
+      var storyItem = { type: 'story', reference: st.reference, translation: '', text: st.title, story: st, confidence: 0.6 };
+      if (addToQueue(storyItem)) {
+        prefetchStoryPreview(storyItem, activeTranslation);
+        appendTranscription('[ Bible story: ' + st.title + ' — ' + st.reference + ' (review the passage, then choose Reference or Open from start) ]', false, true);
+      }
     });
   }
 
