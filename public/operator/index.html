@@ -1796,7 +1796,7 @@ async function quickReference() {
 // "Scriptural Reference — Genesis 22:1–19" as a lower third; the passage
 // itself isn't shown. Any queue card's reference, or a story's.
 var refOnScreen = null;
-async async function pushReference(i) {
+async function pushReference(i) {
   var item = queue[i];
   if (item) await pushReferenceItem(item);
 }
