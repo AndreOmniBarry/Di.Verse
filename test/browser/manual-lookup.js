@@ -39,7 +39,7 @@ async function check(name, fn) {
     let up = false;
     for (let i = 0; i < 100 && !up; i++) { try { up = (await fetch(BASE + '/api/version')).ok; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
     if (!up) throw new Error('Di.Verse did not start');
-    b = await chromium.launch();
+    b = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined });
     const scr = await b.newPage();
     await scr.goto(BASE + '/projection'); await scr.waitForTimeout(400);
     const op = await b.newPage({ viewport: { width: 1440, height: 900 } });
@@ -74,9 +74,23 @@ async function check(name, fn) {
     const reset = async () => {
       behaviour = null; verseRequests.length = 0; pushes.length = 0;
       await op.evaluate(() => {
-        queue.length = 0; recentlyQueued = {}; renderQueue(); activeTranslation = 'KJV';
+        if (manualSearch.inFlight && manualSearch.inFlight.controller) manualSearch.inFlight.controller.abort();
+        manualSearch.inFlight = null;
+        manualSearchSequence++;
+        if (lookupInFlight && lookupInFlight.controller) lookupInFlight.controller.abort();
+        lookupInFlight = null;
+        lookupSeq++;
+        lookupRetryAttemptKey = null;
+        if (verseResponseCache) verseResponseCache.clear();
+        queue.length = 0; recentlyQueued = {}; renderQueue();
+        setTranslation('KJV', false);
+        document.getElementById('bookInput').value = '';
+        document.getElementById('chapterInput').value = '';
+        document.getElementById('verseInput').value = '';
         document.getElementById('alertContainer').innerHTML = '';
         document.getElementById('quickRef').value = '';
+        lookupBusy(false);
+        showView('live');
       });
       await op.waitForTimeout(100);
     };
@@ -115,6 +129,7 @@ async function check(name, fn) {
 
     await check('the book/chapter/verse form: Enter ×3 while in flight → one request', async () => {
       await reset();
+      await op.evaluate(() => showView('scripture'));
       behaviour = () => 600;
       await op.evaluate(() => { document.getElementById('bookInput').value = 'Exodus'; document.getElementById('chapterInput').value = '14'; document.getElementById('verseInput').value = '14'; });
       // the form sits in a collapsed panel by default: the key events go straight to its field
@@ -122,6 +137,95 @@ async function check(name, fn) {
       await op.waitForTimeout(1200);
       assert.equal(lookupsFor('book=Exodus'), 1, 'requests: ' + JSON.stringify(verseRequests));
       assert.ok((await state()).queue.includes('Exodus 14:14'));
+    });
+
+    await check('manual book/chapter/verse form returns the selected translation, not KJV', async () => {
+      await reset();
+      await op.evaluate(() => showView('scripture'));
+      await op.evaluate(async () => {
+        await loadTranslations();
+        if (!translations.ASV || !translations.ASV.available) throw new Error('ASV must be installed for this test');
+        setTranslation('ASV', false);
+        document.getElementById('bookInput').value = 'John';
+        document.getElementById('chapterInput').value = '3';
+        document.getElementById('verseInput').value = '16';
+      });
+      await op.press('#verseInput', 'Enter');
+      await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16'), null, { timeout: 5000 });
+      const result = await op.evaluate(() => {
+        const item = queue.find(q => q.reference === 'John 3:16');
+        return item && { translation: item.translation, text: item.text };
+      });
+      assert.equal(result.translation, 'ASV', JSON.stringify(result));
+      assert.match(result.text, /only begotten Son/i, JSON.stringify(result));
+      await reset();
+    });
+
+    await check('the manual form upgrades its queued KJV placeholder when the selected edition arrives late', async () => {
+      await reset();
+      await op.evaluate(() => showView('scripture'));
+      await op.evaluate(async () => {
+        await loadTranslations();
+        if (!translations.ASV || !translations.ASV.available) throw new Error('ASV must be installed for this test');
+        setTranslation('ASV', false);
+        document.getElementById('bookInput').value = 'John';
+        document.getElementById('chapterInput').value = '3';
+        document.getElementById('verseInput').value = '16';
+      });
+      behaviour = url => /translation=ASV/.test(url) ? 3300 : null;
+      await op.press('#verseInput', 'Enter');
+      await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16' && q.pendingTranslation), null, { timeout: 3500 });
+      const placeholder = await op.evaluate(() => {
+        const item = queue.find(q => q.reference === 'John 3:16');
+        return item && { translation: item.translation, pending: item.pendingTranslation, requested: item.requestedTranslation };
+      });
+      assert.equal(placeholder.translation, 'KJV', JSON.stringify(placeholder));
+      assert.equal(placeholder.requested, 'ASV', JSON.stringify(placeholder));
+      await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16' && q.translation === 'ASV' && !q.pendingTranslation), null, { timeout: 4000 });
+      const upgraded = await op.evaluate(() => queue.find(q => q.reference === 'John 3:16'));
+      assert.equal(upgraded.translation, 'ASV', JSON.stringify(upgraded));
+      assert.match(upgraded.text, /only begotten Son/i, JSON.stringify(upgraded));
+      assert.ok(!queue.some(q => q.reference === 'John 3:16' && q.pendingTranslation), 'temporary KJV placeholder removed');
+      await reset();
+    });
+
+    await check('recently opened verses are served from the bounded translation-aware cache', async () => {
+      await reset();
+      await op.evaluate(() => showView('scripture'));
+      await op.evaluate(() => {
+        document.getElementById('bookInput').value = 'John';
+        document.getElementById('chapterInput').value = '3';
+        document.getElementById('verseInput').value = '16';
+      });
+      await op.press('#verseInput', 'Enter');
+      await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16'), null, { timeout: 4000 });
+      const firstCount = lookupsFor('book=John');
+      await op.evaluate(() => { queue.length = 0; recentlyQueued = {}; renderQueue(); });
+      await op.press('#verseInput', 'Enter');
+      await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16'), null, { timeout: 2000 });
+      assert.equal(lookupsFor('book=John'), firstCount, 'second lookup should not issue another verse request');
+      await reset();
+    });
+
+    await check('changing translation during a manual form lookup cannot queue stale edition text', async () => {
+      await reset();
+      await op.evaluate(() => showView('scripture'));
+      await op.evaluate(async () => {
+        await loadTranslations();
+        if (!translations.ASV || !translations.ASV.available) throw new Error('ASV must be installed for this test');
+        setTranslation('ASV', false);
+        document.getElementById('bookInput').value = 'John';
+        document.getElementById('chapterInput').value = '3';
+        document.getElementById('verseInput').value = '16';
+      });
+      behaviour = () => 700;
+      await op.press('#verseInput', 'Enter');
+      await op.waitForTimeout(100);
+      await op.evaluate(() => setTranslation('KJV', false));
+      await op.waitForTimeout(900);
+      const queued = await op.evaluate(() => queue.filter(q => q.reference === 'John 3:16').map(q => q.translation));
+      assert.deepEqual(queued, [], 'stale ASV result must not enter queue: ' + JSON.stringify(queued));
+      await reset();
     });
 
     await check('an immediate pending state: Show disabled and the box marked busy until the answer', async () => {
@@ -152,6 +256,18 @@ async function check(name, fn) {
       const s = await state();
       assert.equal(s.screen, 'Romans 8:28 KJV', JSON.stringify(s));
       assert.ok(!pushes.includes('John 3:16'), 'pushes: ' + JSON.stringify(pushes));
+    });
+
+    await check('an exact selected-edition phrase hit uses its returned verse text without a second lookup request', async () => {
+      await reset();
+      await op.fill('#quickRef', 'The LORD is my shepherd');
+      await op.press('#quickRef', 'Enter');
+      await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Psalms 23:1', null, { timeout: 5000 });
+      const s = await state();
+      assert.equal(s.screen, 'Psalms 23:1 KJV', JSON.stringify(s));
+      assert.match(await op.evaluate(() => currentVerse.text), /The LORD is my shepherd/i);
+      assert.equal(verseRequests.length, 0, 'exact selected-edition result must not trigger a duplicate /api/verse fetch: ' + JSON.stringify(verseRequests));
+      await reset();
     });
 
     await check('a phrase search is bound to the selected edition and cannot project after an edition switch', async () => {
@@ -214,6 +330,7 @@ async function check(name, fn) {
       const s = await state();
       assert.ok(s.alerts.some(a => /reach|network|connection|failed/i.test(a)), JSON.stringify(s));
       assert.equal(s.box, 'jn 3:16', JSON.stringify(s));
+      assert.equal(lookupsFor('book=jn'), 2, 'one failed request plus exactly one bounded retry: ' + JSON.stringify(verseRequests));
       assert.equal(await op.evaluate(sel => document.querySelector(sel).disabled, showButton), false);
     });
 

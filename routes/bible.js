@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getPassage, listTranslations } = require('../services/bibleDb');
+const { getPassage, listTranslations, localTranslations, getDb } = require('../services/bibleDb');
 const { validateReference, normaliseBook } = require('../services/validation');
 const { step } = require('../services/navigation');
 
@@ -44,9 +44,15 @@ router.get('/verse/step', async (req, res) => {
   const { book, chapter, verse, verseEnd, dir = 'next', unit = 'verse', translation = 'KJV', manual } = req.query;
   const name = normaliseBook(book);
   if (!name || !/^\d+$/.test(chapter || '') || !/^\d+$/.test(verse || '')) return res.status(400).json({ error: 'book, chapter and verse are required' });
-  const target = step({ book: name, chapter: parseInt(chapter), verse: parseInt(verse), verseEnd: verseEnd ? parseInt(verseEnd) : undefined },
-    dir === 'prev' ? 'prev' : 'next', unit === 'chapter' ? 'chapter' : 'verse', translation);
-  if (!target) return res.status(404).json({ error: dir === 'prev' ? 'This is the first verse of the Bible.' : 'This is the last verse of the Bible.' });
+  // Batch rapid clicker/operator presses in one local navigation request.
+  // Bound the count so a malformed request cannot traverse the whole Bible.
+  const count = Math.max(1, Math.min(20, parseInt(req.query.count || '1', 10) || 1));
+  let target = { book: name, chapter: parseInt(chapter), verse: parseInt(verse), verseEnd: verseEnd ? parseInt(verseEnd) : undefined };
+  for (let i = 0; i < count; i++) {
+    const next = step(target, dir === 'prev' ? 'prev' : 'next', unit === 'chapter' ? 'chapter' : 'verse', translation);
+    if (!next) return res.status(404).json({ error: dir === 'prev' ? 'This is the first verse of the Bible.' : 'This is the last verse of the Bible.' });
+    target = next;
+  }
   const result = await getPassage(target.book, target.chapter, target.verse, undefined, translation, { live: true, allowUnverified: manual === '1' });
   if (!result) return res.status(404).json({ error: `Could not retrieve ${target.book} ${target.chapter}:${target.verse} in ${translation}` });
   res.json(result);
@@ -93,6 +99,19 @@ router.get('/search', (req, res) => {
     else if (verdict === 'suggest') found.slice(0, 3).forEach(r => add(r, 'words', false, 'KJV'));
   }
   res.json({ results: out.slice(0, 5), best: out[0] && out[0].sure ? out[0].reference : null, matchedTranslation: translation });
+});
+
+// Warm only the edition the Operator has selected. The index is built in
+// the background and never modifies bible.db; unavailable/API-only editions
+// are rejected rather than spending time building an empty local index.
+router.get('/search/warm', (req, res) => {
+  const code = String(req.query.translation || 'KJV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'KJV';
+  const installed = localTranslations();
+  if (!installed[code]) return res.status(404).json({ error: code + ' is not stored locally' });
+  const count = getDb().prepare("SELECT COUNT(*) AS n FROM verses WHERE translation = ? AND COALESCE(substr(source, 1, 3), '') != 'ai_'").get(code).n;
+  if (!count) return res.status(404).json({ error: code + ' has no locally stored Bible text to index' });
+  require('../services/quoteMatch').warmUpTranslation(code);
+  res.status(202).json({ warming: code });
 });
 
 router.get('/translations', async (req, res) => {

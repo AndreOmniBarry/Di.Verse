@@ -279,7 +279,8 @@
   <section class="view" id="view-live" aria-label="Live Control">
     <div class="quick-row">
       <input type="text" id="quickRef" placeholder="A reference or the words of a verse, then Enter: rom 8 28 · jn 3:16-18 · i wish above all things that thou mayest prosper   ( / jumps here )" autocomplete="off" spellcheck="false">
-      <button class="btn btn-accent" onclick="quickGo()"><svg class="icon"><use href="/assets/icons.svg#i-play"/></svg>Show</button>
+      <button class="btn btn-dim" onclick="quickReference()" title="Show only the scripture reference for 10 seconds">Ref · 10s</button>
+      <button class="btn btn-accent" onclick="quickGo()"><svg class="icon"><use href="/assets/icons.svg#i-play"/></svg>Show passage</button>
     </div>
     <div class="card transcription-panel">
       <div class="label row" style="justify-content:space-between;">
@@ -750,6 +751,18 @@ function broadcast(payload) {
 var translations = {};
 var translationsSig = '';
 var translationsLoading = null;
+var phraseIndexWarmCode = '', phraseIndexWarmRequest = null;
+function warmSelectedPhraseIndex(code) {
+  code = String(code || '').toUpperCase();
+  if (!code || !translations[code] || !translations[code].available || phraseIndexWarmCode === code) return;
+  if (phraseIndexWarmRequest) phraseIndexWarmRequest.abort();
+  phraseIndexWarmCode = code;
+  var controller = new AbortController();
+  phraseIndexWarmRequest = controller;
+  fetch('/api/search/warm?translation=' + encodeURIComponent(code), { signal: controller.signal, cache: 'no-store' })
+    .catch(function() { if (phraseIndexWarmCode === code) phraseIndexWarmCode = ''; })
+    .finally(function() { if (phraseIndexWarmRequest === controller) phraseIndexWarmRequest = null; });
+}
 
 function loadTranslations() {
   if (translationsLoading) return translationsLoading; // one request at a time
@@ -798,6 +811,7 @@ function loadTranslations() {
       if (!translationsSig) showAlert('Could not load translation list.');
     } finally {
       translationsLoading = null;
+      warmSelectedPhraseIndex(activeTranslation);
     }
   })();
   return translationsLoading;
@@ -817,6 +831,7 @@ function adoptTranslation(code) {
   if (code !== activeTranslation) translationSelectionSeq++;
   activeTranslation = code;
   document.getElementById('translationSelect').value = code;
+  warmSelectedPhraseIndex(code);
 }
 
 function setTranslation(code, fromSpeech) {
@@ -992,6 +1007,7 @@ function adjustFont(delta) {
 }
 
 // ===== Manual Search =====
+var manualSearchSequence = 0;
 async function manualSearch() {
   var book = document.getElementById('bookInput').value.trim();
   var chapter = parseInt(document.getElementById('chapterInput').value);
@@ -1000,34 +1016,82 @@ async function manualSearch() {
   var verse = vs && parseInt(vs[1]);
   var verseEnd = vs && vs[2] ? parseInt(vs[2]) : null;
   if (!book || !chapter || !verse) { showAlert('Please enter a book, chapter, and verse (e.g. 16 or 16-18).'); return; }
-  // one lookup per submission: the same reference again while it is being looked up is ignored
+  // One request at a time for this form. Bind every response to the edition
+  // selected at submission; changing the dropdown invalidates both the early
+  // fallback and any late translation callback from the previous request.
   var key = [book.toLowerCase(), chapter, verse, verseEnd].join('|');
-  if (manualSearch.inFlight === key) return;
-  manualSearch.inFlight = key;
+  var requestedTranslation = activeTranslation;
+  var requestedEditionSeq = translationSelectionSeq;
+  if (manualSearch.inFlight) {
+    if (manualSearch.inFlight.key === key &&
+        manualSearch.inFlight.editionSeq === requestedEditionSeq &&
+        baseTranslation(manualSearch.inFlight.translation) === baseTranslation(requestedTranslation)) return;
+    manualSearch.inFlight.controller.abort();
+  }
+  var controller = new AbortController();
+  var submittedScreenChange = screenChangeCount;
+  var request = { key: key, controller: controller, seq: ++manualSearchSequence,
+    translation: requestedTranslation, editionSeq: requestedEditionSeq };
+  manualSearch.inFlight = request;
+  var isLatest = function() {
+    return manualSearchSequence === request.seq &&
+      !controller.signal.aborted &&
+      translationSelectionSeq === requestedEditionSeq &&
+      baseTranslation(activeTranslation) === baseTranslation(requestedTranslation);
+  };
+  var isCurrent = function() { return manualSearch.inFlight === request && isLatest(); };
   var t0 = performance.now();
   try {
-    // never waits on a slow online translation: KJV first, the translation when it comes
-    var data = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(book) + '&chapter=' + chapter + '&verse=' + verse + (verseEnd ? '&verseEnd=' + verseEnd : ''), activeTranslation, function(late) {
-      addToQueue(Object.assign({}, late, { confidence: 1.0, type: 'manual' }));
-      if (currentVerse && currentVerse.reference === late.reference) pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
-    });
+    // Exact local references use the same fast, bounded cache as Bible Show.
+    var data = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(book) + '&chapter=' + chapter + '&verse=' + verse + (verseEnd ? '&verseEnd=' + verseEnd : ''), requestedTranslation, function(late) {
+      if (!isLatest() || baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
+      addLateTranslationToQueue(late, 'manual', 1);
+      // Upgrade only the exact pending fallback that is still on screen.
+      // If the operator has moved on, the queue remains corrected but the
+      // late response never takes over the newer screen.
+      if (currentVerse && currentVerse.reference === late.reference &&
+          currentVerse.pendingTranslation &&
+          baseTranslation(currentVerse.requestedTranslation) === baseTranslation(requestedTranslation) &&
+          currentVerse._screenChangeStamp === screenChangeCount) {
+        pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
+      }
+    }, { signal: controller.signal, throwNetwork: true });
+    if (!isCurrent()) return;
     if (!data) return;
     if (data.fallback) showAlert(data.requestedTranslation + ' unavailable: ' + data.fallbackReason + ' — showing KJV where needed.');
     addToQueue(Object.assign({}, data, { confidence: 1.0, type: 'manual' }));
     dvLatencyRecord('manual.form', performance.now() - t0);
   } catch (err) {
-    // A dropped connection (e.g. Di.Verse restarting) gets one retry
-    if (!manualSearch.retried && /fetch|network/i.test(err.message)) {
+    if (controller.signal.aborted) return;
+    // A single bounded retry handles transient LAN fetch failures without
+    // allowing an old request to overwrite a newer search or edition choice.
+    if (isCurrent() && !manualSearch.retried && /fetch|network/i.test(err.message)) {
       manualSearch.retried = true;
-      setTimeout(function() { manualSearch().finally(function() { manualSearch.retried = false; }); }, 1500);
+      setTimeout(function() {
+        // The failed request's finally block clears inFlight before this timer
+        // runs. Revalidate the submitted form and edition rather than the
+        // old request object, while refusing to race a newer submission.
+        var liveVerse = document.getElementById('verseInput').value.match(/^\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*$/);
+        var liveKey = [
+          document.getElementById('bookInput').value.trim().toLowerCase(),
+          parseInt(document.getElementById('chapterInput').value),
+          liveVerse && parseInt(liveVerse[1]),
+          liveVerse && liveVerse[2] ? parseInt(liveVerse[2]) : null
+        ].join('|');
+        if (!manualSearch.inFlight && liveKey === key &&
+            translationSelectionSeq === requestedEditionSeq &&
+            baseTranslation(activeTranslation) === baseTranslation(requestedTranslation)) {
+          manualSearch().finally(function() { manualSearch.retried = false; });
+        } else manualSearch.retried = false;
+      }, 350);
       return;
     }
     manualSearch.retried = false;
-    showAlert(/fetch|network/i.test(err.message)
-      ? 'Can\'t reach Di.Verse on this laptop — is the Terminal window still running npm start?'
+    if (isCurrent()) showAlert(/fetch|network/i.test(err.message)
+      ? 'Cannot reach Di.Verse on this computer. Check that the local server is still running.'
       : 'Search failed: ' + err.message);
   } finally {
-    if (manualSearch.inFlight === key) manualSearch.inFlight = null;
+    if (manualSearch.inFlight === request) manualSearch.inFlight = null;
   }
 }
 
@@ -1042,6 +1106,7 @@ async function manualSearch() {
 //  · a timeout, a failed connection, an invalid or missing reference and an
 //    edition that can't give the verse are each reported straight away.
 var lookupSeq = 0, lookupInFlight = null;
+var lookupRetryAttemptKey = null;
 var LOOKUP_TIMEOUT_MS = 8000;
 function lookupBusy(on) {
   var box = document.getElementById('quickRef'), btn = document.querySelector('button[onclick="quickGo()"]');
@@ -1058,18 +1123,26 @@ async function quickGo() {
   var text = box.value.trim();
   if (!text) { showAlert('Type a reference (rom 8 28) or a few words of the verse.'); return; }
   var key = text.toLowerCase().replace(/\s+/g, ' ');
-  if (lookupInFlight && lookupInFlight.key === key) return;            // already being looked up
-  if (lookupInFlight) lookupInFlight.controller.abort();                // a newer submission wins
+  var submittedTranslation = activeTranslation;
+  var submittedEditionSeq = translationSelectionSeq;
+  if (lookupInFlight && lookupInFlight.key === key &&
+      lookupInFlight.editionSeq === submittedEditionSeq &&
+      baseTranslation(lookupInFlight.translation) === baseTranslation(submittedTranslation)) return;
+  if (lookupInFlight) lookupInFlight.controller.abort();                // a newer submission or edition wins
   var controller = new AbortController();
-  var mine = { key: key, seq: ++lookupSeq, controller: controller, timedOut: false };
+  var mine = { key: key, seq: ++lookupSeq, controller: controller, timedOut: false,
+    translation: submittedTranslation, editionSeq: submittedEditionSeq };
   lookupInFlight = mine;
   var current = function() { return lookupInFlight === mine; };
   var t0 = performance.now();
+  var retryAfterCleanup = false;
+  var requestedTranslationAtSubmit = activeTranslation;
+  var requestedSelectionAtSubmit = translationSelectionSeq;
   lookupBusy(true);
   var timer = setTimeout(function() { mine.timedOut = true; controller.abort(); }, window.DIVERSE_LOOKUP_TIMEOUT_MS || LOOKUP_TIMEOUT_MS);
   try {
     var m = text.match(/^([1-3]?\s*[a-z][a-z .]*?)\s*(\d{1,3})(?:\s*[:., v]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?\s*$/i);
-    if (!m) { await phraseSearch(box, { signal: controller.signal, current: current, t0: t0 }); return; }
+    if (!m) { await phraseSearch(box, { signal: controller.signal, current: current, seq: mine.seq, t0: t0 }); return; }
     var url = '/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) + '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : '');
     var requestedTranslation = activeTranslation;
     var requestedSelectionSeq = translationSelectionSeq;
@@ -1111,6 +1184,7 @@ async function quickGo() {
     var beforePush = screenChangeCount;
     await pushVerse(item);
     dvLatencyRecord('manual.submitToPushed', performance.now() - t0);
+    lookupRetryAttemptKey = null;
     var fallbackAccepted = !!item.pendingTranslation && current() && currentVerse &&
       currentVerse.reference === item.reference && currentVerse.pendingTranslation &&
       baseTranslation(currentVerse.requestedTranslation) === baseTranslation(requestedTranslation) &&
@@ -1127,12 +1201,31 @@ async function quickGo() {
     if (current() && box.value.trim().toLowerCase().replace(/\s+/g, ' ') === key) box.value = '';
   } catch (err) {
     if (!current()) return;                                            // cancelled by a newer submission
-    if (mine.timedOut) { dvLatencyFail('manual.lookup', 'timeout'); showAlert('The lookup for "' + text + '" timed out — Di.Verse did not answer in ' + Math.round((window.DIVERSE_LOOKUP_TIMEOUT_MS || LOOKUP_TIMEOUT_MS) / 1000) + ' s. Press Enter to try again.'); }
-    else if (err instanceof TypeError || /fetch|network/i.test(err.message)) { dvLatencyFail('manual.lookup', 'network'); showAlert('Can\'t reach Di.Verse on this computer — the lookup for "' + text + '" failed. Is Di.Verse still running?'); }
-    else { dvLatencyFail('manual.lookup', 'error'); showAlert('Lookup failed: ' + err.message); }
+    if (mine.timedOut) { lookupRetryAttemptKey = null; dvLatencyFail('manual.lookup', 'timeout'); showAlert('The lookup for "' + text + '" timed out — Di.Verse did not answer in ' + Math.round((window.DIVERSE_LOOKUP_TIMEOUT_MS || LOOKUP_TIMEOUT_MS) / 1000) + ' s. Press Enter to try again.'); }
+    else if (err instanceof TypeError || /fetch|network/i.test(err.message)) {
+      dvLatencyFail('manual.lookup', 'network');
+      if (lookupRetryAttemptKey !== key) {
+        lookupRetryAttemptKey = key;
+        retryAfterCleanup = true;
+        noteOnce('Connection interrupted. Retrying this lookup once…');
+      } else {
+        lookupRetryAttemptKey = null;
+        showAlert('Cannot reach Di.Verse on this computer — the lookup for "' + text + '" failed twice. Check that the local server is still running.');
+      }
+    }
+    else { lookupRetryAttemptKey = null; dvLatencyFail('manual.lookup', 'error'); showAlert('Lookup failed: ' + err.message); }
   } finally {
     clearTimeout(timer);
-    if (current()) { lookupInFlight = null; lookupBusy(false); }
+    if (current()) {
+      lookupInFlight = null;
+      lookupBusy(false);
+      if (retryAfterCleanup) setTimeout(function() {
+        if (!lookupInFlight && box.value.trim().toLowerCase().replace(/\s+/g, ' ') === key &&
+            activeTranslation === requestedTranslationAtSubmit &&
+            translationSelectionSeq === requestedSelectionAtSubmit) quickGo();
+        else lookupRetryAttemptKey = null;
+      }, 300);
+    }
   }
 }
 
@@ -1142,6 +1235,7 @@ async function quickGo() {
 async function phraseSearch(box, ctl) {
   ctl = ctl || {};
   var current = ctl.current || function() { return true; };
+  var sameLookupGeneration = function() { return !ctl.seq || lookupSeq === ctl.seq; };
   var q = box.value.trim();
   if (q.split(/\s+/).length < 2) { showAlert('Type a reference (rom 8 28) or a few words of the verse.'); return; }
 
@@ -1174,7 +1268,27 @@ async function phraseSearch(box, ctl) {
       var r = picks[i];
       var verseUrl = '/api/verse?book=' + encodeURIComponent(r.book) + '&chapter=' + r.chapter + '&verse=' + r.verse +
         (r.verseEnd ? '&verseEnd=' + r.verseEnd : '');
-      var item = await fetchVerseFast(verseUrl, requestedTranslation, null, ctl.signal ? { signal: ctl.signal } : undefined);
+      // The exact-selected search result already contains the publisher text
+      // and reference from the requested edition. Reuse it directly instead
+      // of making a second identical verse request before projection.
+      var exactSelected = r.how === 'exact-selected' &&
+        baseTranslation(r.translation) === baseTranslation(requestedTranslation) &&
+        r.text && r.book && r.chapter && r.verse;
+      var latePhrase = null, latePhraseEligible = false, latePhraseScreenChange = null;
+      function acceptLatePhrase(late) {
+        if (late.fallback || !sameLookupGeneration() || !sameEdition() ||
+            baseTranslation(late.translation) !== baseTranslation(requestedTranslation)) return;
+        if (!latePhraseEligible) { latePhrase = late; return; }
+        addLateTranslationToQueue(late, data.best ? 'manual' : 'implicit', data.best ? 1 : 0.7,
+          data.best ? 'found from the words typed' : 'possible match — check before pushing');
+        if (!data.best || screenChangeCount !== latePhraseScreenChange ||
+            !currentVerse || currentVerse.reference !== late.reference || !currentVerse.pendingTranslation ||
+            baseTranslation(currentVerse.requestedTranslation) !== baseTranslation(requestedTranslation)) return;
+        pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
+      }
+      var item = exactSelected
+        ? Object.assign({}, r, { fallback: false, pendingTranslation: false })
+        : await fetchVerseFast(verseUrl, requestedTranslation, acceptLatePhrase, ctl.signal ? { signal: ctl.signal } : undefined);
       if (!current()) return;
       if (!sameEdition()) {
         noteOnce('The selected Bible edition changed before the phrase result arrived. No stale text was projected.');
@@ -1183,6 +1297,11 @@ async function phraseSearch(box, ctl) {
       if (!item) continue;
       item = Object.assign({}, item, { confidence: data.best ? 1 : 0.7, type: data.best ? 'manual' : 'implicit', note: data.best ? 'found from the words typed' : 'possible match — check before pushing' });
       addToQueue(item);
+      if (!data.best) {
+        latePhraseEligible = true;
+        latePhraseScreenChange = screenChangeCount;
+        if (latePhrase) acceptLatePhrase(latePhrase);
+      }
 
       // Suggestions may safely remain in the queue, but a definite match
       // cannot take over a screen that changed while the request was pending.
@@ -1191,6 +1310,12 @@ async function phraseSearch(box, ctl) {
           noteOnce(item.reference + ' matched the submitted phrase, but the screen changed while it loaded. It is in the queue for review.');
         } else {
           await pushVerse(item);
+          if (item.pendingTranslation && sameLookupGeneration() && sameEdition() && screenChangeCount > submittedScreenChange &&
+              currentVerse && currentVerse.reference === item.reference && currentVerse.pendingTranslation) {
+            latePhraseEligible = true;
+            latePhraseScreenChange = screenChangeCount;
+            if (latePhrase) acceptLatePhrase(latePhrase);
+          }
         }
       }
     }
@@ -1370,6 +1495,24 @@ function addToQueue(item) {
   return true;
 }
 
+// Replace a temporary KJV placeholder with the real text when the requested
+// local edition finishes loading. The placeholder and real edition have
+// different translation keys, so remove the pending KJV card explicitly.
+function addLateTranslationToQueue(item, type, confidence, note) {
+  if (!item || !item.reference || !item.translation) return;
+  var wanted = baseTranslation(item.translation);
+  queue = queue.filter(function(q) {
+    return !(q.reference === item.reference && q.pendingTranslation &&
+      baseTranslation(q.requestedTranslation) === wanted);
+  });
+  var upgraded = Object.assign({}, item, {
+    type: type || 'manual',
+    confidence: confidence == null ? 1 : confidence
+  });
+  if (note) upgraded.note = note;
+  addToQueue(upgraded);
+}
+
 function renderQueue() {
   var el = document.getElementById('queueContainer');
   var count = document.getElementById('queueCount');
@@ -1384,7 +1527,7 @@ function renderQueue() {
       return '<div class="queue-item story' + (i===selectedIndex?' selected':'') + '" onclick="selectItem(' + i + ')">' +
         '<div class="q-ref">Bible story: ' + escapeHTML(item.story.title) + '</div>' +
         '<div class="q-text" style="font-style:italic;">' + escapeHTML(item.reference) + '</div>' +
-        '<div class="q-actions"><button class="btn btn-dim" onclick="event.stopPropagation();pushReference(' + i + ')">Ref on screen</button>' +
+        '<div class="q-actions"><button class="btn btn-dim" onclick="event.stopPropagation();pushReference(' + i + ')">Reference · 10s</button>' +
         '<button class="btn btn-dim" onclick="event.stopPropagation();openPassage(' + i + ')">Open passage</button></div>' +
         '<div class="q-meta">Bible story · R = reference on screen · O = open the passage</div></div>';
     }
@@ -1397,7 +1540,7 @@ function renderQueue() {
     return '<div class="queue-item' + (i===selectedIndex?' selected':'') + (item.type==='implicit'?' implicit':'') + (item.verification==='unverified'?' unverified':'') + '" onclick="selectItem(' + i + ')">' +
       '<div class="q-ref">' + escapeHTML(item.reference) + ' <span class="q-trans">' + escapeHTML(item.translation) + '</span></div>' +
       '<div class="q-text">' + escapeHTML(DiVerseScriptureText.display(item.text).slice(0,180)) + (item.text.length>180?'...':'') + '</div>' +
-      '<div class="q-meta">' + escapeHTML(meta) + '<button class="q-ref-btn" title="Show just the reference, for note-takers (R)" onclick="event.stopPropagation();pushReference(' + i + ')">Ref</button></div></div>';
+      '<div class="q-meta">' + escapeHTML(meta) + '<button class="q-ref-btn" title="Show just the reference, for note-takers (R)" onclick="event.stopPropagation();pushReference(' + i + ')">Ref · 10s</button></div></div>';
   }).join('');
 }
 
@@ -1416,25 +1559,81 @@ function queuePrev() {
 }
 
 // ===== Next / previous verse =====
-// From whatever is on screen; the requested translation if it's quick,
-// otherwise KJV straight away and the translation as soon as it arrives
-var stepChain = Promise.resolve();
+// Coalesce rapid taps before and during a slow request. If more same-direction
+// taps arrive while a request is in flight, abort the obsolete count and issue
+// one updated request from the original screen reference.
+var stepPending = [], stepWorkerRunning = false, stepActiveJob = null;
 function stepVerse(dir, unit) {
-  stepChain = stepChain.then(function() { return doStep(dir, unit); });
-  return stepChain;
+  if (stepActiveJob && !stepActiveJob.applying &&
+      stepActiveJob.screenGeneration === screenChangeCount &&
+      stepActiveJob.dir === dir && stepActiveJob.unit === unit) {
+    stepActiveJob.count = Math.min(20, stepActiveJob.count + 1);
+    if (stepActiveJob.controller) stepActiveJob.controller.abort();
+    return;
+  }
+  if (stepActiveJob && stepActiveJob.screenGeneration !== screenChangeCount &&
+      stepActiveJob.controller) stepActiveJob.controller.abort();
+  var last = stepPending[stepPending.length - 1];
+  if (last && last.dir === dir && last.unit === unit) last.count = Math.min(20, last.count + 1);
+  else stepPending.push({ dir: dir, unit: unit, count: 1 });
+  if (!stepWorkerRunning) drainStepQueue();
 }
-async function doStep(dir, unit) {
-  var cur = currentVerse;
+async function drainStepQueue() {
+  if (stepWorkerRunning) return;
+  stepWorkerRunning = true;
+  try {
+    while (stepPending.length) {
+      // Collect same-frame clicker bursts before starting the network request.
+      await new Promise(function(resolve) { setTimeout(resolve, 70); });
+      var queued = stepPending.shift();
+      var origin = currentVerse ? Object.assign({}, currentVerse) : null;
+      var job = {
+        dir: queued.dir, unit: queued.unit, count: queued.count,
+        origin: origin, screenGeneration: screenChangeCount, controller: null
+      };
+      stepActiveJob = job;
+      while (true) {
+        job.controller = new AbortController();
+        var attemptedCount = job.count;
+        try {
+          await doStep(job.dir, job.unit, attemptedCount, job.origin, job.screenGeneration, job.controller.signal, job);
+          break;
+        } catch (error) {
+          // An abort caused by additional same-direction taps means retry the
+          // same origin with the larger count. Other aborts are stale screen
+          // work and are safely discarded.
+          if (job.controller.signal.aborted && job.count > attemptedCount &&
+              job.screenGeneration === screenChangeCount) continue;
+          if (!job.controller.signal.aborted) showAlert('Navigation failed: ' + error.message);
+          break;
+        }
+      }
+      if (stepActiveJob === job) stepActiveJob = null;
+    }
+  } finally {
+    stepWorkerRunning = false;
+    if (stepPending.length) drainStepQueue();
+  }
+}
+async function doStep(dir, unit, count, origin, screenGeneration, signal, job) {
+  var cur = origin || currentVerse;
   if (!cur || !cur.book) { noteOnce('Push a verse first — Next / Previous move on from the verse on screen.'); return; }
   var q = 'book=' + encodeURIComponent(cur.book) + '&chapter=' + cur.chapter + '&verse=' + cur.verse +
-    (cur.verseEnd ? '&verseEnd=' + cur.verseEnd : '') + '&dir=' + dir + '&unit=' + unit;
+    (cur.verseEnd ? '&verseEnd=' + cur.verseEnd : '') + '&dir=' + dir + '&unit=' + unit +
+    (count > 1 ? '&count=' + Math.min(20, count) : '');
   var wantedTranslation = baseTranslation(cur.requestedTranslation || cur.translation);
   var item = await fetchVerseFast('/api/verse/step?' + q, wantedTranslation, function(late) {
-    // the requested translation arrived after KJV went up: swap it in if that verse is still showing
-    if (currentVerse && currentVerse.reference === late.reference) pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
-  });
+    if (signal && signal.aborted || screenChangeCount !== screenGeneration ||
+        !currentVerse || currentVerse.reference !== late.reference ||
+        !currentVerse.pendingTranslation ||
+        baseTranslation(currentVerse.requestedTranslation) !== baseTranslation(wantedTranslation)) return;
+    pushVerse(Object.assign({}, late, { type: 'manual', confidence: 1 }), true, 'upgrade');
+  }, signal ? { signal: signal } : undefined);
+  if (signal && signal.aborted) throw new DOMException('Navigation superseded', 'AbortError');
+  if (screenChangeCount !== screenGeneration) return;
   if (item) {
     if (item.fallback) showAlert(item.requestedTranslation + ' is missing ' + item.reference + ' in the local archive. KJV is shown for this verse; navigation will continue in ' + wantedTranslation + '.');
+    if (job) job.applying = true;
     await pushVerse(Object.assign({}, item, { type: 'manual', confidence: 1 }), false, 'step');
   }
 }
@@ -1453,15 +1652,70 @@ async function offerNearest(err) {
 }
 function baseTranslation(t) { return String(t || activeTranslation).split('/')[0]; }
 
+// Small in-memory verse cache: exact translation + passage URL. Bible text is
+// immutable for a running database, so successful full-edition responses can
+// be reused safely. Keep it bounded for low-memory service laptops.
+var verseResponseCache = new Map();
+var VERSE_CACHE_LIMIT = 160;
+function cachedVerse(url, translation) {
+  var key = baseTranslation(translation) + '|' + url;
+  var hit = verseResponseCache.get(key);
+  if (!hit) return null;
+  verseResponseCache.delete(key); verseResponseCache.set(key, hit);
+  return Object.assign({}, hit);
+}
+function rememberVerse(url, translation, data) {
+  if (!data || data.fallback || data.pendingTranslation || data.verification === 'unverified' ||
+      (typeof data.source === 'string' && /^ai_/i.test(data.source)) ||
+      baseTranslation(data.translation) !== baseTranslation(translation)) return;
+  var key = baseTranslation(translation) + '|' + url;
+  verseResponseCache.delete(key);
+  verseResponseCache.set(key, Object.assign({}, data));
+  while (verseResponseCache.size > VERSE_CACHE_LIMIT) verseResponseCache.delete(verseResponseCache.keys().next().value);
+}
+
+// Store every verse that reaches the screen, including detections which did
+// not originate from fetchVerseFast. Prefetch the adjacent verses quietly so
+// the first Next/Previous press is normally a cache hit. This is bounded by
+// the same small 160-entry LRU and only runs for a fully available local edition.
+function cacheDisplayedVerse(item) {
+  if (!item || !item.book || !item.chapter || !item.verse || item.fallback ||
+      item.pendingTranslation || item.verification === 'unverified' ||
+      (typeof item.source === 'string' && /^ai_/i.test(item.source))) return;
+  var translation = baseTranslation(item.requestedTranslation || item.translation);
+  if (!translation || baseTranslation(item.translation) !== translation) return;
+  var baseUrl = '/api/verse?book=' + encodeURIComponent(item.book) + '&chapter=' + item.chapter +
+    '&verse=' + item.verse + (item.verseEnd ? '&verseEnd=' + item.verseEnd : '');
+  rememberVerse(baseUrl, translation, item);
+  var edition = translations[translation];
+  // Adjacent prefetch is local-only: never make speculative paid/API-backed
+  // calls when a remote edition is selected.
+  if (!edition || !edition.available || edition.provider !== 'local') return;
+  ['prev', 'next'].forEach(function(dir) {
+    var q = 'book=' + encodeURIComponent(item.book) + '&chapter=' + item.chapter + '&verse=' + item.verse +
+      (item.verseEnd ? '&verseEnd=' + item.verseEnd : '') + '&dir=' + dir + '&unit=verse';
+    var url = '/api/verse/step?' + q;
+    var requestUrl = url + '&translation=' + encodeURIComponent(translation) + '&manual=1';
+    fetch(requestUrl, { cache: 'no-store' }).then(async function(response) {
+      if (!response.ok) return;
+      var data = await response.json();
+      rememberVerse(url, translation, data);
+    }).catch(function() {});
+  });
+}
+
 // Fetches a verse in `translation`. Local Bibles answer at once; one that has
 // to be looked up online gets 2.5 s, then KJV is returned so the screen never
 // waits, and onLate(verse) is called when the requested translation arrives.
 async function fetchVerseFast(url, translation, onLate, opts) {
   var signal = opts && opts.signal;
+  var hit = cachedVerse(url, translation);
+  if (hit) return hit;
   var withT = function(t) { return url + (url.indexOf('?') < 0 ? '?' : '&') + 'translation=' + encodeURIComponent(t) + '&manual=1'; };
   var main = fetch(withT(translation), signal ? { signal: signal } : undefined).then(async function(r) {
     var d = await r.json().catch(function() { return {}; });
     if (!r.ok) { var e = new Error(d.error || ('HTTP ' + r.status)); e.suggestions = d.suggestions; throw e; }
+    rememberVerse(url, translation, d);
     return d;
   });
   if (/^KJV$/i.test(translation)) {
@@ -1489,18 +1743,44 @@ async function fetchVerseFast(url, translation, onLate, opts) {
   } catch (err) { if (signal && signal.aborted) throw err; if (opts && opts.throwNetwork && err instanceof TypeError) throw err; showAlert(err.message); return null; }
 }
 
+// Manual quick-search shortcut: resolve an exact reference in the selected
+// edition, then show only its reference card for the standard 10-second slot.
+async function quickReference() {
+  var box = document.getElementById('quickRef');
+  var text = box.value.trim();
+  var m = text.match(/^([1-3]?\s*[a-z][a-z .]*?)\s*(\\d{1,3})(?:\s*[:., v]\s*(\\d{1,3})(?:\s*[-–]\s*(\\d{1,3}))?)?$/i);
+  if (!m) { showAlert('For Ref · 10s, enter a Bible reference such as John 3:16 or Numbers 11:10-34. For verse wording, use Show passage, then Ref on its queue card.'); return; }
+  var code = activeTranslation, ctl = new AbortController();
+  try {
+    var item = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) +
+      '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : ''), code,
+      null, { signal: ctl.signal, throwNetwork: true });
+    if (!item) return;
+    item = Object.assign({}, item, { type: 'manual', confidence: 1 });
+    addToQueue(item);
+    await pushReferenceItem(item);
+  } catch (err) { showAlert('Reference lookup failed: ' + err.message); }
+}
+
 // ===== Reference only (for note-takers) and Bible stories =====
 // "Scriptural Reference — Genesis 22:1–19" as a lower third; the passage
 // itself isn't shown. Any queue card's reference, or a story's.
 var refOnScreen = null;
 async function pushReference(i) {
   var item = queue[i];
-  if (!item) return;
+  if (item) await pushReferenceItem(item);
+}
+async function pushReferenceItem(item) {
+  if (!item || !item.reference) return;
   try {
-    var res = await broadcast({ action: 'SHOW_REFERENCE', reference: item.reference, title: item.story ? item.story.title : '', label: 'Scriptural Reference', theme: THEMES[currentTheme] });
+    // Temporary reference-only lower third; the projection restores the
+    // previous scripture/lyrics after exactly the configured ten-second slot.
+    var res = await broadcast({ action: 'SHOW_REFERENCE', reference: item.reference,
+      title: item.story ? item.story.title : '', label: 'Scripture Reference',
+      durationMs: 10000, theme: THEMES[currentTheme] });
     if (!res.ok) throw new Error('Push HTTP ' + res.status);
-    screenChanged(null);
-    currentVerse = null; refOnScreen = item.reference; onScreen = { type: 'reference' };
+    refOnScreen = item.reference;
+    onScreen = { type: 'reference', item: item };
     renderNowPlaying();
   } catch (err) { showAlert('Push failed: ' + err.message); }
 }
@@ -1626,7 +1906,12 @@ window.DiVerseTraceLog = function() {
   });
 };
 
+function cancelPendingSteps() {
+  stepPending = [];
+  if (stepActiveJob && stepActiveJob.controller) stepActiveJob.controller.abort();
+}
 async function pushVerse(item, sameVerse, why, trace) {
+  if (why !== 'step' && why !== 'upgrade' && why !== 'mode') cancelPendingSteps();
   if (followSinger && !sameVerse) { setFollow(false); noteOnce('Follow the singer paused while a verse is on screen — tick it again for the next song.'); }
   if (!trace) trace = newTrace(why === 'auto' || why === 'cue' ? 'speech' : 'manual');
   else if (!trace.id) { var reg = newTrace(trace.origin, trace.t); trace = reg; }
@@ -1651,8 +1936,10 @@ async function pushVerse(item, sameVerse, why, trace) {
     trace.t.pushAck = Date.now();
     expectScreenAck(trace, item);
     if (why !== 'mode' && why !== 'upgrade') screenChanged(item.reference);
+    item._screenChangeStamp = screenChangeCount;
     currentVerse = item; refOnScreen = null;
     onScreen = { type: 'verse', item: item };
+    cacheDisplayedVerse(item);
     renderNowPlaying();
     setApiStatus('ok');
   } catch (err) {
@@ -1678,6 +1965,7 @@ function renderNowPlaying() {
 }
 
 async function clearScreen() {
+  cancelPendingSteps();
   try { await broadcast({ action: 'CLEAR' }); } catch(e) {}
   screenChanged(null);
   currentVerse = null; refOnScreen = null;

@@ -194,6 +194,22 @@ function matchWithExactFts(needle, code, limit) {
 // Exact contiguous phrase search in one installed edition. This returns only
 // real stored wording (never ai_* rows). More than one exact hit stays
 // ambiguous; the caller must not silently choose one.
+// Prebuild the exact-search index for the edition the operator has selected.
+// The work is scheduled off the request path so choosing an edition or opening
+// the Operator stays responsive; the first phrase search no longer pays the
+// full 31k-verse FTS import cost.
+function warmUpTranslation(translation) {
+  const code = String(translation || 'KJV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'KJV';
+  setImmediate(() => {
+    try {
+      const db = getDb();
+      if (!indexExactTranslation(db, code)) exactIndex(code);
+    } catch (error) {
+      console.warn('[Quotes] Could not prewarm ' + code + ' phrase index:', error.message);
+    }
+  });
+}
+
 function matchInTranslation(text, translation = 'KJV', limit = 5) {
   const needle = exactWords(text);
   if (needle.length < 2) return [];
@@ -286,7 +302,7 @@ function match(text) {
 }
 
 module.exports = {
-  match, matchInTranslation, invalidateTranslation, invalidateAllTranslations, warmUp, words,
+  match, matchInTranslation, invalidateTranslation, invalidateAllTranslations, warmUp, warmUpTranslation, words,
   _reset: () => {
     verses = null; index = null;
     invalidateAllTranslations();
