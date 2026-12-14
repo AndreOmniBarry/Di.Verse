@@ -27,7 +27,7 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  â
 
 (async () => {
   for (let i = 0; i < 80; i++) { try { await fetch(base + '/api/translations'); break; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
-  const b = await chromium.launch();
+  const b = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined });
   const scr = await b.newPage();
   await scr.goto(base + '/projection'); await scr.waitForTimeout(300);
   const screen = async () => { await scr.waitForTimeout(350); return scr.evaluate(() => ({ ref: ltRef.textContent, badge: ltBadge.textContent, text: ltText.textContent })); };
