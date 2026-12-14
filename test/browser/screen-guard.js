@@ -20,7 +20,7 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...
 const expect = [];
 (async () => {
   for (let i = 0; i < 80; i++) { try { await fetch('http://localhost:3981/api/version'); break; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
-  const b = await chromium.launch();
+  const b = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined });
   const scr = await b.newPage(); const shown = [];
   await scr.exposeFunction('seen', r => shown.push(r));
   await scr.goto('http://localhost:3981/projection'); await scr.waitForTimeout(300);
