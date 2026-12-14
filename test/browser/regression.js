@@ -33,7 +33,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const start = async () => { srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env, stdio: 'ignore' }); for (let i = 0; i < 150; i++) { try { await fetch(base + '/api/translations'); return; } catch (e) { await wait(100); } } throw new Error('server did not start'); };
   const stop = () => new Promise(r => { srv.once('exit', r); srv.kill(); });
   await start();
-  const b = await chromium.launch();
+  const b = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined });
   const errs = [];
   const page = async (url, size) => { const p = await b.newPage({ viewport: size || { width: 1280, height: 720 } }); p.on('pageerror', e => errs.push(url + ': ' + e.message)); await p.goto(base + url); await p.waitForTimeout(700); return p; };
   try {
