@@ -318,9 +318,14 @@ function overlayState() {
 }
 
 function replayScreen(ws) {
-  for (const key of ['profile', 'background', 'theme', 'font', 'screen']) {
+  for (const key of ['profile', 'background', 'theme', 'font']) {
     if (screenState[key]) ws.send(JSON.stringify(screenState[key]));
   }
+  // A reconnecting projection must receive an explicit empty state too.
+  // Otherwise its browser may retain the last verse locally after another
+  // Operator cleared the screen while this connection was away.
+  if (screenState.screen) ws.send(JSON.stringify(screenState.screen));
+  else ws.send(JSON.stringify({ action: 'CLEAR' }));
   // a note still within its display time comes back for the time it has left
   const n = screenState.note;
   if (n) {
