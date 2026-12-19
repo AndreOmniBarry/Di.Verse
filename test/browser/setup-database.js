@@ -34,7 +34,7 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  â
   const cleanup = () => { srv.kill(); fs.rmSync(data, { recursive: true, force: true }); };
   try {
     for (let i = 0; i < 150; i++) { try { await fetch(base + '/api/translations'); break; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
-    const b = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined });
+    const b = await chromium.launch();
     const p = await b.newPage({ viewport: { width: 900, height: 1400 } });
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     let dialogAnswer = true, dialogs = 0;

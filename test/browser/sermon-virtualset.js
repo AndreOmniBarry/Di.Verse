@@ -29,7 +29,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const PORT = await freePort(), base = 'http://localhost:' + PORT;
   const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, PORT: String(PORT), DIVERSE_DATA: data, DIVERSE_NO_BROWSER: '1', NODE_NO_WARNINGS: '1',
     VMIX_URL: '', OPENAI_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '', ANTHROPIC_API_KEY: '', APIBIBLE_KEY: '' }, stdio: 'ignore' });
-  const b = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined });
+  const b = await chromium.launch();
   const errs = [];
   try {
     for (let i = 0; i < 200; i++) { try { await fetch(base + '/api/version'); break; } catch (e) { await wait(100); } }
