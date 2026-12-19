@@ -118,7 +118,13 @@ test('server boots without an OpenAI key and explains why listening is off', asy
 test('push forwards theme and font size to the projection screen', async () => {
   const ws = new WebSocket(`ws://localhost:${PORT}?type=projection`);
   await new Promise(r => ws.on('open', r));
-  const got = new Promise(r => ws.on('message', m => r(JSON.parse(m))));
+  // A projection receives its current state immediately on connect. When
+  // there is no saved passage that first message is CLEAR; wait for the actual
+  // verse push rather than assuming the first WebSocket message is the push.
+  const got = new Promise(r => ws.on('message', m => {
+    const payload = JSON.parse(m);
+    if (payload.action === 'SHOW_VERSE') r(payload);
+  }));
   await fetch(base + '/api/push', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'SHOW_VERSE', verse: { reference: 'John 3:16', text: 'x', translation: 'KJV' }, theme: { bg: 'red' }, fontSize: 4 })
