@@ -103,8 +103,16 @@ function runSuite(suite) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      // Once the suite process has emitted "close", its descendants may
+      // still be exiting. Cleanup is best-effort: the suite's exit code is
+      // the test result, not whether a process-group signal races with reaping.
       try { await terminateTree(child.pid); }
-      catch (error) { spawnError = spawnError || error; }
+      catch (error) {
+        if (error.code !== 'ESRCH' && error.code !== 'EPERM') {
+          console.warn('[browser tests] Process-tree cleanup warning for ' +
+            suite.name + ': ' + error.message);
+        }
+      }
       if (activePid === child.pid) activePid = null;
       await new Promise(done => log.end(done));
       const seconds = Math.round((Date.now() - started) / 100) / 10;
