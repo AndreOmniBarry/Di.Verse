@@ -103,14 +103,15 @@ function runSuite(suite) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      // The child has already emitted "close" here. On macOS/Linux the
-      // process-group leader may have exited while a descendant is being
-      // reaped; a late EPERM during best-effort cleanup must not convert a
-      // successful test result into a false suite failure.
+      // Once the suite process has emitted "close", its descendants may
+      // still be exiting. Cleanup is best-effort: the suite's exit code is
+      // the test result, not whether a process-group signal races with reaping.
       try { await terminateTree(child.pid); }
       catch (error) {
-        console.warn('[browser tests] Process-tree cleanup warning for ' +
-          suite.name + ': ' + error.message);
+        if (error.code !== 'ESRCH' && error.code !== 'EPERM') {
+          console.warn('[browser tests] Process-tree cleanup warning for ' +
+            suite.name + ': ' + error.message);
+        }
       }
       if (activePid === child.pid) activePid = null;
       await new Promise(done => log.end(done));
