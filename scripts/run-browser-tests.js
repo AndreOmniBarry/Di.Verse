@@ -103,8 +103,15 @@ function runSuite(suite) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      // The child has already emitted "close" here. On macOS/Linux the
+      // process-group leader may have exited while a descendant is being
+      // reaped; a late EPERM during best-effort cleanup must not convert a
+      // successful test result into a false suite failure.
       try { await terminateTree(child.pid); }
-      catch (error) { spawnError = spawnError || error; }
+      catch (error) {
+        console.warn('[browser tests] Process-tree cleanup warning for ' +
+          suite.name + ': ' + error.message);
+      }
       if (activePid === child.pid) activePid = null;
       await new Promise(done => log.end(done));
       const seconds = Math.round((Date.now() - started) / 100) / 10;
