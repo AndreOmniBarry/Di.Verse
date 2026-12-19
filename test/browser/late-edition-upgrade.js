@@ -59,7 +59,7 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     }
     assert.ok(up, 'Di.Verse server started');
 
-    browser = await chromium.launch();
+    browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined });
     const projection = await browser.newPage();
     await projection.goto(BASE + '/projection');
     await projection.waitForTimeout(300);
