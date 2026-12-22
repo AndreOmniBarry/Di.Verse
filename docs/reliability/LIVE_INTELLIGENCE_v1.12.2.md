@@ -32,7 +32,7 @@ Found on the way, and closed:
 - **Clear** ignored errors: if it failed, the page said the screen was empty while scripture was still on it. It now says the screen was not cleared.
 - Two pushes sent close together could be applied in the wrong order. They are numbered now, and the newest stays.
 - A push had no time limit: a server that never answered left the operator waiting without a word. Now 8 s, then an alert.
-- `semver` 7.8.5 (optional, not in the shipped app's running code path) had a new moderate advisory; now 7.8.6.
+- `semver` 7.8.5 (optional, not in the packaged app) had a new moderate advisory; now 7.8.6.
 
 There are no buttons called "Read passage" or "Read full text", and Di.Verse does not read aloud. The matching ones are **Full passage** (puts it on screen) and **Review full text** / **Review story** (read it on the card; the screen does not change). Each now says so when pointed at, rests while it works, and reports a failure on its card.
 
