@@ -48,7 +48,7 @@ async function run() {
     for (;;) {
       if (srv.exitCode !== null) {
         try { lastError = fs.readFileSync(logFile, 'utf8').slice(-12000); } catch {}
-        throw new Error(`Di.Verse server exited during startup (code ${srv.exitCode}).\\n${lastError || 'No startup output was captured.'}`);
+        throw new Error(`Di.Verse server exited during startup (code ${srv.exitCode}).\n${lastError || 'No startup output was captured.'}`);
       }
       try {
         const response = await fetch(base + '/api/version', { signal: AbortSignal.timeout(1000) });
@@ -56,7 +56,7 @@ async function run() {
       } catch (err) { /* server is still starting or not listening yet */ }
       if (performance.now() - t > 60000) {
         try { lastError = fs.readFileSync(logFile, 'utf8').slice(-12000); } catch {}
-        throw new Error(`Di.Verse did not become ready within 60 seconds.\\n${lastError || 'No startup output was captured.'}`);
+        throw new Error(`Di.Verse did not become ready within 60 seconds.\n${lastError || 'No startup output was captured.'}`);
       }
       await sleep(50);
     }
