@@ -46,6 +46,7 @@ test.before(async () => {
     }
     if (req.method !== 'POST' || !req.url.endsWith('/chat/completions')) return json(res, { error: 'not found' }, 404);
     groqCalls++;
+    if (groqMode === 'slow-fail') return setTimeout(() => json(res, { error: { message: 'simulated slow Groq outage' } }, 503), 5200);
     if (groqMode === 'fail') return json(res, { error: { message: 'simulated Groq outage' } }, 503);
     return json(res, {
       id: 'chatcmpl-test', object: 'chat.completion', created: 0, model: 'test-model',
@@ -93,7 +94,7 @@ test.before(async () => {
       OPENAI_API_KEY: '',
       APIBIBLE_KEY: '',
       VMIX_URL: '',
-      DIVERSE_AI_TIMEOUT_MS: '7000'
+      DIVERSE_AI_TIMEOUT_MS: '10000'
     },
     stdio: 'pipe'
   });
@@ -142,4 +143,17 @@ test('Claude is used only as a fallback after the primary Groq request fails', a
   assert.equal(groqCalls, 1, 'Groq must be attempted first');
   assert.equal(claudeCalls, 1, 'Claude is the backup only after the Groq outage');
   assert.match(result.warning, /using Claude as the detection fallback/i);
+});
+
+test('a slow Groq failure leaves enough time for Claude before the route deadline', async () => {
+  await new Promise(resolve => setTimeout(resolve, 2200)); // route AI pacing
+  groqMode = 'slow-fail'; groqCalls = 0; claudeCalls = 0;
+  const started = Date.now();
+  const result = await detect('The preacher reflected on perseverance through a difficult journey in the wilderness.');
+  const elapsed = Date.now() - started;
+  assert.equal(result.type, 'none');
+  assert.equal(groqCalls, 1, 'Groq remains the first provider');
+  assert.equal(claudeCalls, 1, 'Claude gets a bounded fallback window after Groq times out');
+  assert.match(result.warning, /using Claude as the detection fallback/i);
+  assert.ok(elapsed < 9500, 'fallback should return before the route deadline; elapsed ' + elapsed + 'ms');
 });
