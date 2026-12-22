@@ -136,7 +136,7 @@ test('Groq is used before Claude when both detection keys are configured', async
 });
 
 test('Claude is used only as a fallback after the primary Groq request fails', async () => {
-  await new Promise(resolve => setTimeout(resolve, 2200)); // route AI pacing
+  await new Promise(resolve => setTimeout(resolve, 3200)); // exceed route AI pacing gap
   groqMode = 'fail'; groqCalls = 0; claudeCalls = 0;
   const result = await detect('The preacher reflected on perseverance through a difficult journey in the wilderness.');
   assert.equal(result.type, 'none');
@@ -146,7 +146,7 @@ test('Claude is used only as a fallback after the primary Groq request fails', a
 });
 
 test('a slow Groq failure leaves enough time for Claude before the route deadline', async () => {
-  await new Promise(resolve => setTimeout(resolve, 2200)); // route AI pacing
+  await new Promise(resolve => setTimeout(resolve, 3200)); // exceed route AI pacing gap
   groqMode = 'slow-fail'; groqCalls = 0; claudeCalls = 0;
   const started = Date.now();
   const result = await detect('The preacher reflected on perseverance through a difficult journey in the wilderness.');
