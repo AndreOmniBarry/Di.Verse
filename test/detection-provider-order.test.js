@@ -41,6 +41,9 @@ test.before(async () => {
   const appPort = await freePort();
 
   groq = http.createServer((req, res) => {
+    if (req.method === 'GET' && req.url.endsWith('/models')) {
+      return json(res, { object: 'list', data: [{ id: 'test-model' }] });
+    }
     if (req.method !== 'POST' || !req.url.endsWith('/chat/completions')) return json(res, { error: 'not found' }, 404);
     groqCalls++;
     if (groqMode === 'fail') return json(res, { error: { message: 'simulated Groq outage' } }, 503);
