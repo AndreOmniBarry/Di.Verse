@@ -263,16 +263,18 @@ router.post('/detect', async (req, res) => {
     }
 
     // ── LAYER 1b: quoted KJV words — offline, a few milliseconds ──
-    await quotes.ready();        // only ever waits in the first seconds after start-up
-    let quoted = quotes.match(parsed ? text : lately);
+    // Indexes are warmed in the background. Never block a live speech request
+    // waiting for them: explicit references/navigation above remain immediate,
+    // and every later interim/final update is checked once indexes are ready.
+    let quoted = quotes.matchReady(parsed ? text : lately);
     // A quote that runs across the end of the last sentence into this one:
     // match the two together, ignoring anything the last sentence matched
     // alone. Helped by earlier words, it's only ever a suggestion (never
     // strong): old words must not put a verse on screen.
     if (!quoted.length && context) {
       const tail = String(context).split(/\s+/).slice(-25).join(' ');
-      const before = quotes.match(tail).map(q => q.book + q.chapter + ':' + q.verse);
-      quoted = quotes.match(tail + ' ' + text).filter(q => !before.includes(q.book + q.chapter + ':' + q.verse)).map(q => ({ ...q, strong: false }));
+      const before = quotes.matchReady(tail).map(q => q.book + q.chapter + ':' + q.verse);
+      quoted = quotes.matchReady(tail + ' ' + text).filter(q => !before.includes(q.book + q.chapter + ':' + q.verse)).map(q => ({ ...q, strong: false }));
     }
     const quoteTranslation = (parsed && parsed.translation) || activeTranslation;
 
@@ -320,7 +322,7 @@ router.post('/detect', async (req, res) => {
         // only words said right around the reference count (the start of a
         // long caption sentence may hold an earlier quote)
         const around = String(text).split(/\s+/).slice(-20).join(' ');
-        const strongQuote = quotes.match(around).find(q => q.strong);
+        const strongQuote = quotes.matchReady(around).find(q => q.strong);
         if (strongQuote) {
           const verseData = await getPassage(strongQuote.book, strongQuote.chapter, strongQuote.verse, undefined, translation, { live: true });
           if (verseData) {
@@ -430,9 +432,8 @@ router.post('/detect', async (req, res) => {
     // paraphrased, or misheard by speech-to-text ("Isaac sold in that land")
     // — offline. On words still being spoken it is a suggestion at most.
     let found = [];
-    await finder.ready();
     if (interim) {
-      const spoken = finder.find(lately.split(/\s+/).slice(-24).join(' '), 5);
+      const spoken = finder.findReady(lately.split(/\s+/).slice(-24).join(' '), 5);
       const [a, b] = spoken;
       // clearly ahead, and enough said that the next words won't change it
       if (finder.judge(spoken) && a.words >= 4 && a.confidence >= 0.8 && (!b || a.score >= b.score * 1.2)) {
@@ -442,11 +443,11 @@ router.post('/detect', async (req, res) => {
       // Only NEW speech can originate a verse suggestion. Context is sent
       // to the AI below for interpretation, but a previously handled sentence
       // must not ground a fresh implicit queue card by itself.
-      found = finder.find(text, 20);
+      found = finder.findReady(text, 20);
       let verdict = finder.judge(found);
       // strong (shown on its own) only when the current words alone say so —
       // the earlier sentence may be about a verse that's already been shown
-      if (verdict === 'strong' && finder.judge(finder.find(text, 5)) !== 'strong') verdict = 'suggest';
+      if (verdict === 'strong' && finder.judge(finder.findReady(text, 5)) !== 'strong') verdict = 'suggest';
       if (verdict === 'strong') {
         const f = found[0];
         const verseData = await getPassage(f.book, f.chapter, f.verse, undefined, quoteTranslation, { live: true });
