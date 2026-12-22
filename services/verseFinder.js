@@ -136,8 +136,17 @@ function variants(w) {
 // Returns up to `limit` verses: [{ book, chapter, verse, score, confidence, matched }]
 // confidence (0–1): how much of what was said is explained by the verse,
 // weighted by how telling each word is.
+function findReady(text, limit = 5) {
+  // Do not make a live speech request wait for the background index.
+  // Subsequent interim/final updates are retried against the completed index.
+  if (!postings || !idf || !verses) return [];
+  return findIndexed(text, limit);
+}
 function find(text, limit = 5) {
   if (!postings) build();
+  return findIndexed(text, limit);
+}
+function findIndexed(text, limit = 5) {
   const said = [...new Set(contentWords(text))].slice(-40);
   if (!said.length) return [];
   const scores = new Map(); // id -> { s, m: Map(word -> weight) }
@@ -199,4 +208,4 @@ function verseText(book, chapter, verse) {
   return row && row.text;
 }
 
-module.exports = { find, judge, verseText, warmUp, ready, invalidate, contentWords, variants, weight: w => (idf && idf.get(w)) || 0, _reset: () => invalidate() };
+module.exports = { find, findReady, judge, verseText, warmUp, ready, invalidate, contentWords, variants, weight: w => (idf && idf.get(w)) || 0, _reset: () => invalidate() };
