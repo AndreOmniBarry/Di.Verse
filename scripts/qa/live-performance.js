@@ -41,9 +41,25 @@ async function run() {
     const env = { ...process.env, PORT: String(port), DIVERSE_DATA: data, DIVERSE_NO_BROWSER: '1', NODE_NO_WARNINGS: '1', DIVERSE_STATE_FILE: path.join(data, 'state.json'), VMIX_URL: '' };
     for (const k of ['OPENAI_API_KEY', 'GROQ_API_KEY', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'APIBIBLE_KEY']) env[k] = '';
     const t = performance.now();
-    srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env, stdio: 'ignore' });
-    for (;;) { try { if ((await fetch(base + '/api/version')).ok) break; } catch { /* starting */ } if (performance.now() - t > 60000) throw new Error('Di.Verse did not start'); await sleep(10); }
-    return performance.now() - t;
+    const logFile = path.join(data, 'server-startup.log');
+    const logFd = fs.openSync(logFile, 'a');
+    srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env, stdio: ['ignore', logFd, logFd] });
+    let lastError = '';
+    for (;;) {
+      if (srv.exitCode !== null) {
+        try { lastError = fs.readFileSync(logFile, 'utf8').slice(-12000); } catch {}
+        throw new Error(`Di.Verse server exited during startup (code ${srv.exitCode}).\\n${lastError || 'No startup output was captured.'}`);
+      }
+      try {
+        const response = await fetch(base + '/api/version', { signal: AbortSignal.timeout(1000) });
+        if (response.ok) { fs.closeSync(logFd); return performance.now() - t; }
+      } catch (err) { /* server is still starting or not listening yet */ }
+      if (performance.now() - t > 60000) {
+        try { lastError = fs.readFileSync(logFile, 'utf8').slice(-12000); } catch {}
+        throw new Error(`Di.Verse did not become ready within 60 seconds.\\n${lastError || 'No startup output was captured.'}`);
+      }
+      await sleep(50);
+    }
   };
   const stop = () => new Promise(r => { srv.once('exit', r); srv.kill(); });
   const time = async (url, body) => {
