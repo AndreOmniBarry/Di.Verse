@@ -82,6 +82,7 @@ test.before(async () => {
       PORT: String(appPort),
       DIVERSE_DATA: dataDir,
       DIVERSE_NO_BROWSER: '1',
+      NODE_ENV: 'test',
       DIVERSE_STATE_FILE: path.join(dataDir, 'screen-state.json'),
       GROQ_API_KEY: 'fake-groq-key',
       GROQ_DETECT_MODEL: 'test-model',
