@@ -734,14 +734,14 @@ checkVersion();
 var PUSH_TIMEOUT_MS = 8000;
 // What this page sends to the screen is numbered, and the newest wins: on the
 // server (routes/push.js), and here when answers come back out of order.
-var PAGE_ID = Date.now().toString(36) + Math.random().toString(36).slice(2, 10), pushOrder = 0, pushConfirmed = 0;
+var PAGE_ID = Date.now().toString(36) + Math.random().toString(36).slice(2, 10), pushOrder = 0, pushConfirmed = 0, pushUnderway = null;
 var SCREEN_ACTIONS = ['SHOW_VERSE', 'SHOW_LYRICS', 'SHOW_REFERENCE', 'CLEAR'];
 function broadcast(payload) {
   var n = SCREEN_ACTIONS.indexOf(payload.action) >= 0 ? ++pushOrder : 0;
   if (n) payload = Object.assign({ order: { page: PAGE_ID, n: n } }, payload);
   var controller = new AbortController();
   var limit = setTimeout(function() { controller.abort(new Error('Di.Verse did not answer in ' + PUSH_TIMEOUT_MS / 1000 + ' s')); }, PUSH_TIMEOUT_MS);
-  return fetch('/api/push', {
+  var sent = fetch('/api/push', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -750,6 +750,13 @@ function broadcast(payload) {
     if (n && res.ok) { res.superseded = n < pushConfirmed; pushConfirmed = Math.max(pushConfirmed, n); }
     return res;
   }).finally(function() { clearTimeout(limit); });
+  if (n) {
+    // settled once the page has taken the answer in too (pushVerse and the like)
+    var landed = sent.catch(function() {}).then(function() { return new Promise(function(ok) { setTimeout(ok, 0); }); })
+      .then(function() { if (pushUnderway === landed) pushUnderway = null; });
+    pushUnderway = landed;
+  }
+  return sent;
 }
 
 // ===== Translations =====
@@ -919,7 +926,8 @@ async function showInEdition() {
   if (!v || !v.book) return;
   var url = screenVerseUrl(v), d = cachedVerse(url, code), err = null;
   if (!d) { setSwitchStatus('busy', 'Loading ' + code + '…'); var got = await fetchEdition(url + '&translation=' + encodeURIComponent(code), code); d = got.data; err = got.err; }
-  if (seq !== translationSelectionSeq || screen !== screenChangeCount) return;   // another edition or verse was chosen meanwhile
+  if (seq !== translationSelectionSeq) return;   // another edition was chosen meanwhile
+  if (screen !== screenChangeCount) { setSwitchStatus('done', code + ' ✓'); return; }   // another verse was
   if (!err && (!d || d.fallback || baseTranslation(d.translation) !== code)) err = (d && d.fallbackReason) || (code + ' text is not available');
   if (err) { setSwitchStatus('fail', code + ' not loaded'); showAlert(code + ' could not give ' + v.reference + ' (' + err + '). The screen is unchanged.'); return; }
   await pushVerse(Object.assign({}, d, { type: 'manual', confidence: 1 }), true, 'translation');
@@ -1043,6 +1051,9 @@ async function switchTranslation(code, heardAt) {
       showAlert(code + ' requested, but ' + (t ? 'it is unavailable: ' + t.reason : 'it is not on this computer') + '. Staying on ' + activeTranslation + '; the screen is unchanged.');
       return;
     }
+    // A verse on its way to the screen when the edition was asked for is the
+    // one meant, not the verse it replaces.
+    if (pushUnderway) { await pushUnderway; if (mine !== switchSeq) return; }
     // The reference just named (still waiting in the queue, screen unchanged
     // since) is what the edition request is about, not an older verse on screen.
     var pending = pendingSpokenTarget(heardAt);

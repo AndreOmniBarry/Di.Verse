@@ -145,6 +145,16 @@ async function check(name, fn) {
       assert.equal((await state()).screen.replace('–', '-'), 'John 3:16-18 ASV');
     });
 
+    await check('an edition asked for while a verse is still going up applies to that verse', async () => {
+      await show('jn 3:16');
+      await op.route('**/api/push', async r => { await new Promise(ok => setTimeout(ok, 400)); await r.continue(); });
+      await op.evaluate(() => { pushVerse({ reference: 'Romans 8:28', book: 'Romans', chapter: 8, verse: 28, translation: 'KJV', text: 'x', type: 'manual' }); return switchTranslation('ASV'); });
+      await op.unroute('**/api/push');
+      const s = await state();
+      assert.equal(s.screen, 'Romans 8:28 KJV', JSON.stringify(s));
+      assert.equal(s.prepared, 'Romans 8:28 ASV', JSON.stringify(s));
+    });
+
     await check('an edition that cannot give the text: refused, failure shown, nothing relabelled', async () => {
       await show('jn 3:16');
       await op.evaluate(() => switchTranslation('NIV'));
