@@ -130,20 +130,36 @@ function containsSequence(haystack, needle) {
 // a private temporary database of its own, never in bible.db: building it
 // neither edits nor migrates the user's Bible, and it does not disturb the
 // change counter the caches rely on (bibleDb.dbStamp). Only the active edition
-// is indexed, and at most three are retained. The older JS matcher remains a
+// is indexed, and at most three are retained, each in a database of its own:
+// letting one go is closing it, where deleting its 31,000 rows from a shared
+// one held up every other request. The older JS matcher remains a
 // compatibility fallback for SQLite builds without FTS5.
 let exactFtsSource = null;      // the bible.db connection the index was read from
-let exactFtsDb = null;
 let exactFtsAvailable = null;
-const exactFtsTranslations = new Map();   // code -> true when complete
-const exactFtsBuilding = new Map();       // code -> { steps, done }
+const exactFtsTranslations = new Map();   // code -> its database, when complete
+const exactFtsBuilding = new Map();       // code -> { db, steps, done }
+
+const closeFts = db => { try { db.close(); } catch (e) {} };
 
 function dropExactFts(available) {
   exactFtsAvailable = available;
+  const open = [...exactFtsTranslations.values(), ...[...exactFtsBuilding.values()].map(job => job.db)];
   exactFtsTranslations.clear();
   exactFtsBuilding.clear();
-  if (exactFtsDb) { try { exactFtsDb.close(); } catch (e) {} }
-  exactFtsDb = null;
+  open.forEach(closeFts);
+}
+
+function openExactFts() {
+  const db = sqlite.open('');   // '' = private, on disk only if it outgrows its cache, gone when closed
+  try {
+    db.exec(`CREATE VIRTUAL TABLE exact_verses USING fts5(
+      book UNINDEXED, book_num UNINDEXED,
+      chapter UNINDEXED, verse UNINDEXED, verse_end UNINDEXED,
+      text, original_text UNINDEXED,
+      tokenize = 'unicode61 remove_diacritics 2'
+    )`);
+    return db;
+  } catch (err) { closeFts(db); throw err; }
 }
 
 function prepareExactFts(db) {
@@ -152,31 +168,21 @@ function prepareExactFts(db) {
     exactFtsSource = db;
     exactIndexes.clear();
   }
-  if (exactFtsAvailable === false) return false;
-  if (exactFtsDb) return true;
+  if (exactFtsAvailable !== null) return exactFtsAvailable;
   try {
-    exactFtsDb = sqlite.open('');   // '' = private, on disk only if it outgrows its cache, gone when closed
-    exactFtsDb.exec(`CREATE VIRTUAL TABLE exact_verses USING fts5(
-      translation UNINDEXED, book UNINDEXED, book_num UNINDEXED,
-      chapter UNINDEXED, verse UNINDEXED, verse_end UNINDEXED,
-      text, original_text UNINDEXED,
-      tokenize = 'unicode61 remove_diacritics 2'
-    )`);
+    closeFts(openExactFts());
     exactFtsAvailable = true;
-    return true;
   } catch (err) {
     dropExactFts(false);
     console.warn('[Quotes] SQLite FTS5 unavailable; using the compatibility phrase matcher:', err.message);
-    return false;
   }
+  return exactFtsAvailable;
 }
 
 const FTS_BATCH = 250;
-function* exactFtsSteps(db, code) {
-  const fts = exactFtsDb;
+function* exactFtsSteps(db, code, fts) {
   const put = fts.prepare(`INSERT INTO exact_verses
-    (translation, book, book_num, chapter, verse, verse_end, text, original_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-  fts.prepare('DELETE FROM exact_verses WHERE translation = ?').run(code);
+    (book, book_num, chapter, verse, verse_end, text, original_text) VALUES (?, ?, ?, ?, ?, ?, ?)`);
   const books = db.prepare('SELECT DISTINCT book_num FROM verses WHERE translation = ? ORDER BY book_num').all(code);
   yield;
   for (const { book_num } of books) {
@@ -188,13 +194,13 @@ function* exactFtsSteps(db, code) {
         AND length(trim(text)) > 0
       ORDER BY chapter, verse`).all(code, book_num);
     for (let i = 0; i < rows.length; i += FTS_BATCH) {
-      if (fts !== exactFtsDb) return;   // dropped meanwhile (restore, engine without FTS5)
+      if ((exactFtsBuilding.get(code) || {}).db !== fts) return;   // dropped meanwhile (restore, engine without FTS5)
       fts.exec('BEGIN');
       try {
         // Normalise apostrophes the same way as exactWords(); unicode61 handles
         // punctuation, case and accents.
         for (const r of rows.slice(i, i + FTS_BATCH)) {
-          put.run(code, r.book, r.book_num, r.chapter, r.verse, r.verse_end, r.text.replace(/['’]/g, ''), r.text);
+          put.run(r.book, r.book_num, r.chapter, r.verse, r.verse_end, r.text.replace(/['’]/g, ''), r.text);
         }
         fts.exec('COMMIT');
       } catch (err) { try { fts.exec('ROLLBACK'); } catch (e) {} throw err; }
@@ -206,11 +212,11 @@ function* exactFtsSteps(db, code) {
 function finishExactFts(code, job) {
   if (exactFtsBuilding.get(code) !== job) return;   // superseded by an import or a restore
   exactFtsBuilding.delete(code);
-  exactFtsTranslations.set(code, true);
+  exactFtsTranslations.set(code, job.db);
   while (exactFtsTranslations.size > EXACT_CACHE_LIMIT) {
     const oldest = exactFtsTranslations.keys().next().value;
+    closeFts(exactFtsTranslations.get(oldest));
     exactFtsTranslations.delete(oldest);
-    exactFtsDb.prepare('DELETE FROM exact_verses WHERE translation = ?').run(oldest);
   }
 }
 function exactFtsFailed(err) {
@@ -220,15 +226,17 @@ function exactFtsFailed(err) {
 
 function exactFtsReady(code) {
   if (!exactFtsTranslations.has(code)) return false;
+  const fts = exactFtsTranslations.get(code);
   exactFtsTranslations.delete(code);
-  exactFtsTranslations.set(code, true);   // most recently used last
+  exactFtsTranslations.set(code, fts);   // most recently used last
   return true;
 }
 
 function startExactFts(db, code) {
   let job = exactFtsBuilding.get(code);
   if (!job) {
-    job = { steps: exactFtsSteps(db, code), done: null };
+    const fts = openExactFts();
+    job = { db: fts, steps: exactFtsSteps(db, code, fts), done: null };
     exactFtsBuilding.set(code, job);
   }
   return job;
@@ -251,7 +259,8 @@ async function readyTranslation(translation) {
   const code = editionCode(translation);
   const db = getDb();
   if (!prepareExactFts(db) || exactFtsReady(code)) return;
-  const job = startExactFts(db, code);
+  let job;
+  try { job = startExactFts(db, code); } catch (err) { return exactFtsFailed(err); }
   if (!job.done) {
     job.done = inBackground(job.steps).then(() => finishExactFts(code, job), err => {
       if (exactFtsBuilding.get(code) === job) exactFtsFailed(err);
@@ -265,11 +274,11 @@ function matchWithExactFts(needle, code, limit) {
   if (!indexExactTranslation(db, code)) return null;
   try {
     const phrase = '"' + needle.join(' ') + '"';
-    const rows = exactFtsDb.prepare(`SELECT book, chapter, verse, verse_end, original_text
+    const rows = exactFtsTranslations.get(code).prepare(`SELECT book, chapter, verse, verse_end, original_text
       FROM exact_verses
-      WHERE exact_verses MATCH ? AND translation = ?
+      WHERE exact_verses MATCH ?
       ORDER BY CAST(book_num AS INTEGER), CAST(chapter AS INTEGER), CAST(verse AS INTEGER)
-      LIMIT ?`).all(phrase, code, limit);
+      LIMIT ?`).all(phrase, limit);
     return rows.map(row => {
       const result = {
         book: row.book, chapter: row.chapter, verse: Number(row.verse),
@@ -324,11 +333,10 @@ function invalidateTranslation(translation) {
   const code = String(translation || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
   if (!code) return;
   exactIndexes.delete(code);
+  const open = [exactFtsTranslations.get(code), (exactFtsBuilding.get(code) || {}).db].filter(Boolean);
   exactFtsTranslations.delete(code);
   exactFtsBuilding.delete(code);
-  if (exactFtsDb) {
-    try { exactFtsDb.prepare('DELETE FROM exact_verses WHERE translation = ?').run(code); } catch (e) {}
-  }
+  open.forEach(closeFts);
   if (code === 'KJV') dropIndex();
   require('./verseFinder').invalidate(code);
 }
