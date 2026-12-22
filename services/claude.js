@@ -139,8 +139,11 @@ Analyse and return JSON only.`;
     ? Math.max(500, Math.min(AI_REQUEST_MS, requestedBudget))
     : AI_REQUEST_MS;
   const overallDeadline = Date.now() + budgetMs;
+  // Reserve up to 2.5 seconds for the fallback. Groq remains first, but
+  // model discovery and the primary completion must not consume Claude's
+  // entire opportunity to recover before the route's fail-closed deadline.
   const groqDeadline = hasClaude && hasGroq
-    ? Date.now() + Math.max(500, Math.floor((budgetMs - 500) / 2))
+    ? Date.now() + Math.max(500, budgetMs - 2500)
     : overallDeadline;
   const remaining = deadline => Math.max(0, Math.min(AI_REQUEST_MS, deadline - Date.now()));
   const assertBudget = (ms, provider) => {
