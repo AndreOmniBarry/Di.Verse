@@ -2,7 +2,7 @@
 // chapter (crossing chapter and book boundaries), and the preacher's spoken
 // cues for it ("next verse", "take it back", "verse 17", "next chapter",
 // "read that again").
-const { getDb, dbStamp } = require('./bibleDb');
+const { getDb, getBookNum } = require('./bibleDb');
 const { normaliseNumbers } = require('./parser');
 
 function structure() {
@@ -19,51 +19,40 @@ function chapterIndex(book, chapter) {
 // chapter order when crossing a chapter boundary, but preserve numeric verse
 // steps inside a chapter. A missing local verse must remain visible (getVerse
 // will explain/fallback) rather than being silently skipped by navigation.
-// The chapter list means reading through the whole edition, so it is kept for
-// the editions in use until the stored text changes.
-const EDITION_LIMIT = 6;
-const editions = new Map();   // translation -> { stamp, chapters, at: Map('book|chapter' -> index) }
-function editionChapters(translation) {
-  const stamp = dbStamp();
-  const kept = editions.get(translation);
-  editions.delete(translation);
-  if (kept && kept.stamp === stamp) { editions.set(translation, kept); return kept; }
-  const chapters = getDb().prepare(`
-    SELECT book, book_num, chapter,
-      MAX(COALESCE(NULLIF(verse_end, 0), verse)) AS last_verse
-    FROM verses
-    WHERE translation = ? AND COALESCE(substr(source, 1, 3), '') != 'ai_'
-    GROUP BY book, book_num, chapter
-    ORDER BY book_num, chapter
-  `).all(translation);
-  const built = { stamp, chapters, at: new Map(chapters.map((c, i) => [c.book + '|' + c.chapter, i])) };
-  editions.set(translation, built);
-  while (editions.size > EDITION_LIMIT) editions.delete(editions.keys().next().value);
-  return built;
+// Only the chapters on either side are looked up, straight from the index of
+// the stored text: listing a whole edition's chapters means reading all of it,
+// a visible pause at the first step in each edition.
+const STORED = "COALESCE(substr(source, 1, 3), '') != 'ai_'";
+function chapterOf(translation, bookNum, chapter) {
+  return getDb().prepare(`SELECT book, book_num, chapter, MAX(COALESCE(NULLIF(verse_end, 0), verse)) AS last_verse FROM verses
+    WHERE translation = ? AND book_num = ? AND chapter = ? AND ${STORED} GROUP BY book_num, chapter`).get(translation, bookNum, chapter);
+}
+function chapterBeside(translation, bookNum, chapter, dir) {
+  const at = getDb().prepare(`SELECT book_num, chapter FROM verses
+    WHERE translation = ? AND (book_num, chapter) ${dir === 'next' ? '>' : '<'} (?, ?) AND ${STORED}
+    ORDER BY book_num ${dir === 'next' ? 'ASC' : 'DESC'}, chapter ${dir === 'next' ? 'ASC' : 'DESC'} LIMIT 1`).get(translation, bookNum, chapter);
+  return at && chapterOf(translation, at.book_num, at.chapter);
 }
 function stepLocalTranslation(ref, dir, unit, translation) {
-  const { chapters, at } = editionChapters(translation);
-  if (!chapters.length) return undefined; // keep the canonical/API navigation path
-
-  const index = at.has(ref.book + '|' + Number(ref.chapter)) ? at.get(ref.book + '|' + Number(ref.chapter)) : -1;
-  if (index < 0) return undefined;
+  const bookNum = getBookNum(ref.book);
+  const here = bookNum && chapterOf(translation, bookNum, Number(ref.chapter));
+  if (!here || here.book !== ref.book) return undefined; // keep the canonical/API navigation path
 
   if (unit === 'chapter') {
-    const target = chapters[index + (dir === 'next' ? 1 : -1)];
+    const target = chapterBeside(translation, bookNum, here.chapter, dir);
     return target ? { book: target.book, chapter: target.chapter, verse: 1 } : null;
   }
 
-  const here = chapters[index];
   if (dir === 'next') {
     const verse = Number(ref.verseEnd || ref.verse) + 1;
     if (verse <= here.last_verse) return { book: here.book, chapter: here.chapter, verse };
-    const next = chapters[index + 1];
+    const next = chapterBeside(translation, bookNum, here.chapter, 'next');
     return next ? { book: next.book, chapter: next.chapter, verse: 1 } : null;
   }
 
   const verse = Number(ref.verse) - 1;
   if (verse >= 1) return { book: here.book, chapter: here.chapter, verse };
-  const previous = chapters[index - 1];
+  const previous = chapterBeside(translation, bookNum, here.chapter, 'prev');
   if (!previous) return null;
   // Return to the last verse actually stored in the previous local chapter.
   // This keeps Next/Previous symmetric when a partial translation omits the
@@ -318,4 +307,4 @@ function mayGrow(n, book, chapter) {
   return n * 10 <= max || (n >= 20 && n % 10 === 0 && n + 1 <= max) || (n >= 3 && n <= 9 && n + 10 <= max);
 }
 
-module.exports = { mayGrow, step, cue, count, resolve, nearest, _reset: () => { chapters = null; editions.clear(); } };
+module.exports = { mayGrow, step, cue, count, resolve, nearest, _reset: () => { chapters = null; } };
