@@ -439,7 +439,7 @@ router.post('/detect', async (req, res) => {
     if (Date.now() - lastAiCheck < (req.body.ai ? 2000 : AI_MIN_GAP_MS)) return answer({ type: 'none' });
     lastAiCheck = Date.now();
 
-    // ── LAYER 2: Claude — implicit quotes, ambiguous speech, hard cases ──
+    // ── LAYER 2: Groq-first AI — implicit quotes, ambiguous speech, hard cases ──
     // The local word search's best guesses go along as hints: the AI then
     // confirms a real verse instead of recalling one from memory
     const hints = found.slice(0, 5).map(f => {
