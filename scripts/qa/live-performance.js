@@ -3,6 +3,9 @@
 // How fast Di.Verse answers during a service, measured through its own server
 // on this computer: just started (cold) and in use (warm), kept apart.
 //
+// Cold is measured twice: the very first start, with no search index on disk,
+// and a later one, with the indexes the first left behind.
+//
 //   node scripts/qa/live-performance.js --db "/path/to/bible.db" [--root /other/checkout] [--json out.json]
 //
 // Works on a temporary copy of the database (needs its size in free disk
@@ -32,6 +35,7 @@ async function run() {
   fs.mkdirSync(path.join(data, 'db'));
   const { DatabaseSync } = require('node:sqlite');
   const from = new DatabaseSync(DB, { readOnly: true });     // includes anything still in its WAL
+  from.exec('PRAGMA busy_timeout = 20000');                    // Di.Verse may be running
   from.exec(`VACUUM INTO '${path.join(data, 'db', 'bible.db').replace(/'/g, "''")}'`);
   from.close();
   let srv, base;
@@ -74,15 +78,39 @@ async function run() {
   const cpu = () => { try { const f = fs.readFileSync(`/proc/${srv.pid}/stat`, 'utf8').split(') ')[1].split(' '); return (Number(f[11]) + Number(f[12])) * 10; } catch { return null; } };
 
   const out = { root: path.basename(ROOT), cpus: os.cpus().length, cold: {}, warm: {} };
+  // which database: the first 16 characters of its checksum, and its size
+  { const h = require('node:crypto').createHash('sha256'); for await (const part of fs.createReadStream(path.join(data, 'db', 'bible.db'))) h.update(part); out.database = { sha256: h.digest('hex').slice(0, 16), MB: Math.round(fs.statSync(path.join(data, 'db', 'bible.db')).size / 1e6) }; }
   try {
     // Cold: each on its own fresh start, nothing asked before it
-    const cold = { startToAnswering: [], firstReference: [], firstSearch: [], firstSpokenWords: [] };
-    for (let i = 0; i < 3; i++) {
-      cold.startToAnswering.push(await boot()); cold.firstReference.push(await time(verse(PLACES[0], 'KJV'))); await stop();
-      await boot(); cold.firstSearch.push(await time(search(SEARCHES[0]))); await stop();
-      await boot(); cold.firstSpokenWords.push(await time('/api/detect', { text: SPOKEN[0], said: SPOKEN[0], fast: true, interim: true, cues: true })); await stop();
-    }
-    for (const k in cold) out.cold[k] = stats(cold[k]);
+    const cache = path.join(data, 'cache');
+    const spoken = i => ({ text: SPOKEN[i], said: SPOKEN[i], fast: true, interim: true, cues: true });
+    const COLD = {
+      'first reference': () => time(verse(PLACES[0], 'KJV')),
+      'first wording search': () => time(search(SEARCHES[0])),
+      'first wording search, another edition': () => time(search(SEARCHES[0], 'ASV')),
+      'first named verse heard': () => time('/api/detect', spoken(0)),
+      'first quotation heard': () => time('/api/detect', spoken(2)),
+      'first next verse': () => time('/api/verse/step?' + new URLSearchParams({ book: 'Romans', chapter: 8, verse: 5, dir: 'next', unit: 'verse', translation: 'ASV' })),
+    };
+    const starts = [];
+    const measure = async (label, before) => {
+      for (const [name, ask] of Object.entries(COLD)) {
+        const a = [];
+        for (let i = 0; i < 3; i++) { before(); starts.push(await boot()); a.push(await ask()); await stop(); }
+        out.cold[label + ': ' + name] = stats(a);
+      }
+    };
+    await measure('very first start', () => fs.rmSync(cache, { recursive: true, force: true }));
+    // how long the full index takes to be there, and what is kept
+    let t = performance.now(); fs.rmSync(cache, { recursive: true, force: true }); await boot();
+    const readyIn = async () => { for (;;) { const r = await fetch(base + '/api/search/status'); if (!r.ok || (await r.json()).ready) return r.ok ? performance.now() - t : null; await sleep(100); } };
+    out.indexBuiltAfterMs = Math.round(await readyIn());
+    await time('/api/search/warm?translation=ASV');
+    if (fs.existsSync(cache)) { for (let i = 0; i < 100; i++) { const s = await (await fetch(base + '/api/search/status?translation=ASV')).json(); if (s.edition && s.edition.ready) break; await sleep(200); } await sleep(1500); }
+    await stop();
+    t = performance.now(); await boot(); out.indexReadAfterMs = Math.round(await readyIn()); await stop();
+    await measure('later start', () => {});
+    out.cold['start to answering'] = stats(starts);
 
     // Warm: as the pages use it, once everything has been built
     await boot();
@@ -114,7 +142,8 @@ async function run() {
 }
 
 run().then(out => {
+  console.log(`Database ${out.database.sha256} (copy), ${out.database.MB} MB. Indexes built ${out.indexBuiltAfterMs} ms after a first start, read back ${out.indexReadAfterMs} ms after a later one.`);
   console.log(`${out.root}: ${out.editions} editions, ${out.memoryMB} MB in memory${out.idleCpuPercent != null ? ', ' + out.idleCpuPercent + '% of one core when idle' : ''}`);
-  for (const part of ['cold', 'warm']) for (const [k, s] of Object.entries(out[part])) console.log(`  ${part}  ${k.padEnd(44)} p50 ${String(s.p50).padStart(7)}  p95 ${String(s.p95).padStart(7)}  max ${String(s.max).padStart(7)} ms  (${s.n})`);
+  for (const part of ['cold', 'warm']) for (const [k, s] of Object.entries(out[part])) console.log(`  ${part}  ${k.padEnd(56)} p50 ${String(s.p50).padStart(7)}  p95 ${String(s.p95).padStart(7)}  max ${String(s.max).padStart(7)} ms  (${s.n})`);
   if (arg('json')) fs.writeFileSync(arg('json'), JSON.stringify(out, null, 2));
 }).catch(e => { console.error(e.message); process.exit(1); });
