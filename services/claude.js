@@ -196,6 +196,7 @@ Analyse and return JSON only.`;
   }
 
   return { type: 'none', error: groqError || undefined };
+}
 
 // Safety net: discard explicit detections with suspiciously low confidence
 function screen(parsed) {
