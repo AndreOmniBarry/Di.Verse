@@ -1,7 +1,7 @@
 // Browser check: the Operator page acts on the server's reference arbitration.
 // Through the page's own detectScripture/handleDetection, against the real
 // /api/detect:
-//  · there is no auto-push: every detection, even one reference named in
+//  · with automatic display off, every detection, even one reference named in
 //    final, current speech, waits in the queue for the operator;
 //  · interim captions, several references, quotes and corrections wait in
 //    the queue;
@@ -41,6 +41,7 @@ async function check(name, fn) {
     const op = await b.newPage({ viewport: { width: 1440, height: 900 } });
     const errs = []; op.on('pageerror', e => errs.push(e.message));
     await op.goto(BASE + '/operator'); await op.waitForTimeout(800);
+    await op.evaluate(() => setAutoProject(false));   // the operator's override: everything waits in the queue
     assert.equal(await op.evaluate(() => typeof autoPush), 'undefined', 'auto-push no longer exists');
     assert.equal(await op.$('#autoPushToggle'), null, 'no auto-push control');
 
@@ -103,7 +104,8 @@ async function check(name, fn) {
 
     await check('an interim caption is never auto-pushed; it waits in the queue', async () => {
       await fresh();
-      await say('Turn to Romans 8:28', { interim: true, via: undefined }); await settle();
+      await say('Turn to Romans 8:28', { interim: true, via: undefined }); await op.waitForTimeout(900);   // held briefly: "8:2" may still become "8:28"
+     
       const s = await state();
       assert.equal(s.screen, null, JSON.stringify(s));
       assert.ok(s.queue.includes('Romans 8:28'), JSON.stringify(s));

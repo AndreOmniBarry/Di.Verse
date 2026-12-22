@@ -41,6 +41,7 @@ async function check(name, fn) {
     const op = await b.newPage({ viewport: { width: 1440, height: 900 } });
     const errs = []; op.on('pageerror', e => errs.push(e.message));
     await op.goto(BASE + '/operator'); await op.waitForTimeout(1000);
+    await op.evaluate(() => setAutoProject(false));   // the operator's override: everything waits in the queue
 
     let behaviour = null;   // (url) => 'hang' | number | null
     await op.route('**/api/verse?**', async route => {

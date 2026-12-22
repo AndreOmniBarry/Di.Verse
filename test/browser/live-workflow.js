@@ -1,7 +1,8 @@
 // Browser check: the live scripture workflow end to end (v1.12.2 handover).
 // Through the real Operator page, projection page and server:
-//  · voice detection never projects: auto-push does not exist (no control,
-//    no state, an old saved preference is wiped and has no effect); named,
+//  · with "Show named verses automatically" off (the operator's override),
+//    voice detection never projects, and an older build's saved auto-push
+//    preference is wiped and has no effect; named,
 //    forged-"eligible", implied, story, cue, edition-request, AI-window and
 //    stale results all only enter the review queue, observed at the HTTP
 //    push layer and on the projection page; only the operator's Reference ·
@@ -52,6 +53,7 @@ async function check(name, fn) {
     await op.goto(BASE + '/operator');
     await op.evaluate(() => localStorage.setItem('diverse.autoPush', '1'));
     await op.reload(); await op.waitForTimeout(900);
+    await op.evaluate(() => setAutoProject(false));   // the operator's override: everything waits in the queue
     await op.evaluate(async () => { await loadTranslations(); });
 
     // slow chosen /api/verse/step requests on demand
@@ -118,13 +120,13 @@ async function check(name, fn) {
       assert.deepEqual(await projected(), before, label + ': projection changed');
     };
 
-    await check('auto-push does not exist: no control, no state, legacy saved preference wiped', async () => {
+    await check('the older auto-push setting is gone: no control, no state, saved preference wiped', async () => {
       const st = await op.evaluate(() => ({ state: typeof autoPush, gate: typeof mayAutoPush, box: !!document.getElementById('autoPushToggle'),
         label: /auto-push/i.test(document.body.innerText), pref: localStorage.getItem('diverse.autoPush') }));
       assert.deepEqual(st, { state: 'undefined', gate: 'undefined', box: false, label: false, pref: null }, JSON.stringify(st));
     });
 
-    await check('voice never projects: named, forged-eligible, implied, story, cue, edition, AI window and stale results only queue', async () => {
+    await check('automatic display off: voice never projects: named, forged-eligible, implied, story, cue, edition, AI window and stale results only queue', async () => {
       await reset();
       // with something on air (the case that matters during a service)
       await showVerse('Psalms 23:1');
@@ -197,7 +199,7 @@ async function check(name, fn) {
       assert.match((await projected()).lt, /Romans 8:28/);
     });
 
-    await check('with nothing on air, voice detection leaves the projection empty', async () => {
+    await check('automatic display off, nothing on air: voice detection leaves the projection empty', async () => {
       await reset();
       httpPushes.length = 0;
       const before = await projected();

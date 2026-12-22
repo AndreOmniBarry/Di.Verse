@@ -29,7 +29,8 @@ const results = [];
   // Whisper, simulated: the second listen hears the reference clearly
   await op.route('**/api/transcribe', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: 'turn with me to Romans 8:28', provider: 'groq' }) }));
   await op.goto('http://localhost:3983/operator'); await op.waitForTimeout(800);
-  await op.evaluate(() => { isListening = true; whisperReady = true; }); // no auto-push since v1.12.2: speech only prepares queue cards
+  await op.evaluate(() => setAutoProject(false));   // the operator's override: everything waits in the queue
+  await op.evaluate(() => { isListening = true; whisperReady = true; }); // automatic display is off: speech only prepares queue cards
   let utt = 100;
   // saidFrom: when the caption sentence began (its first caption result), as onCaptionFinal sends it
   const final = (t, saidFrom) => op.evaluate(([t, u, from]) => { appendTranscription(t); transcriptionContext.push(t); if (transcriptionContext.length > 3) transcriptionContext.shift();

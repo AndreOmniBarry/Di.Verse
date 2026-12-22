@@ -175,6 +175,7 @@ function instrument() {
 
     await op.goto(base + '/operator');
     await op.waitForFunction(() => typeof toggleListening === 'function' && typeof DiVerseLatencyReport === 'function');
+    await op.evaluate(() => setAutoProject(false));   // the operator's override: spoken references wait in the queue
     const state = () => op.evaluate(() => ({ listening: isListening, live: __liveTracks(), contexts: __openContexts(), label: document.getElementById('listenLabel').textContent,
       btn: document.getElementById('listenBtn').textContent, custom: activeUsesCustomAudioInput, pref: localStorage.getItem('diverse.audioInput') || '',
       alerts: [...document.querySelectorAll('#alertContainer .a-msg')].map(e => e.textContent) }));

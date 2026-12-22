@@ -1,5 +1,5 @@
-// Browser check: speech never changes the screen. Auto-push was removed in
-// v1.12.2: every listening result — named references, quotes, AI finds,
+// Browser check: with automatic display off (the operator's override), speech
+// never changes the screen (auto-screen-guard.js: with it on). Every listening result — named references, quotes, AI finds,
 // spoken cues, Whisper re-hearings — is prepared in the queue, and only the
 // operator projects. Replays the live-test sequence from 18 Nov 2026 (Hebrews
 // 4:15 overwriting Genesis) and the race cases through the page's own code.
@@ -28,6 +28,7 @@ const expect = [];
   const op = await b.newPage({ viewport: { width: 1440, height: 900 } });
   const errs = []; op.on('pageerror', e => errs.push(e.message));
   await op.goto('http://localhost:3981/operator'); await op.waitForTimeout(800);
+  await op.evaluate(() => setAutoProject(false));   // the operator's override: everything waits in the queue
   if (await op.evaluate(() => typeof autoPush !== 'undefined' || !!document.getElementById('autoPushToggle'))) throw new Error('auto-push must not exist');
   await op.evaluate(() => { isListening = true; });
   // exactly what the page sends: interim = newest 14 words (utt n), final = full sentence with context (utt n)

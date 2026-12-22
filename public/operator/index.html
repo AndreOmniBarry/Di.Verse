@@ -471,7 +471,7 @@
         <label class="switch" title="Off: Whisper runs only when Chrome captions miss a sentence. On: send every speech chunk to Whisper as well and display its independent transcript for comparison; this uses more transcription quota.">
           <input type="checkbox" id="whisperToggle" onchange="whisperAlways = this.checked; savePref('whisperAlways', this.checked ? '1' : '')"> Whisper double-check
         </label>
-        <div class="hint">Detected scripture always waits in the queue: nothing goes on screen until you choose Reference · 10s, Full passage or Push.</div>
+        <div class="hint">With “Show named verses automatically” on (beside Push), a verse the preacher names outright and spoken “next verse” or “verse 8” go on screen by themselves. Quotations, stories and anything less than certain always wait in the queue for you.</div>
       </div>
       <div class="card">
         <div class="label">System</div>
@@ -525,6 +525,9 @@
   </div>
   <div id="alertContainer"></div>
   <div class="bottom">
+    <label class="switch" style="margin-bottom:8px;" title="On: a verse the preacher names outright, and spoken commands such as next verse or verse 8, go on screen by themselves. Quotations, stories and suggestions always wait in the queue. Off: everything waits for you.">
+      <input type="checkbox" id="autoProjectToggle" checked onchange="setAutoProject(this.checked)"> Show named verses automatically
+    </label>
     <div class="push-row">
       <button class="btn btn-accent push" onclick="pushSelected()">PUSH TO SCREEN</button>
       <button class="btn btn-dim" id="listenBtn" onclick="toggleListening()">Start</button>
@@ -566,10 +569,17 @@ var lastHeartbeat = Date.now();
 var currentFontSize = 0; // relative offset in px sent to projection
 var apiFailCount = 0;
 var isOffline = false;
-// There is no auto-push. Every detection — explicit, implied, story, AI,
-// spoken navigation — is prepared in the review queue, and only an explicit
-// operator action (Reference · 10s, Full passage, Open from start, Push,
-// Next / Previous) changes what is projected.
+// What speech may do to the screen is decided by the server
+// (services/confidence.js): only a verse named outright, alone and current, or
+// an instruction about the verse on screen, is graded 'project'. The operator
+// can turn that off, and then everything waits in the queue.
+var autoProject = true;
+function setAutoProject(on) {
+  autoProject = !!on;
+  savePref('autoProject', autoProject ? '1' : '0');
+  document.getElementById('autoProjectToggle').checked = autoProject;
+  appendTranscription(autoProject ? '[ Named verses now go on screen automatically ]' : '[ Automatic display off: everything waits in the queue ]', false, true);
+}
 var whisperAlways = false; // see "Whisper double-check"
 var activeUsesCustomAudioInput = false;
 var remoteAudioBridgeConnected = false;
@@ -719,12 +729,27 @@ function checkVersion() {
 checkVersion();
 
 
+// Answered within milliseconds when all is well. If the server does not
+// answer, the operator must hear about it, not wait.
+var PUSH_TIMEOUT_MS = 8000;
+// What this page sends to the screen is numbered, and the newest wins: on the
+// server (routes/push.js), and here when answers come back out of order.
+var PAGE_ID = Date.now().toString(36) + Math.random().toString(36).slice(2, 10), pushOrder = 0, pushConfirmed = 0;
+var SCREEN_ACTIONS = ['SHOW_VERSE', 'SHOW_LYRICS', 'SHOW_REFERENCE', 'CLEAR'];
 function broadcast(payload) {
+  var n = SCREEN_ACTIONS.indexOf(payload.action) >= 0 ? ++pushOrder : 0;
+  if (n) payload = Object.assign({ order: { page: PAGE_ID, n: n } }, payload);
+  var controller = new AbortController();
+  var limit = setTimeout(function() { controller.abort(new Error('Di.Verse did not answer in ' + PUSH_TIMEOUT_MS / 1000 + ' s')); }, PUSH_TIMEOUT_MS);
   return fetch('/api/push', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
+    body: JSON.stringify(payload),
+    signal: controller.signal
+  }).then(function(res) {
+    if (n && res.ok) { res.superseded = n < pushConfirmed; pushConfirmed = Math.max(pushConfirmed, n); }
+    return res;
+  }).finally(function() { clearTimeout(limit); });
 }
 
 // ===== Translations =====
@@ -765,8 +790,11 @@ function prefetchStoryPreview(item, code) {
   }
   var editionSeq = translationSelectionSeq;
   item.previewLoading = true;
-  fetch('/api/story/passage?title=' + encodeURIComponent(item.story.title) + '&translation=' + encodeURIComponent(code),
-    { cache: 'no-store' })
+  item.previewError = null;
+  var st = item.story, controller = new AbortController();
+  var limit = setTimeout(function() { controller.abort(); }, LOOKUP_TIMEOUT_MS);
+  fetch('/api/story/passage?' + (st.passage ? new URLSearchParams({ book: st.book, chapter: st.chapter, verse: st.verse, endChapter: st.endChapter, endVerse: st.endVerse, translation: code })
+    : new URLSearchParams({ title: st.title, translation: code })), { cache: 'no-store', signal: controller.signal })
     .then(function(r) { return r.json().then(function(d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
     .then(function(data) {
       if (editionSeq !== translationSelectionSeq || activeTranslation !== code) return;
@@ -785,9 +813,10 @@ function prefetchStoryPreview(item, code) {
       var current = queue.find(function(q) { return q.type === 'story' && q.story && q.story.title === item.story.title; });
       if (!current) return;
       current.previewLoading = false;
-      current.previewError = err.message;
+      current.previewError = controller.signal.aborted ? 'Di.Verse did not answer in time' : err.message;
       renderQueue();
-    });
+    })
+    .finally(function() { clearTimeout(limit); });
 }
 function refreshStoryPreviews() {
   queue.filter(function(q) { return q.type === 'story'; }).forEach(function(item) {
@@ -865,6 +894,36 @@ function adoptTranslation(code) {
   warmSelectedPhraseIndex(code);
   refreshStoryPreviews();
   refreshQueueTranslations(code);
+  readyScreenVerse(code);
+  renderNowPlaying();
+}
+
+// The verse on screen, and the ones either side, in the edition just chosen:
+// fetched now, so "Show in ..." and Next / Previous have nothing to wait for.
+function screenVerseUrl(v) {
+  return '/api/verse?book=' + encodeURIComponent(v.book) + '&chapter=' + v.chapter + '&verse=' + v.verse + (v.verseEnd && v.verseEnd > v.verse ? '&verseEnd=' + v.verseEnd : '');
+}
+function readyScreenVerse(code) {
+  var v = currentVerse, edition = translations[code];
+  if (!v || !v.book || !edition || !edition.available || edition.provider !== 'local' || baseTranslation(v.translation) === code) return;
+  var url = screenVerseUrl(v);
+  if (cachedVerse(url, code)) return;
+  fetch(url + '&translation=' + encodeURIComponent(code) + '&manual=1', { cache: 'no-store' })
+    .then(function(res) { return res.ok ? res.json() : null; })
+    .then(function(d) { if (d) { rememberVerse(url, code, d); fetchNeighbours(v, code); } })
+    .catch(function() {});
+}
+// The operator's own "the same verse in this edition", for the edition list
+async function showInEdition() {
+  var v = currentVerse, code = activeTranslation, seq = translationSelectionSeq, screen = screenChangeCount;
+  if (!v || !v.book) return;
+  var url = screenVerseUrl(v), d = cachedVerse(url, code), err = null;
+  if (!d) { setSwitchStatus('busy', 'Loading ' + code + '…'); var got = await fetchEdition(url + '&translation=' + encodeURIComponent(code), code); d = got.data; err = got.err; }
+  if (seq !== translationSelectionSeq || screen !== screenChangeCount) return;   // another edition or verse was chosen meanwhile
+  if (!err && (!d || d.fallback || baseTranslation(d.translation) !== code)) err = (d && d.fallbackReason) || (code + ' text is not available');
+  if (err) { setSwitchStatus('fail', code + ' not loaded'); showAlert(code + ' could not give ' + v.reference + ' (' + err + '). The screen is unchanged.'); return; }
+  await pushVerse(Object.assign({}, d, { type: 'manual', confidence: 1 }), true, 'translation');
+  setSwitchStatus('done', code + ' ✓');
 }
 
 // Queue cards are prepared text the operator reviews before projecting, so an
@@ -926,8 +985,8 @@ function setTranslation(code, fromSpeech, heardAt) {
 }
 
 // Spoken translation change. The verse on screen (with its range) is fetched
-// in the new translation and prepared as a queue card for the operator — the
-// screen itself is never changed by speech. Nothing is prepared unless the
+// in the new translation and shown again in it, or, with automatic display
+// off, prepared as a queue card. Nothing changes unless the
 // real text of that translation arrives: no KJV stand-in under another name. A newer request
 // always wins over an older one still loading, and if the screen moves on
 // while it loads, the new translation applies from the next verse.
@@ -1013,8 +1072,12 @@ async function switchTranslation(code, heardAt) {
       appendTranscription('[ ' + code + ' ready — the screen moved on, so it applies from the next verse ]', false, true);
       return;
     }
-    // Prepared, not projected: the operator reviews the new wording and
-    // chooses Full passage (or Reference · 10s) to put it on air.
+    if (autoProject) {   // the same verse, in the edition the preacher asked for
+      await pushVerse(Object.assign({}, data, { type: 'explicit', confidence: 1, source: 'translation' }), true, 'translation');
+      return;
+    }
+    // Prepared: the operator reviews the new wording and chooses Full passage
+    // (or Reference · 10s) to put it on air.
     addToQueue(Object.assign({}, data, { type: 'explicit', confidence: 1, source: 'translation', note: 'spoken edition request — review, then Full passage' }));
     appendTranscription('[ ' + data.reference + ' ready in ' + code + ' — choose Full passage to show it ]', false, true);
   } finally {
@@ -1202,7 +1265,7 @@ async function manualSearch() {
 //    edition that can't give the verse are each reported straight away.
 var lookupSeq = 0, lookupInFlight = null;
 var lookupRetryAttemptKey = null;
-var LOOKUP_TIMEOUT_MS = 8000;
+var LOOKUP_TIMEOUT_MS = 8000, FIRST_SEARCH_TIMEOUT_MS = 30000, phraseSearchAnswered = false;
 function lookupBusy(on) {
   var box = document.getElementById('quickRef'), btn = document.querySelector('button[onclick="quickGo()"]');
   box.setAttribute('aria-busy', on ? 'true' : 'false');
@@ -1212,6 +1275,24 @@ function lookupBusy(on) {
     if (on) btn.dataset.label = btn.dataset.label || btn.innerHTML;
     btn.innerHTML = on ? 'Looking up…' : (btn.dataset.label || btn.innerHTML);
   }
+}
+// A range longer than one screen can carry ("Numbers 11:10-34"): the whole
+// passage on one card, to review and open from its start, like a story.
+async function longPassage(m, code, signal) {
+  if (!m[4] || Number(m[4]) - Number(m[3] || 1) < 10) return null;
+  var res = await fetch('/api/story/passage?' + new URLSearchParams({ book: m[1].replace(/\.$/, '').trim(), chapter: m[2],
+    verse: m[3] || 1, endVerse: m[4], translation: code }), signal ? { signal: signal } : undefined);
+  if (!res.ok) return null;   // not a passage of a stored edition: the ordinary lookup explains
+  var d = await res.json();
+  var start = d.reference.match(/(\d+):(\d+)(?:–(?:(\d+):)?(\d+))?$/);
+  var card = storyCard({ title: d.reference, reference: d.reference, book: d.book, chapter: Number(start[1]), verse: Number(start[2]),
+    endChapter: Number(start[3] || start[1]), endVerse: Number(start[4] || start[2]), passage: true });
+  Object.assign(card, { previewText: d.text, previewTranslation: d.translation, previewComplete: d.complete });
+  storyPreviewCache[d.reference + '|' + code] = d;
+  return card;
+}
+function storyCard(st, note) {
+  return { type: 'story', reference: st.reference, translation: '', text: st.title, story: st, confidence: 0.6, note: note || '' };
 }
 async function quickGo() {
   var box = document.getElementById('quickRef');
@@ -1234,10 +1315,30 @@ async function quickGo() {
   var requestedTranslationAtSubmit = activeTranslation;
   var requestedSelectionAtSubmit = translationSelectionSeq;
   lookupBusy(true);
-  var timer = setTimeout(function() { mine.timedOut = true; controller.abort(); }, window.DIVERSE_LOOKUP_TIMEOUT_MS || LOOKUP_TIMEOUT_MS);
+  var limitMs = window.DIVERSE_LOOKUP_TIMEOUT_MS || LOOKUP_TIMEOUT_MS;
+  var giveUp = function() { mine.timedOut = true; controller.abort(); };
+  var timer = setTimeout(giveUp, limitMs), preparing = null;
   try {
     var m = text.match(/^([1-3]?\s*[a-z][a-z .]*?)\s*(\d{1,3})(?:\s*[:., v]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?\s*$/i);
-    if (!m) { await phraseSearch(box, { signal: controller.signal, current: current, seq: mine.seq, t0: t0 }); return; }
+    if (!m) {
+      // Straight after Di.Verse starts, its word index may still be building:
+      // give that time on a slow laptop, and say what is happening.
+      if (!phraseSearchAnswered && !window.DIVERSE_LOOKUP_TIMEOUT_MS) {
+        clearTimeout(timer); limitMs = FIRST_SEARCH_TIMEOUT_MS; timer = setTimeout(giveUp, limitMs);
+        preparing = setTimeout(function() { if (current()) noteOnce('Getting the word search ready — this happens once, after Di.Verse starts. References work already.'); }, 2000);
+      }
+      await phraseSearch(box, { signal: controller.signal, current: current, seq: mine.seq, t0: t0 });
+      return;
+    }
+    var whole = await longPassage(m, activeTranslation, controller.signal);
+    if (!current()) return;
+    if (whole) {
+      addToQueue(whole);
+      box.value = '';
+      dvLatencyRecord('manual.submitToReady', performance.now() - t0);
+      appendTranscription('[ ' + whole.reference + ' ready: review it, then Open from start or Reference · 10s ]', false, true);
+      return;
+    }
     var url = '/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) + '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : '');
     var requestedTranslation = activeTranslation;
     var requestedSelectionSeq = translationSelectionSeq;
@@ -1261,6 +1362,7 @@ async function quickGo() {
     clearTimeout(timer);
     if (item.fallback) noteOnce((item.requestedTranslation || requestedTranslation) + ' could not give ' + item.reference + (item.fallbackReason ? ': ' + item.fallbackReason : '') + ' — showing KJV.');
     item = Object.assign({}, item, { confidence: 1, type: 'manual' });
+    if (m[4] && Number(m[4]) > (item.verseEnd || item.verse)) item.note = 'the first ' + ((item.verseEnd || item.verse) - item.verse + 1) + ' verses; Next continues from there';
     addToQueue(item);
 
     // Manual lookup prepares a reviewable candidate. Only a queue-card action
@@ -1272,7 +1374,7 @@ async function quickGo() {
       ' — choose Reference ·10s or Full passage in the queue ]', false, true);
   } catch (err) {
     if (!current()) return;                                            // cancelled by a newer submission
-    if (mine.timedOut) { lookupRetryAttemptKey = null; dvLatencyFail('manual.lookup', 'timeout'); showAlert('The lookup for "' + text + '" timed out — Di.Verse did not answer in ' + Math.round((window.DIVERSE_LOOKUP_TIMEOUT_MS || LOOKUP_TIMEOUT_MS) / 1000) + ' s. Press Enter to try again.'); }
+    if (mine.timedOut) { lookupRetryAttemptKey = null; dvLatencyFail('manual.lookup', 'timeout'); showAlert('The lookup for "' + text + '" timed out — Di.Verse did not answer in ' + Math.round(limitMs / 1000) + ' s. Press Enter to try again.'); }
     else if (err instanceof TypeError || /fetch|network/i.test(err.message)) {
       dvLatencyFail('manual.lookup', 'network');
       if (lookupRetryAttemptKey !== key) {
@@ -1286,7 +1388,7 @@ async function quickGo() {
     }
     else { lookupRetryAttemptKey = null; dvLatencyFail('manual.lookup', 'error'); showAlert('Lookup failed: ' + err.message); }
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timer); clearTimeout(preparing);
     if (current()) {
       lookupInFlight = null;
       lookupBusy(false);
@@ -1325,6 +1427,7 @@ async function phraseSearch(box, ctl) {
     var searchUrl = '/api/search?' + new URLSearchParams({ q: q, translation: requestedTranslation }).toString();
     var res = await fetch(searchUrl, ctl.signal ? { signal: ctl.signal } : undefined);
     var data = await res.json();
+    phraseSearchAnswered = true;
     if (!current()) return;
     if (!sameEdition()) {
       noteOnce('The selected Bible edition changed while that phrase was being searched. Submit the phrase again in the new edition.');
@@ -1339,11 +1442,15 @@ async function phraseSearch(box, ctl) {
       var r = picks[i];
       var verseUrl = '/api/verse?book=' + encodeURIComponent(r.book) + '&chapter=' + r.chapter + '&verse=' + r.verse +
         (r.verseEnd ? '&verseEnd=' + r.verseEnd : '');
-      // The exact-selected search result already contains the publisher text
-      // and reference from the requested edition. Reuse it directly instead
-      // of making a second identical verse request before projection.
-      var exactSelected = r.how === 'exact-selected' &&
-        baseTranslation(r.translation) === baseTranslation(requestedTranslation) &&
+      if (r.story) {   // an event: its whole passage, to review and open from its start
+        var storyItem = storyCard(r.story, (data.best ? 'found from the words typed' : 'possible match') + ' · ' + r.score + '%');
+        addToQueue(storyItem);
+        prefetchStoryPreview(storyItem, activeTranslation);
+        if (data.best) noteOnce(r.story.title + ' (' + r.reference + ') is ready in the queue for operator review.');
+        continue;
+      }
+      // The result already holds this edition's own text: no second request
+      var inHand = baseTranslation(r.translation) === baseTranslation(requestedTranslation) &&
         r.text && r.book && r.chapter && r.verse;
       var latePhrase = null, latePhraseEligible = false;
       function acceptLatePhrase(late) {
@@ -1354,7 +1461,7 @@ async function phraseSearch(box, ctl) {
           data.best ? 'manual' : 'implicit', data.best ? 1 : 0.7,
           data.best ? 'found from the words typed' : 'possible match — check before pushing');
       }
-      var item = exactSelected
+      var item = inHand
         ? Object.assign({}, r, { fallback: false, pendingTranslation: false })
         : await fetchVerseFast(verseUrl, requestedTranslation, acceptLatePhrase, ctl.signal ? { signal: ctl.signal } : undefined);
       if (!current()) return;
@@ -1363,7 +1470,8 @@ async function phraseSearch(box, ctl) {
         return;
       }
       if (!item) continue;
-      item = Object.assign({}, item, { confidence: data.best ? 1 : 0.7, type: data.best ? 'manual' : 'implicit', note: data.best ? 'found from the words typed' : 'possible match — check before pushing' });
+      item = Object.assign({}, item, { confidence: data.best ? 1 : 0.7, type: data.best ? 'manual' : 'implicit', note: (data.best ? 'found from the words typed' : 'possible match — check before pushing') +
+        (r.score ? ' · ' + r.score + '% match' : '') + (r.excerpt && r.excerpt !== item.text ? ' · “' + r.excerpt + '”' : '') });
       addToQueue(item);
       latePhraseEligible = true;
       if (latePhrase) acceptLatePhrase(latePhrase);
@@ -1500,6 +1608,7 @@ async function pushSlide(i) {
       fontSize: currentFontSize
     });
     if (!res.ok) throw new Error('Push HTTP ' + res.status);
+    if (res.superseded) return;
     activeSlideIdx = i;
     onScreen = { type: 'slide', index: i };
     screenChanged(null); // a late verse result mustn't cover the lyrics
@@ -1575,19 +1684,21 @@ function renderQueue() {
     return;
   }
   el.innerHTML = queue.slice(0, 8).map(function(item, i) {
+    var busy = busyCards.has(item) ? ' disabled aria-busy="true"' : '';
     if (item.type === 'story') {
       var storyBody = item.previewText || (item.previewLoading ? 'Preparing full story preview…' :
-        item.previewError ? 'Preview unavailable in ' + activeTranslation + ': ' + item.previewError : 'Story reference ready; preview not loaded.');
+        item.previewError ? 'Preview unavailable in ' + activeTranslation + ': ' + item.previewError + '. Press Review story to try again.' : 'Story reference ready; preview not loaded.');
       var storyExpanded = !!item._reviewExpanded;
       var storyShown = storyExpanded ? storyBody : storyBody.slice(0, 180);
       return '<div class="queue-item story' + (i===selectedIndex?' selected':'') + '" onclick="selectItem(' + i + ')">' +
-        '<div class="q-ref">Bible story: ' + escapeHTML(item.story.title) + '</div>' +
+        '<div class="q-ref">' + (item.story.passage ? 'Passage' : 'Bible story: ' + escapeHTML(item.story.title)) + '</div>' +
         '<div class="q-text" style="font-style:italic;">' + escapeHTML(item.reference) + '</div>' +
         '<div class="q-text">' + escapeHTML(storyShown) + (!storyExpanded && storyBody.length>180 ? '…' : '') + '</div>' +
-        '<div class="q-meta">' + escapeHTML(item.previewTranslation ? item.previewTranslation + (item.previewComplete ? ' · Complete local preview' : ' · Partial local preview') : 'Preview uses the selected locally stored translation') + '</div>' +
-        '<div class="q-actions"><button class="btn btn-dim" onclick="event.stopPropagation();pushReference(' + i + ')">Reference · 10s</button>' +
-        '<button class="btn btn-dim" onclick="event.stopPropagation();openPassage(' + i + ')">Open from start</button>' +
-        '<button class="btn btn-dim" onclick="event.stopPropagation();toggleQueueReview(' + i + ')">' + (storyExpanded ? 'Hide review' : 'Review story') + '</button></div></div>';
+        '<div class="q-meta">' + escapeHTML(item.previewTranslation ? item.previewTranslation + (item.previewComplete ? ' · Complete local preview' : ' · Partial local preview') : 'Preview uses the selected locally stored translation') +
+          escapeHTML((item.note ? ' · ' + item.note : '') + (item.story.parallels && item.story.parallels.length ? ' · also told in ' + item.story.parallels.join(', ') : '')) + '</div>' +
+        '<div class="q-actions"><button class="btn btn-dim" onclick="event.stopPropagation();pushReference(' + i + ')"' + busy + ' title="Show only the reference on screen for 10 seconds">Reference · 10s</button>' +
+        '<button class="btn btn-dim" onclick="event.stopPropagation();openPassage(' + i + ')"' + busy + ' title="Put the first verse on screen; Next goes on from there">' + (busyCards.has(item) ? 'Opening…' : 'Open from start') + '</button>' +
+        '<button class="btn btn-dim" title="Read the whole passage here. The screen does not change" onclick="event.stopPropagation();toggleQueueReview(' + i + ')">' + (storyExpanded ? 'Hide review' : 'Review story') + '</button></div></div>';
     }
     var meta = item.type === 'manual' ? 'Manual' :
       item.type === 'implicit' ? 'Implicit — confirm before pushing' :
@@ -1603,9 +1714,9 @@ function renderQueue() {
       '<div class="q-ref">' + escapeHTML(item.reference) + ' <span class="q-trans">' + escapeHTML(item.translation || '') + '</span></div>' +
       '<div class="q-text">' + escapeHTML(shownText) + (!expanded && fullText.length>180 ? '…' : '') + '</div>' +
       '<div class="q-meta">' + escapeHTML(meta) + '</div>' +
-      '<div class="q-actions"><button class="btn btn-dim" onclick="event.stopPropagation();pushReference(' + i + ')">Reference · 10s</button>' +
-      '<button class="btn btn-dim" onclick="event.stopPropagation();pushQueuePassage(' + i + ')">Full passage</button>' +
-      '<button class="btn btn-dim" onclick="event.stopPropagation();toggleQueueReview(' + i + ')">' + (expanded ? 'Hide review' : 'Review full text') + '</button></div></div>';
+      '<div class="q-actions"><button class="btn btn-dim" onclick="event.stopPropagation();pushReference(' + i + ')"' + busy + ' title="Show only the reference on screen for 10 seconds">Reference · 10s</button>' +
+      '<button class="btn btn-dim" onclick="event.stopPropagation();pushQueuePassage(' + i + ')"' + busy + ' title="Put this passage on screen">' + (busyCards.has(item) ? 'Showing…' : 'Full passage') + '</button>' +
+      '<button class="btn btn-dim" title="Read the whole text here. The screen does not change" onclick="event.stopPropagation();toggleQueueReview(' + i + ')">' + (expanded ? 'Hide review' : 'Review full text') + '</button></div></div>';
   }).join('');
 }
 
@@ -1615,6 +1726,7 @@ function toggleQueueReview(i) {
   var item = queue[i];
   if (!item) return;
   item._reviewExpanded = !item._reviewExpanded;
+  if (item.type === 'story' && item._reviewExpanded && !item.previewText && !item.previewLoading) prefetchStoryPreview(item, activeTranslation);
   renderQueue();
 }
 
@@ -1622,7 +1734,14 @@ async function pushQueuePassage(i) {
   var item = queue[i];
   if (!item) return;
   if (item.type === 'story') return openPassage(i);
-  await pushVerse(item);
+  await whileBusy(item, function() { return pushVerse(item); });
+}
+// One press, one action: the card's buttons rest until it is done or has failed
+var busyCards = new WeakSet();   // beside the cards, not on them: a card's data is cached and copied
+async function whileBusy(item, action) {
+  if (busyCards.has(item)) return;
+  busyCards.add(item); renderQueue();
+  try { await action(); } finally { busyCards.delete(item); renderQueue(); }
 }
 
 function queueNext() {
@@ -1642,21 +1761,26 @@ function queuePrev() {
 // taps arrive while a request is in flight, abort the obsolete count and issue
 // one updated request from the original screen reference.
 var stepPending = [], stepWorkerRunning = false, stepActiveJob = null;
-function stepVerse(dir, unit) {
+// speech: asked for by the preacher rather than pressed. A spoken step follows
+// on from the ones before it, however quickly they come.
+var lastPressedStep = null, spokenStepAt = 0;
+function stepVerse(dir, unit, speech) {
+  if (!speech) lastPressedStep = { dir: dir, unit: unit, at: Date.now() };
   // Merge into the in-flight step only when nothing was tapped after it:
   // next, prev, next must apply in that order, never as next×2 then prev.
   if (stepActiveJob && !stepActiveJob.applying && !stepPending.length &&
       stepActiveJob.screenGeneration === screenChangeCount &&
       stepActiveJob.dir === dir && stepActiveJob.unit === unit) {
     stepActiveJob.count = Math.min(20, stepActiveJob.count + 1);
+    stepActiveJob.speech = stepActiveJob.speech || !!speech;
     if (stepActiveJob.controller) stepActiveJob.controller.abort();
     return;
   }
   if (stepActiveJob && stepActiveJob.screenGeneration !== screenChangeCount &&
       stepActiveJob.controller) stepActiveJob.controller.abort();
   var last = stepPending[stepPending.length - 1];
-  if (last && last.dir === dir && last.unit === unit) last.count = Math.min(20, last.count + 1);
-  else stepPending.push({ dir: dir, unit: unit, count: 1 });
+  if (last && last.dir === dir && last.unit === unit) { last.count = Math.min(20, last.count + 1); last.speech = last.speech || !!speech; }
+  else stepPending.push({ dir: dir, unit: unit, count: 1, speech: !!speech });
   if (!stepWorkerRunning) drainStepQueue();
 }
 async function drainStepQueue() {
@@ -1669,7 +1793,7 @@ async function drainStepQueue() {
       var queued = stepPending.shift();
       var origin = currentVerse ? Object.assign({}, currentVerse) : null;
       var job = {
-        dir: queued.dir, unit: queued.unit, count: queued.count,
+        dir: queued.dir, unit: queued.unit, count: queued.count, speech: queued.speech,
         origin: origin, screenGeneration: screenChangeCount, controller: null
       };
       stepActiveJob = job;
@@ -1718,6 +1842,7 @@ async function doStep(dir, unit, count, origin, screenGeneration, signal, job) {
     if (item.fallback) showAlert(item.requestedTranslation + ' is missing ' + item.reference + ' in the local archive. KJV is shown for this verse; navigation will continue in ' + wantedTranslation + '.');
     if (job) job.applying = true;
     await pushVerse(Object.assign({}, item, { type: 'manual', confidence: 1 }), false, 'step');
+    if (job && job.speech) spokenStepAt = lastScreenChange;
   }
 }
 // A reference that doesn't exist: say so, and queue the closest real verses
@@ -1753,7 +1878,9 @@ function rememberVerse(url, translation, data) {
       baseTranslation(data.translation) !== baseTranslation(translation)) return;
   var key = baseTranslation(translation) + '|' + url;
   verseResponseCache.delete(key);
-  verseResponseCache.set(key, Object.assign({}, data));
+  data = Object.assign({}, data);   // the verse, without what was noted on the card it was on
+  ['note', 'liveUtt', 'heardVia', '_reviewExpanded', '_screenChangeStamp'].forEach(function(k) { delete data[k]; });
+  verseResponseCache.set(key, data);
   while (verseResponseCache.size > VERSE_CACHE_LIMIT) verseResponseCache.delete(verseResponseCache.keys().next().value);
 }
 
@@ -1774,10 +1901,14 @@ function cacheDisplayedVerse(item) {
   // Adjacent prefetch is local-only: never make speculative paid/API-backed
   // calls when a remote edition is selected.
   if (!edition || !edition.available || edition.provider !== 'local') return;
+  fetchNeighbours(item, translation);
+}
+function fetchNeighbours(item, translation) {
   ['prev', 'next'].forEach(function(dir) {
     var q = 'book=' + encodeURIComponent(item.book) + '&chapter=' + item.chapter + '&verse=' + item.verse +
       (item.verseEnd ? '&verseEnd=' + item.verseEnd : '') + '&dir=' + dir + '&unit=verse';
     var url = '/api/verse/step?' + q;
+    if (cachedVerse(url, translation)) return;
     var requestUrl = url + '&translation=' + encodeURIComponent(translation) + '&manual=1';
     fetch(requestUrl, { cache: 'no-store' }).then(async function(response) {
       if (!response.ok) return;
@@ -1840,7 +1971,9 @@ async function quickReference() {
   if (!m) { showAlert('For Ref · 10s, enter a Bible reference such as John 3:16 or Numbers 11:10-34. For verse wording, use Show passage, then Ref on its queue card.'); return; }
   var code = activeTranslation, ctl = new AbortController();
   try {
-    var item = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) +
+    var item = await longPassage(m, code, ctl.signal);
+    if (item) { addToQueue(item); return; }
+    item = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(m[1].replace(/\.$/, '').trim()) +
       '&chapter=' + m[2] + '&verse=' + (m[3] || 1) + (m[4] ? '&verseEnd=' + m[4] : ''), code,
       null, { signal: ctl.signal, throwNetwork: true });
     if (!item) return;
@@ -1895,6 +2028,7 @@ async function pushReferenceItem(item) {
       title: item.story ? item.story.title : '', label: 'Scripture Reference',
       durationMs: 10000, theme: THEMES[currentTheme] });
     if (!res.ok) throw new Error('Push HTTP ' + res.status);
+    if (res.superseded) return;
     // Overlay only: the passage underneath stays this page's screen state.
     setRefOverlay({ reference: item.reference, title: item.story ? item.story.title : '', remainingMs: 10000 });
   } catch (err) { showAlert('Push failed: ' + err.message); }
@@ -1906,7 +2040,9 @@ async function pushReferenceItem(item) {
 // story is never put on screen as one block.
 async function openPassage(i) {
   var item = queue[i];
-  if (!item || !item.story) return;
+  if (item && item.story) await whileBusy(item, function() { return openStory(item); });
+}
+async function openStory(item) {
   var st = item.story, code = activeTranslation, seq = translationSelectionSeq;
   var v = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(st.book) + '&chapter=' + st.chapter + '&verse=' + st.verse, code);
   if (!v) return;
@@ -1917,10 +2053,11 @@ async function openPassage(i) {
 }
 
 // ===== Screen state =====
-// Speech never changes the screen: every listening path (live words, the
-// finished sentence, Whisper's double-check, the AI window) only prepares
-// queue cards. These track the last operator screen change so late spoken
-// cues and edition requests can tell whether they still refer to it.
+// Several listening paths report on the same speech (live words, the finished
+// sentence, Whisper's double-check, the AI window), and some answer seconds
+// later. Every result carries the time its words were heard: it may change the
+// screen only if the screen has not changed since. Anything held back stays in
+// the queue, so nothing is lost.
 var lastScreenChange = 0, lastScreenRef = null, shownAt = {}, readingUntil = 0;
 // The reference the preacher last named that is waiting in the queue rather
 // than on screen (queue-first, or held back). A spoken edition request ("in the
@@ -1933,11 +2070,52 @@ function screenChanged(reference) {
   if (reference) shownAt[reference] = Date.now();
   for (var r in shownAt) if (Date.now() - shownAt[r] > 3600000) delete shownAt[r];
 }
+// Why a verse named by the preacher should not go up by itself (null: it may)
+function holdBack(item, heardAt) {
+  if (currentVerse && currentVerse.reference === item.reference && baseTranslation(currentVerse.translation) === baseTranslation(item.translation)) return 'already on screen';
+  if (heardAt && heardAt < lastScreenChange) return 'the screen changed after these words were heard';
+  if (item.fallback || item.pendingTranslation) return 'its text in the edition asked for is not here';
+  return null;
+}
+// Whisper re-hearing audio the captions already wrote is a second opinion on
+// the same sentence. If the captions put a verse up from it and Whisper reads a
+// different one, the screen keeps the captions' verse and Whisper's waits in
+// the queue (2 December: Isaiah 59:19 -> 59:9 and Hebrews 12:7 -> 1 Timothy 2:7
+// went up on their own).
+var lastSpeechPush = null; // { reference, heardAt } of the last verse speech put up
+function rehearConflict(item, meta) {
+  var p = lastSpeechPush;
+  if (!meta || !meta.recheck || !p || !meta.audioFrom || !meta.heardAt) return null;
+  if (p.reference === item.reference || !currentVerse || currentVerse.reference !== p.reference) return null;
+  // the captions' sentence was heard during this audio (its final is sent up to ~2 s after the audio ends)
+  if (p.heardAt < meta.audioFrom || p.heardAt > meta.heardAt + 2500) return null;
+  return 'the captions showed ' + p.reference + ' for the same words';
+}
+// Was the screen changed after these words were said, by anything they were not
+// about? A verse the preacher had named before them, which only took a moment to
+// go up, is what they are about: "... Isaiah 59:19 ... in the ASV".
+function screenMovedOn(heardAt) {
+  if (!heardAt || heardAt >= lastScreenChange) return false;
+  var p = lastSpeechPush;
+  return !(p && p.shownAt === lastScreenChange && p.heardAt <= heardAt);
+}
+// Puts up what the preacher named or asked for, if nothing speaks against it
+async function showSpoken(item, why, meta) {
+  var against = holdBack(item, meta.heardAt) || rehearConflict(item, meta);
+  if (against) {
+    if (against !== 'already on screen') appendTranscription('[ ' + item.reference + ' in the queue — ' + against + ' ]', false, true);
+    return false;
+  }
+  lastSpeechPush = { reference: item.reference, heardAt: meta.heardAt || Date.now() };
+  await pushVerse(item, false, why, meta.trace);
+  if (currentVerse === item) lastSpeechPush.shownAt = lastScreenChange;
+  return true;
+}
 // ===== Push =====
 // What the screens show right now, so a mode change can re-show it
 var onScreen = null; // { type: 'verse', item } | { type: 'slide', index }
 
-// why: queue | step | manual | mode | upgrade | translation — for the session report
+// why: auto | cue | queue | step | manual | mode | upgrade | translation — for the session report
 // ===== End-to-end trace (speech → detection → push → each screen painted) =====
 // One id per spoken result (or per manual push), carried with the push to the
 // screens; each screen acknowledges once painted. Timestamps are this page's
@@ -2004,7 +2182,7 @@ function cancelPendingSteps() {
 async function pushVerse(item, sameVerse, why, trace) {
   if (why !== 'step' && why !== 'upgrade' && why !== 'mode') cancelPendingSteps();
   if (followSinger && !sameVerse) { setFollow(false); noteOnce('Follow the singer paused while a verse is on screen — tick it again for the next song.'); }
-  if (!trace) trace = newTrace('manual');   // every push is an operator action
+  if (!trace) trace = newTrace(why === 'auto' || why === 'cue' ? 'speech' : 'manual');
   else if (!trace.id) { var reg = newTrace(trace.origin, trace.t); trace = reg; }
   trace.t.pushStart = Date.now();
   try {
@@ -2024,6 +2202,7 @@ async function pushVerse(item, sameVerse, why, trace) {
       fontSize: currentFontSize
     });
     if (!res.ok) throw new Error('Push HTTP ' + res.status);
+    if (res.superseded) return; // something newer is on screen already
     trace.t.pushAck = Date.now();
     expectScreenAck(trace, item);
     if (why !== 'mode' && why !== 'upgrade') screenChanged(item.reference);
@@ -2055,12 +2234,22 @@ function renderNowPlaying() {
   if (!currentVerse) { el.innerHTML = overlay + '<div class="empty-state">' + (onScreen && onScreen.type === 'lyrics' ? 'Lyrics on screen' : onScreen && onScreen.type === 'slide' ? 'Song slide on screen' : 'Nothing displayed: logo showing') + '</div>'; return; }
   el.innerHTML = overlay + '<div class="verse-card"><div class="ref">' + escapeHTML(currentVerse.reference) +
     ' <span class="trans">' + escapeHTML(currentVerse.translation) + '</span></div>' +
-    '<div class="txt">' + escapeHTML(DiVerseScriptureText.display(currentVerse.text)) + '</div></div>';
+    '<div class="txt">' + escapeHTML(DiVerseScriptureText.display(currentVerse.text)) + '</div>' +
+    (baseTranslation(currentVerse.requestedTranslation || currentVerse.translation) !== activeTranslation && currentVerse.book ?
+      '<button class="btn btn-dim" id="showInEdition" style="margin-top:8px;" onclick="showInEdition()" title="Put the same verse on screen in the edition selected">Show in ' + escapeHTML(activeTranslation) + '</button>' : '') + '</div>';
 }
 
 async function clearScreen() {
   cancelPendingSteps();
-  try { await broadcast({ action: 'CLEAR' }); } catch(e) {}
+  try {
+    var res = await broadcast({ action: 'CLEAR' });
+    if (!res.ok) throw new Error('Push HTTP ' + res.status);
+    if (res.superseded) return;
+  } catch (err) {
+    // never say the screen is empty when it may not be
+    showAlert('The screen was NOT cleared: ' + err.message + '. Press Clear again.');
+    return;
+  }
   screenChanged(null);
   currentVerse = null; refOnScreen = null;
   onScreen = null;
@@ -2100,6 +2289,10 @@ function retractSpoken(list) {
 }
 
 var spokenInUtt = {};
+var suggestedInUtt = {}; // sentence number → verses suggested from it while it was being said
+// A reference whose number may still be growing ("John 3:1" → "John 3:16") is
+// held this long for the next word before it counts.
+var SETTLE_MS = 450, STEP_SETTLE_MS = 250, settling = null;
 // The last spoken edition request acted on. A request may only redirect the
 // edition while it is current: never one heard before the operator last
 // changed the screen (it was about the old screen), never one older than a
@@ -2109,7 +2302,7 @@ var lastEditionRequest = null;
 function editionRequestConflict(code, meta) {
   code = String(code || '').toUpperCase();
   var heardAt = meta.heardAt || 0;
-  if (heardAt && heardAt < lastScreenChange) return 'the screen changed after it was said';
+  if (screenMovedOn(heardAt)) return 'the screen changed after it was said';
   var last = lastEditionRequest;
   if (last && heardAt && heardAt < last.heardAt) return 'a newer edition request (' + last.code + ') was already heard';
   if (last && meta.recheck && last.code !== code && meta.audioFrom && last.heardAt >= meta.audioFrom - 500)
@@ -2134,6 +2327,25 @@ function keepSpokenOrder(order) {
 async function handleDetection(detection, meta) {
   meta = meta || {};
   if (!detection) return;
+  if (settling && meta.utt === settling.utt) { clearTimeout(settling.timer); settling = null; }   // newer words for the same sentence
+  // Live words answered after their sentence was finished: the finished
+  // sentence says it all. A story is offered only once, so it is kept.
+  if (meta.via === 'interim' && meta.utt != null && meta.utt < captionUtt)
+    detection = { type: 'none', stories: detection.stories };
+  // "verse 2" may be the start of "verse 28": more words, or the end of the
+  // sentence, will say. An instruction is not acted on until then.
+  if (detection.unsettled && detection.type === 'navigate' && !detection.brief) return;
+  if (detection.unsettled) {
+    var held = { utt: meta.utt, session: sessionId };
+    held.timer = setTimeout(function() {
+      if (settling === held) settling = null;
+      if (held.session !== sessionId) return;   // listening was stopped meanwhile
+      handleDetection(Object.assign({}, detection, { unsettled: false, stories: undefined }), meta);
+    }, detection.brief ? STEP_SETTLE_MS : SETTLE_MS);
+    settling = held;
+    if (!(detection.stories && detection.stories.length)) return;
+    detection = { type: 'none', stories: detection.stories };
+  }
   // A stale result may still be retained as a reference suggestion, but it
   // must not restart listening or change any live-service state.
   if (detection.listenAgain && !detection.stale) listenAgain(sessionId, meta);
@@ -2144,18 +2356,26 @@ async function handleDetection(detection, meta) {
   console.log('[Detection]', detection.type, detection.verseData ? detection.verseData.reference : '');
 
   if (detection.type === 'explicit' && detection.verseData) {
-    var v = detection.verseData;
+    var v = detection.verseData, promote = false;
     // the finished sentence repeats what was already caught mid-sentence;
     // if the first reference is done, the next new one in it takes its place
     if (meta.utt != null) {
       var seenInUtt = handledInUtt[meta.utt] || (handledInUtt[meta.utt] = {});
-      if (seenInUtt[v.reference]) {
+      // The live words queued it; said to the end (or far enough), it is now
+      // certain: put up the card already waiting. Once per sentence.
+      if (seenInUtt[v.reference] === 'queued' && detection.tier === 'project' && !detection.stale && (spokenInUtt[meta.utt] || []).length < 2) promote = true;
+      // "John 3:16 ... in the NKJV": the edition came at the end of the sentence
+      else if (seenInUtt[v.reference] && detection.reference && !detection.also && baseTranslation(v.translation) === detection.reference.translation &&
+          baseTranslation(v.translation) !== seenInUtt[v.reference + '|edition']) {
+        queue = queue.filter(function(q) { return !(q.type === 'explicit' && q.reference === v.reference && baseTranslation(q.translation) !== baseTranslation(v.translation)); });
+      } else if (seenInUtt[v.reference]) {
         var next = (detection.also || []).filter(function(d) { return !seenInUtt[d.reference]; });
         if (!next.length) return;
         v = next[0];
         detection = Object.assign({}, detection, { verseData: v, also: next.slice(1), candidates: undefined, notice: undefined });
       }
-      seenInUtt[v.reference] = meta.via === 'interim' ? 'queued' : 'final';
+      seenInUtt[v.reference] = meta.via === 'interim' && !promote ? 'queued' : 'final';
+      seenInUtt[v.reference + '|edition'] = baseTranslation(v.translation);
       (detection.also || []).forEach(function(d) { seenInUtt[d.reference] = 'final'; });
       var spoken = spokenInUtt[meta.utt] || (spokenInUtt[meta.utt] = []);
       [v].concat(detection.also || []).forEach(function(d) { if (spoken.indexOf(d.reference) < 0) spoken.push(d.reference); });
@@ -2176,8 +2396,13 @@ async function handleDetection(detection, meta) {
       adoptTranslation(said);
       appendTranscription('[ Translation: ' + said + ' ]', false, true);
     }
-    // Every detection goes to the review queue (once, even though live captions
-    // and Whisper both hear it). Nothing here changes the screen.
+    // May it go up by itself? One verse, named outright, and nothing else named
+    // in the same sentence: several wait in the queue in the order they were said.
+    var mayShow = autoProject && detection.tier === 'project' && !detection.stale && !meta.aiWindow &&
+      !(meta.utt != null && (spokenInUtt[meta.utt] || []).length > 1);
+    if (promote) { if (mayShow) await showSpoken(item, 'auto', meta); return; }
+    // Every detection goes to the queue (once, even though live captions and
+    // Whisper both hear it), so what was shown can be shown again.
     if (addToQueue(item)) {
       // named outright by the preacher: what a following edition request refers to
       // (the operator projecting anything changes the screen, which retires it again)
@@ -2196,14 +2421,15 @@ async function handleDetection(detection, meta) {
       // (also when the server read a reference in that window with the parser:
       // it may be an older one that was already shown, e.g. John 3:16 before Ephesians 2:8)
       else if (meta.aiWindow || !/^(parser|quote|finder|attention)$/.test(detection.source || '')) appendTranscription('[ ' + v.reference + ' — AI suggestion, in the queue ]', false, true);
-      else appendTranscription('[ ' + v.reference + ' ready for review — choose Reference · 10s or Full passage ]', false, true);
+      else if (!mayShow) appendTranscription('[ ' + v.reference + ' ready for review — choose Reference · 10s or Full passage ]', false, true);
+      if (mayShow) await showSpoken(item, 'auto', meta);
     }
   }
 
   // A Bible story being told: its reference, ready to show or open
   if (detection.stories && detection.stories.length) {
     detection.stories.slice().reverse().forEach(function(st) {
-      var storyItem = { type: 'story', reference: st.reference, translation: '', text: st.title, story: st, confidence: 0.6 };
+      var storyItem = storyCard(st);
       if (addToQueue(storyItem)) {
         prefetchStoryPreview(storyItem, activeTranslation);
         appendTranscription('[ Bible story: ' + st.title + ' — ' + st.reference + ' (review the passage, then choose Reference or Open from start) ]', false, true);
@@ -2234,6 +2460,14 @@ async function handleDetection(detection, meta) {
     // discards them rather than queueing text in the old edition.
     var candCode = activeTranslation, candSeq = translationSelectionSeq;
     var picks = detection.candidates.slice(0, 3);
+    // While a sentence is being said its suggestion improves: one card that is
+    // kept up to date, not one per guess. The same suggestion again is not news.
+    var liveUtt = meta.utt != null && detection.type === 'implicit' ? meta.utt : null;
+    if (liveUtt != null) {
+      var sig = picks.map(function(c) { return c.book + c.chapter + ':' + c.verse; }).join('|');
+      if (suggestedInUtt[liveUtt] === sig) return;
+      suggestedInUtt[liveUtt] = sig;
+    }
     var prepared = await Promise.all(picks.map(function(c) {
       var url = '/api/verse?book=' + encodeURIComponent(c.book) + '&chapter=' + c.chapter + '&verse=' + c.verse;
       var hit = cachedVerse(url, candCode);
@@ -2243,9 +2477,10 @@ async function handleDetection(detection, meta) {
         .then(function(d) { if (d) rememberVerse(url, candCode, d); return d; })
         .catch(function() { return null; });
     }));
-    if (translationSelectionSeq === candSeq) {
+    if (translationSelectionSeq === candSeq && (liveUtt == null || suggestedInUtt[liveUtt] === sig)) {
+      if (liveUtt != null) queue = queue.filter(function(q) { return q.liveUtt !== liveUtt || q._reviewExpanded || prepared.some(function(d) { return d && d.reference === q.reference; }); });
       for (var i = prepared.length - 1; i >= 0; i--) {
-        if (prepared[i]) addToQueue(Object.assign({}, prepared[i], { confidence: picks[i].confidence || 0.65, type: 'implicit' }));
+        if (prepared[i]) addToQueue(Object.assign({}, prepared[i], { confidence: picks[i].confidence || 0.65, type: 'implicit' }, liveUtt != null ? { liveUtt: liveUtt } : {}));
       }
     }
   }
@@ -2267,14 +2502,20 @@ async function handleDetection(detection, meta) {
     var cmd = detection.command || {};
     var sig = cmd.follow ? 'follow:' + detection.verseData.reference : cmd.kind === 'step' ? 'step:' + cmd.dir + ':' + cmd.unit : cmd.kind === 'repeat' ? 'repeat:current' : 'goto:' + (cmd.chapter || '') + ':' + cmd.verse;
     var done = cuesDone[meta.utt] || (cuesDone[meta.utt] = {});
-    if (meta.utt == null || done[sig]) return; // the same cue heard again in the same sentence
-    done[sig] = true;
+    // the same instruction, heard again as the sentence grows, counts once; said again, it counts again
+    var times = cmd.times || 1;
+    var owed = times - (done[sig] || 0);   // "next verse, next verse" heard at once is two
+    if (meta.utt == null || owed <= 0) return;
+    done[sig] = times;
     var said = cmd.follow ? 'reading on' : cmd.kind === 'step' ? (cmd.dir === 'next' ? 'next ' : 'previous ') + cmd.unit : cmd.kind === 'repeat' ? 'repeat current passage' : 'verse ' + cmd.verse;
     // too old to act on: no push, no queue card, no translation or reading-lock change
     var cueAge = meta.heardAt ? Date.now() - meta.heardAt : 0;
     if (cueAge > CUE_MAX_AGE_MS) { appendTranscription('[ "' + said + '" ignored — heard ' + Math.round(cueAge / 1000) + ' s ago; spoken cues apply for ' + CUE_MAX_AGE_MS / 1000 + ' s ]', false, true); return; }
     if (cmd.follow) readingUntil = Date.now() + 12000;
-    if (meta.heardAt && meta.heardAt < lastScreenChange) { appendTranscription('[ "' + said + '" ignored — the screen changed after it was said ]', false, true); return; }
+    // An instruction about the old screen is void once something else is up. A
+    // spoken step before it is not something else: "next verse, next verse".
+    var onlyStepped = cmd.kind === 'step' && !cmd.follow && (lastScreenChange === spokenStepAt || (stepActiveJob && stepActiveJob.speech));
+    if (screenMovedOn(meta.heardAt) && !onlyStepped) { appendTranscription('[ "' + said + '" ignored — the screen changed after it was said ]', false, true); return; }
     var nav = Object.assign({}, detection.verseData, { confidence: 0.95, type: 'explicit', source: 'cue', heardVia: meta.via || undefined });
     // "read the next verse in the NKJV": the edition changes with the step (its real text came back)
     if (detection.new_translation && baseTranslation(nav.translation) === detection.new_translation && !nav.fallback) {
@@ -2282,9 +2523,32 @@ async function handleDetection(detection, meta) {
       if (detection.new_translation !== activeTranslation) adoptTranslation(detection.new_translation);
     }
     appendTranscription('[ "' + said + '" → ' + nav.reference + ' ]', false, true);
-    // A spoken cue prepares the target verse; the operator projects it
-    // (Full passage on its card, or Next / Previous).
-    if (addToQueue(nav)) appendTranscription('[ ' + nav.reference + ' ready for review — spoken cues never change the screen by themselves ]', false, true);
+    if (!autoProject || detection.tier !== 'project') {   // prepared; the operator puts it up
+      if (addToQueue(nav)) appendTranscription('[ ' + nav.reference + ' ready for review ]', false, true);
+      return;
+    }
+    // Next / previous go through the same queue as the buttons and the clicker,
+    // so quick ones add up in order from whatever is on screen by then.
+    if (cmd.kind === 'step' && !cmd.follow && !detection.new_translation) {
+      var pressed = lastPressedStep;
+      if (pressed && meta.heardAt && pressed.dir === cmd.dir && pressed.unit === cmd.unit && pressed.at > meta.heardAt - 1000) {
+        appendTranscription('[ "' + said + '" — already done with the button ]', false, true);
+        return;
+      }
+      // the opposite one, if it was said in between too quickly to be heard on its own
+      var opposite = cmd.dir === 'next' ? 'prev' : 'next', otherSig = 'step:' + opposite + ':' + cmd.unit;
+      for (var missed = (cmd.other || 0) - (done[otherSig] || 0); missed > 0; missed--) stepVerse(opposite, cmd.unit, true);
+      done[otherSig] = Math.max(done[otherSig] || 0, cmd.other || 0);
+      while (owed-- > 0) stepVerse(cmd.dir, cmd.unit, true);
+      return;
+    }
+    // Worked out from the verse that was on screen when the words were sent
+    if (meta.from && (!currentVerse || currentVerse.book !== meta.from.book || Number(currentVerse.chapter) !== Number(meta.from.chapter) ||
+        (cmd.follow && Number(currentVerse.verse) !== Number(meta.from.verse)))) {
+      appendTranscription('[ "' + said + '" ignored — the screen changed after it was said ]', false, true);
+      return;
+    }
+    if (!(await showSpoken(nav, 'cue', meta)) && holdBack(nav, 0) !== 'already on screen') addToQueue(nav);
     return;
   }
 
@@ -3021,25 +3285,32 @@ var base64 = btoa(binary);
     var sentAt = Date.now();
     var cur = opts.utt != null && currentVerse && currentVerse.book && onScreen && onScreen.type === 'verse'
       ? { book: currentVerse.book, chapter: currentVerse.chapter, verse: currentVerse.verse, verseEnd: currentVerse.verseEnd, translation: baseTranslation(currentVerse.translation) } : null;
+    // Live words are checked one request at a time: one that hangs must not stop the rest
+    var controller = opts.interim ? new AbortController() : null;
+    var giveUp = controller && setTimeout(function() { controller.abort(); }, INTERIM_TIMEOUT_MS);
+    var answered = function() { clearTimeout(giveUp); if (opts.onAnswer) { var f = opts.onAnswer; opts.onAnswer = null; f(); } };
     try {
       var detectRes = await fetch('/api/detect', {
+        signal: controller ? controller.signal : undefined,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: text, context: context, activeTranslation: translation, fast: !!fast, current: cur, interim: !!opts.interim,
-          cues: opts.utt != null, via: opts.via || null, heardAt: opts.heardAt || sentAt })
+          cues: opts.utt != null, said: opts.said, via: opts.via || null, heardAt: opts.heardAt || sentAt })
       });
       dvLatencyRecord(opts.interim ? 'detect.interim' : 'detect.' + (opts.via || 'other'), Date.now() - sentAt);
       if (sessionId !== mySession) return;
       if (!detectRes.ok) { setApiStatus('fail'); return; }
       var detection = await detectRes.json();
+      answered();
       if (!detection.error) setApiStatus('ok');
       // registered only if this result is pushed (pushVerse gives it its id)
       var trace = { origin: 'speech', t: { heard: opts.heardAt || sentAt, transcribed: opts.transcribedAt || sentAt, detectSent: sentAt, detected: Date.now() }, screens: [] };
-      await handleDetection(detection, { utt: opts.utt, heardAt: opts.heardAt || sentAt, saidFrom: opts.saidFrom || 0, recheck: !!opts.recheck, audioFrom: opts.audioFrom || 0, via: opts.heardVia || opts.via || (opts.interim ? 'interim' : null), trace: trace });
+      await handleDetection(detection, { utt: opts.utt, from: cur, heardAt: opts.heardAt || sentAt, saidFrom: opts.saidFrom || 0, recheck: !!opts.recheck, audioFrom: opts.audioFrom || 0, via: opts.heardVia || opts.via || (opts.interim ? 'interim' : null), trace: trace });
     } catch (err) {
+      if (controller && controller.signal.aborted) { dvLatencyFail('detect.interim', 'timeout'); return; }
       console.error('[Detect Error]', err);
       setApiStatus(String(err.message).includes('fetch') ? 'offline' : 'fail');
-    }
+    } finally { answered(); }
   }
 
   // ===== Implicit verses: AI over a rolling window =====
@@ -3138,8 +3409,36 @@ var base64 = btoa(binary);
     if (h && h.session === sessionId && isListening) onCaptionFinal(h.text, h.session, h.heardAt, h.saidFrom);
   }
   function dropHeldCaption() { if (heldCaption) clearTimeout(heldCaption.timer); heldCaption = null; }
-  var interimTimer = null;
+  // The words so far are checked while they are still being said: at a steady
+  // pace however fast they come, one request at a time, always with the newest
+  // words. (Waiting for a pause, as this once did, means waiting for the end of
+  // the sentence: a preacher in full flow does not pause.)
+  var INTERIM_EVERY_MS = 350, INTERIM_FIRST_MS = 80, INTERIM_TIMEOUT_MS = 4000;
+  var interimTimer = null, interimBusy = null, interimSentAt = 0, interimNext = null;
   var lastFastText = '';
+  function checkInterim(text, mySession) {
+    interimNext = { text: text, session: mySession, utt: captionUtt };
+    if (interimBusy || interimTimer) return;
+    interimTimer = setTimeout(sendInterim, Math.max(INTERIM_FIRST_MS, INTERIM_EVERY_MS - (Date.now() - interimSentAt)));
+  }
+  function sendInterim() {
+    interimTimer = null;
+    var n = interimNext;
+    interimNext = null;
+    if (!n || n.session !== sessionId || n.utt !== captionUtt || n.text === lastFastText) return;
+    lastFastText = n.text;
+    interimSentAt = Date.now();
+    var mine = interimBusy = {};
+    // the newest words are read for references (the rest was checked already);
+    // the whole sentence goes along for stories and quotations
+    detectScripture(n.text.split(/\s+/).slice(-14).join(' '), '', activeTranslation, n.session, true,
+      { interim: true, utt: n.utt, said: n.text, onAnswer: function() {
+        if (interimBusy !== mine) return;
+        interimBusy = null;
+        if (interimNext) checkInterim(interimNext.text, interimNext.session);
+      } });
+  }
+  function cancelInterim() { clearTimeout(interimTimer); interimTimer = null; interimNext = null; }
   var captionUtt = 0, whisperUtt = 0, focusN = 0;
   // Listening harder: the last sentence's audio, and until when every
   // sentence also goes to Whisper (after something sounded unclear)
@@ -3250,15 +3549,8 @@ var base64 = btoa(binary);
       }
       showInterim(interim || heldText);
       if (interim) followLyrics(interim); // lyrics follow the singer word by word
-      // Check the words so far once they've been steady briefly (the
-      // recogniser revises them as it hears more: "verse 1" → "verse 16")
-      clearTimeout(interimTimer);
-      if (interim) interimTimer = setTimeout(function() {
-        if (interim === lastFastText) return;
-        lastFastText = interim;
-        // only the newest words: the whole growing sentence was already checked
-        detectScripture(interim.split(/\s+/).slice(-14).join(' '), '', activeTranslation, mySession, true, { interim: true, utt: captionUtt });
-      }, 500);
+      if (interim) checkInterim(interim, mySession);
+      else cancelInterim();
     };
     var recoveryTimer = null, ended = false;
     function recoverWithFreshRecognizer(delay) {
@@ -3323,7 +3615,7 @@ var base64 = btoa(binary);
   }
 
   function stopCaptions() {
-    clearTimeout(interimTimer);
+    cancelInterim();
     releaseHeldCaption();   // a rebuild finishes the held fragment; after Stop it is dropped (stale session)
     captionsDown();
     var rec = recognition;
@@ -3336,7 +3628,7 @@ var base64 = btoa(binary);
     heardAt = heardAt || Date.now();
     followLyrics(text);
     showInterim('');
-    clearTimeout(interimTimer);
+    cancelInterim();
     appendTranscription(text);
     if (window.sermonHear) sermonHear(text, heardAt);
     transcriptionContext.push(text);
@@ -3454,9 +3746,9 @@ var base64 = btoa(binary);
   document.getElementById('cameraSelect').value = loadPref('camera') || '20';
     if (loadPref('mode')) setMode(loadPref('mode'));
     if (loadPref('whisperAlways')) { whisperAlways = true; document.getElementById('whisperToggle').checked = true; }
-    // Auto-push no longer exists. Remove the setting older builds stored so
-    // nothing can read it back.
-    try { localStorage.removeItem('diverse.autoPush'); } catch (e) {}
+    autoProject = loadPref('autoProject') !== '0';
+    document.getElementById('autoProjectToggle').checked = autoProject;
+    try { localStorage.removeItem('diverse.autoPush'); } catch (e) {}   // an older build's setting, with another meaning
     refreshAudioInputs();
   }
   

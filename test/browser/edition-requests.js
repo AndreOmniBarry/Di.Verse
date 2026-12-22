@@ -53,6 +53,7 @@ async function check(name, fn) {
     await op.goto(BASE + '/operator');
     await op.waitForFunction(() => typeof ws !== 'undefined' && ws && ws.readyState === 1);
     await op.evaluate(async () => {
+      setAutoProject(false);   // the operator's override: requests are prepared (live-intelligence.js: shown)
       await loadTranslations();
       window.__shows = [];
       const real = broadcast;

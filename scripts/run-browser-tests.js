@@ -18,9 +18,11 @@ const { spawn } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'qa-output', 'browser');
 const SUITES = [
+  { name: 'auto-screen-guard' },
   { name: 'edition-requests' },
   { name: 'late-edition-upgrade' },
   { name: 'listening' },
+  { name: 'live-intelligence' },
   { name: 'live-workflow' },
   { name: 'manual-lookup' },
   { name: 'mic-lifecycle', evidence: dir => [path.join(dir, 'results.json')] },
@@ -29,6 +31,7 @@ const SUITES = [
   { name: 'regression', evidence: dir => [dir] },
   { name: 'scripture-arbitration' },
   { name: 'screen-guard' },
+  { name: 'search-and-read' },
   { name: 'sermon-virtualset', evidence: dir => [dir] },
   { name: 'setup-database' },
   { name: 'translation-switch' },
