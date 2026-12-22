@@ -7,6 +7,13 @@ const seeded = fs.existsSync(path.join(__dirname, '../db/bible.db'));
 const quotes = require('../services/quoteMatch');
 const ref = m => m.length ? `${m[0].book} ${m[0].chapter}:${m[0].verse}${m[0].strong ? '' : ' (suggest)'}` : null;
 
+test('live quote matching never blocks while the index is cold, then works when warm', { skip: !seeded && 'run npm run seed first' }, async () => {
+  quotes._reset();
+  assert.deepStrictEqual(quotes.matchReady('the Lord is my shepherd I shall not want'), []);
+  await quotes.ready();
+  assert.strictEqual(ref(quotes.matchReady('the Lord is my shepherd I shall not want')), 'Psalms 23:1');
+});
+
 test('quoted verses are recognised without a reference', { skip: !seeded && 'run npm run seed first' }, () => {
   assert.strictEqual(ref(quotes.match('I wish above all things that thou mayest prosper')), '3 John 1:2');
   assert.strictEqual(ref(quotes.match('the Lord is my shepherd I shall not want')), 'Psalms 23:1');
