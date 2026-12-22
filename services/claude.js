@@ -175,7 +175,7 @@ Analyse and return JSON only.`;
         if (err.status !== 400 || !request.reasoning_effort) throw err;
         groqNoReasoningEffort = true; // this model doesn't take the setting
         delete request.reasoning_effort;
-        res = await keys.withKey('GROQ_API_KEY', key => groq(key).chat.completions.create(request, { maxRetries: 0, timeout: AI_REQUEST_MS }));
+        res = await keys.withKey('GROQ_API_KEY', key => groq(key).chat.completions.create(request, { maxRetries: 0, timeout: assertBudget(remaining(groqDeadline), 'Groq retry') }));
       }
       const content = (res.choices[0].message.content || '').trim();
       // An empty or prose reply means "nothing to report", not an outage.
