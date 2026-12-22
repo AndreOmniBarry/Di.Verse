@@ -9,15 +9,15 @@
 // Words are compared the way quoteMatch does it (old and new wording
 // meeting in the middle), using the KJV and the translation on screen, so
 // "thee" and "you", "sowed" and "sowes" count as the same word.
-const { getDb } = require('./bibleDb');
+const { getDb, getBookNum } = require('./bibleDb');
 const { words } = require('./quoteMatch');
 
 const STOP = new Set(['the', 'and', 'of', 'to', 'a', 'in', 'that', 'he', 'it', 'is', 'for', 'be', 'shall', 'his', 'they', 'them', 'you', 'your', 'my', 'me', 'we', 'us', 'with', 'not', 'all', 'who', 'this', 'him', 'but', 'from', 'as', 'are', 'was', 'were', 'have', 'has', 'will', 'so', 'on', 'at', 'by', 'or', 'i', 'an', 'which', 'what']);
 
 function verseTexts(book, chapter, from, to, translation) {
   const db = getDb();
-  const rows = db.prepare(`SELECT verse, translation, text FROM verses WHERE book = ? AND chapter = ? AND verse BETWEEN ? AND ? AND translation IN ('KJV', ?)`)
-    .all(book, chapter, from, to, String(translation || 'KJV').toUpperCase());
+  const rows = db.prepare(`SELECT verse, translation, text FROM verses WHERE book_num = ? AND book = ? AND chapter = ? AND verse BETWEEN ? AND ? AND translation IN ('KJV', ?)`)
+    .all(getBookNum(book), book, chapter, from, to, String(translation || 'KJV').toUpperCase());
   return rows;
 }
 

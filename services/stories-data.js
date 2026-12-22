@@ -3,6 +3,9 @@
 // (usually who + what happened): "Abraham … sacrifice … Isaac" → Genesis 22:1–19.
 // A group is a list of alternatives; "a b" means both words. Every reference
 // is checked against the Bible text by test/stories.test.js.
+// or: other ways the story is told, each with word groups of its own.
+// not: words that mean a different event ("Lazarus" with "rich man").
+// parallels: where else the same event is told, shown on the card.
 module.exports = [
   // ── Old Testament ──
   { title: 'Creation', ref: 'Genesis 1:1-31', keys: [['creation', 'in the beginning god', 'let there be light', 'six days', 'first day'], ['heaven and the earth', 'heavens and the earth', 'light', 'firmament', 'seventh day', 'rested', 'day']] },
@@ -40,7 +43,10 @@ module.exports = [
   { title: "Hannah's song", ref: '1 Samuel 2:1-10', keys: [['hannah'], ['song', 'rejoiceth', 'rejoice', 'heart rejoices', 'magnified']] },
   { title: 'God calls Samuel', ref: '1 Samuel 3:1-21', keys: [['samuel'], ['speak lord', 'thy servant heareth', 'called', 'eli', 'night', 'voice']] },
   { title: 'David anointed king', ref: '1 Samuel 16:1-13', keys: [['david'], ['anointed', 'anoint', 'jesse', 'samuel', 'shepherd boy', 'youngest', 'heart']] },
-  { title: 'David and Goliath', ref: '1 Samuel 17:1-58', keys: [['goliath', 'giant'], ['david', 'sling', 'stone', 'stones', 'philistine']] },
+  { title: 'David and Goliath', ref: '1 Samuel 17:1-58', keys: [['goliath', 'giant'], ['david', 'sling', 'stone', 'stones', 'philistine']], or: [
+    [['david'], ['killed', 'slew', 'fought', 'defeated', 'faced', 'struck'], ['giant', 'goliath', 'philistine']],
+    [['david'], ['five smooth stones', 'five stones', 'sling and a stone']],
+  ] },
   { title: 'David and Jonathan', ref: '1 Samuel 18:1-4', keys: [['jonathan'], ['david', 'covenant', 'friend', 'friendship', 'loved']] },
   { title: 'David and Bathsheba', ref: '2 Samuel 11:1-27', keys: [['bathsheba', 'uriah'], ['david', 'sin', 'adultery', 'roof']] },
   { title: 'Nathan rebukes David', ref: '2 Samuel 12:1-15', keys: [['nathan'], ['david', 'thou art the man', 'you are the man', 'lamb', 'rebuked']] },
@@ -48,7 +54,10 @@ module.exports = [
   { title: 'Solomon and the two mothers', ref: '1 Kings 3:16-28', keys: [['solomon'], ['baby', 'child', 'mothers', 'harlots', 'women', 'sword', 'divide']] },
   { title: 'Elijah fed by ravens', ref: '1 Kings 17:1-7', keys: [['elijah'], ['ravens', 'raven', 'brook', 'cherith', 'drought']] },
   { title: 'Elijah and the widow of Zarephath', ref: '1 Kings 17:8-16', keys: [['elijah', 'zarephath'], ['widow', 'meal', 'flour', 'oil', 'cake', 'barrel']] },
-  { title: 'Elijah on Mount Carmel', ref: '1 Kings 18:20-40', keys: [['elijah', 'carmel'], ['baal', 'prophets', 'fire', 'altar', 'carmel']] },
+  { title: 'Elijah on Mount Carmel', ref: '1 Kings 18:20-40', keys: [['elijah', 'carmel'], ['baal', 'prophets', 'fire', 'altar', 'carmel']], or: [
+    [['prophets of baal', 'prophets of bail', 'mount carmel']],
+    [['elijah'], ['fire'], ['heaven', 'fell', 'altar', 'sacrifice', 'water']],
+  ] },
   { title: 'Elijah and the still small voice', ref: '1 Kings 19:9-18', keys: [['elijah'], ['still small voice', 'small voice', 'cave', 'earthquake', 'whisper', 'wind']] },
   { title: 'Elijah taken up to heaven', ref: '2 Kings 2:1-14', keys: [['elijah', 'elisha'], ['chariot', 'whirlwind', 'mantle', 'double portion', 'taken up']] },
   { title: "Elisha and the widow's oil", ref: '2 Kings 4:1-7', keys: [['elisha'], ['widow', 'oil', 'pots', 'vessels', 'jars', 'debt']] },
@@ -72,8 +81,13 @@ module.exports = [
   { title: 'The wise men', ref: 'Matthew 2:1-12', keys: [['wise men', 'magi'], ['star', 'gold', 'frankincense', 'myrrh', 'herod', 'east', 'worship']] },
   { title: 'The boy Jesus in the temple', ref: 'Luke 2:41-52', keys: [['jesus', 'boy', 'twelve'], ['temple', 'teachers', 'doctors', 'father business', 'lost', 'passover']] },
   { title: 'The baptism of Jesus', ref: 'Matthew 3:13-17', keys: [['jesus', 'john the baptist', 'john'], ['baptised', 'baptized', 'baptism', 'jordan', 'dove', 'beloved son']] },
-  { title: 'Jesus tempted in the wilderness', ref: 'Matthew 4:1-11', keys: [['jesus', 'satan', 'devil'], ['tempted', 'temptation', 'wilderness', 'forty days', 'stones bread', 'it is written']] },
-  { title: 'The miraculous catch of fish', ref: 'Luke 5:1-11', keys: [['peter', 'simon'], ['nets', 'net', 'catch of fish', 'fishers of men', 'launch out into the deep', 'toiled all night']] },
+  { title: 'Jesus tempted in the wilderness', ref: 'Matthew 4:1-11', keys: [['jesus', 'satan', 'devil'], ['tempted', 'temptation', 'wilderness', 'forty days', 'stones bread', 'it is written']], or: [
+    [['temptation of jesus', 'temptation of christ', 'temptations of jesus', 'temptation in the wilderness', 'tempted by the devil', 'tempted of the devil', 'tempted by satan']],
+    [['jesus'], ['fasted', 'fasting'], ['forty days', 'devil', 'satan', 'wilderness']],
+    [['devil', 'satan', 'tempter'], ['turn these stones', 'stones into bread', 'stones to bread', 'pinnacle', 'kingdoms of the world', 'bow down and worship']],
+  ], not: ['eve', 'adam', 'garden', 'serpent', 'job', 'moses', 'elijah', 'potiphar'], parallels: ['Mark 1:12-13', 'Luke 4:1-13'] },
+  { title: 'The miraculous catch of fish', ref: 'Luke 5:1-11', keys: [['peter', 'simon'], ['nets', 'net', 'catch of fish', 'fishers of men', 'launch out into the deep', 'toiled all night']], not: ['breakfast', '153', 'right side'] },
+  { title: 'The second catch of fish', ref: 'John 21:1-14', keys: [['nets', 'net', 'fish', 'fishing'], ['breakfast', '153', 'hundred and fifty and three', 'right side', 'come and dine']] },
   { title: 'Water into wine', ref: 'John 2:1-11', keys: [['wine', 'water'], ['cana', 'wedding', 'marriage', 'jars', 'waterpots', 'first miracle']] },
   { title: 'Nicodemus: born again', ref: 'John 3:1-21', keys: [['nicodemus'], ['born again', 'night', 'spirit', 'kingdom']] },
   { title: 'The woman at the well', ref: 'John 4:1-42', keys: [['woman', 'samaritan'], ['well', 'living water', 'samaria', 'five husbands', 'jacob well', 'water pot']] },
@@ -82,10 +96,26 @@ module.exports = [
   { title: 'The wise and foolish builders', ref: 'Matthew 7:24-27', keys: [['built his house', 'build his house', 'wise man', 'foolish man', 'wise builder', 'foolish builder', 'built a house'], ['rock', 'sand']] },
   { title: 'The parable of the sower', ref: 'Matthew 13:1-23', keys: [['sower', 'seed', 'seeds'], ['soil', 'ground', 'thorns', 'stony', 'good ground', 'wayside', 'parable']] },
   { title: 'The mustard seed', ref: 'Matthew 13:31-32', keys: [['mustard seed', 'mustard'], ['seed', 'tree', 'kingdom', 'smallest', 'faith']] },
-  { title: 'Jesus calms the storm', ref: 'Mark 4:35-41', keys: [['storm', 'wind', 'waves', 'tempest'], ['peace be still', 'calmed', 'calm the storm', 'rebuked the wind', 'asleep in the boat', 'asleep']] },
-  { title: 'Feeding the five thousand', ref: 'John 6:1-14', keys: [['five thousand', '5000', 'loaves', 'fishes'], ['fed', 'feed', 'feeding', 'five loaves', 'two fish', 'boy', 'lad', 'baskets']] },
+  { title: 'Jesus calms the storm', ref: 'Mark 4:35-41', keys: [['storm', 'wind', 'waves', 'tempest'], ['peace be still', 'calmed', 'calm the storm', 'rebuked the wind', 'asleep in the boat', 'asleep']], or: [
+    [['storm', 'tempest', 'waves', 'wind', 'winds'], ['boat', 'ship', 'sea', 'lake'], ['asleep', 'sleeping', 'slept', 'pillow', 'rebuked', 'perish', 'calm', 'calmed', 'drowning', 'obey']],
+    [['calming the storm', 'calming of the storm', 'calmed the storm', 'calms the storm', 'peace be still', 'stilled the storm', 'stilling the storm', 'even the wind and']],
+    [['jesus', 'lord', 'master', 'he'], ['spoke to the storm', 'spoke to the wind', 'rebuked the storm', 'rebuked the winds', 'spoke to the wind and']],
+  ], not: ['jonah', 'paul', 'nineveh', 'shipwreck'], parallels: ['Matthew 8:23-27', 'Luke 8:22-25'] },
+  { title: 'Feeding the five thousand', ref: 'John 6:1-14', keys: [['five thousand', '5000', 'loaves', 'fishes'], ['fed', 'feed', 'feeding', 'five loaves', 'two fish', 'boy', 'lad', 'baskets']], or: [
+    [['testing', 'tested', 'test', 'tests', 'prove', 'proving'], ['disciples', 'philip'], ['bread', 'feed', 'buy', 'food', 'eat']],
+    [['testing', 'tested'], ['his disciples', 'the disciples', 'philip'], ['jesus', 'where can we', 'where shall we']],
+    [['philip'], ['bread', 'buy', 'feed', 'multitude', 'crowd', 'two hundred', 'food']],
+    [['where can we get', 'where shall we buy', 'where can we buy', 'where shall we get', 'where do we get', 'where are we to buy', 'where will we get', 'where could we get', 'whence shall we buy'], ['bread', 'food']],
+    [['jesus', 'disciples', 'lord'], ['fed', 'feed', 'feeding', 'feeds'], ['multitude', 'multitudes', 'crowd', 'crowds', 'thousands']],
+    [['boy', 'lad'], ['lunch', 'five loaves', 'two fish', 'loaves']],
+    [['feeding of the five thousand', 'feeding the five thousand', 'fed five thousand', 'feeding of the 5000', 'fed the five thousand', 'five loaves and two']],
+  ], not: ['four thousand', '4000', 'seven loaves'], parallels: ['Matthew 14:13-21', 'Mark 6:30-44', 'Luke 9:10-17'] },
+  { title: 'Feeding the four thousand', ref: 'Matthew 15:29-39', keys: [['four thousand', '4000', 'seven loaves', 'multitude', 'multitudes', 'crowd'], ['fed', 'feed', 'feeding', 'seven loaves', 'loaves', 'fishes', 'seven baskets']], or: [[['feeding of the four thousand', 'feeding the four thousand', 'fed four thousand']]], not: ['five thousand', '5000', 'five loaves', 'philip', 'two fish', 'boy', 'lad'], parallels: ['Mark 8:1-10'] },
   { title: 'Jesus walks on water', ref: 'Matthew 14:22-33', keys: [['walked on the water', 'walking on the water', 'walk on water', 'walked on water', 'walking on water', 'walks on water', 'on the water', 'upon the sea', 'on the sea'], ['jesus', 'peter']] },
-  { title: 'The woman with the issue of blood', ref: 'Mark 5:25-34', keys: [['issue of blood', 'woman', 'hem'], ['hem', 'garment', 'touched', 'twelve years', 'virtue', 'faith hath made', 'bleeding']] },
+  { title: 'The woman with the issue of blood', ref: 'Mark 5:25-34', keys: [['issue of blood', 'woman', 'hem'], ['hem', 'garment', 'touched', 'twelve years', 'virtue', 'faith hath made', 'bleeding']], or: [
+    [['issue of blood', 'flow of blood', 'bleeding', 'haemorrhage'], ['woman', 'she', 'twelve years', 'touched', 'healed', 'hem', 'garment']],
+    [['hem of his garment', 'touched the hem', 'touch the hem', 'touched his garment', 'touch his garment', 'edge of his cloak', 'who touched me'], ['woman', 'she', 'healed', 'whole', 'virtue', 'power', 'crowd', 'jesus']],
+  ], parallels: ['Matthew 9:20-22', 'Luke 8:43-48'] },
   { title: "Jairus' daughter", ref: 'Mark 5:21-43', keys: [['jairus'], ['daughter', 'raised', 'sleepeth', 'talitha', 'dead']] },
   { title: 'The paralysed man lowered through the roof', ref: 'Mark 2:1-12', keys: [['roof'], ['paralytic', 'palsy', 'paralysed', 'paralyzed', 'friends', 'lowered', 'bed', 'mat']] },
   { title: 'The healing at the pool of Bethesda', ref: 'John 5:1-15', keys: [['bethesda', 'pool'], ['thirty eight years', 'troubled', 'angel', 'take up thy bed', 'impotent', 'pool']] },
@@ -96,12 +126,20 @@ module.exports = [
   { title: 'Mary and Martha', ref: 'Luke 10:38-42', keys: [['martha'], ['mary', 'feet', 'serving', 'one thing', 'good part']] },
   { title: 'The good Samaritan', ref: 'Luke 10:25-37', keys: [['samaritan'], ['good', 'neighbour', 'neighbor', 'robbers', 'thieves', 'jericho', 'priest', 'levite']] },
   { title: 'The lost sheep', ref: 'Luke 15:3-7', keys: [['lost sheep', 'sheep'], ['ninety nine', '99', 'lost', 'shepherd', 'found', 'rejoice']] },
-  { title: 'The prodigal son', ref: 'Luke 15:11-32', keys: [['prodigal', 'lost son', 'younger son'], ['father', 'inheritance', 'pigs', 'swine', 'far country', 'came to himself', 'ran', 'robe', 'ring']] },
+  { title: 'The prodigal son', ref: 'Luke 15:11-32', keys: [['prodigal', 'lost son', 'younger son'], ['father', 'inheritance', 'pigs', 'swine', 'far country', 'came to himself', 'ran', 'robe', 'ring']], or: [
+    [['prodigal son', 'parable of the lost son']],
+    [['son', 'boy'], ['father', 'home'], ['far country', 'pigs', 'swine', 'fatted calf', 'fattened calf', 'inheritance', 'wasted', 'squandered', 'riotous living', 'wild living']],
+  ] },
+  { title: 'The rich man and Lazarus', ref: 'Luke 16:19-31', keys: [['lazarus'], ['rich man', 'beggar', 'crumbs', 'sores', 'bosom', 'torment', 'gulf']] },
   { title: 'The ten lepers', ref: 'Luke 17:11-19', keys: [['ten lepers', 'lepers', 'leper'], ['one returned', 'thanks', 'samaritan', 'cleansed', 'ten']] },
   { title: 'Zacchaeus', ref: 'Luke 19:1-10', keys: [['zacchaeus', 'zaccheus'], ['tree', 'sycamore', 'tax', 'publican', 'short', 'house', 'come down']] },
   { title: 'The woman caught in adultery', ref: 'John 8:1-11', keys: [['adultery'], ['stone', 'stones', 'cast the first', 'without sin', 'go and sin no more', 'wrote', 'ground']] },
-  { title: 'The raising of Lazarus', ref: 'John 11:1-44', keys: [['lazarus'], ['raised', 'tomb', 'grave', 'come forth', 'four days', 'jesus wept', 'dead', 'martha']] },
-  { title: 'Mary anoints Jesus', ref: 'John 12:1-8', keys: [['mary', 'woman'], ['anointed', 'ointment', 'perfume', 'alabaster', 'spikenard', 'feet', 'hair']] },
+  { title: 'The raising of Lazarus', ref: 'John 11:1-44', keys: [['lazarus'], ['raised', 'tomb', 'grave', 'come forth', 'four days', 'jesus wept', 'dead', 'martha']], or: [
+    [['lazarus'], ['resurrection', 'raising', 'raise', 'raises', 'rose', 'bethany', 'mary', 'sick', 'stinketh', 'bandages', 'grave clothes', 'back to life', 'from the dead']],
+    [['lazarus come forth', 'lazarus come out']],
+  ], not: ['rich man', 'beggar', 'crumbs', 'sores', 'bosom', 'torment'] },
+  { title: 'Mary anoints Jesus', ref: 'John 12:1-8', keys: [['mary', 'woman'], ['anointed', 'ointment', 'perfume', 'alabaster', 'spikenard', 'feet', 'hair']], not: ['sinful woman', 'sinner', 'pharisee', 'forgiven', 'tears'] },
+  { title: 'The sinful woman anoints Jesus', ref: 'Luke 7:36-50', keys: [['woman'], ['sinful', 'sinner', 'pharisee', 'tears', 'forgiven'], ['anointed', 'ointment', 'perfume', 'alabaster', 'feet', 'hair']] },
   { title: 'The triumphal entry', ref: 'Matthew 21:1-11', keys: [['triumphal entry', 'palm', 'palms', 'hosanna', 'jerusalem'], ['donkey', 'colt', 'ass', 'hosanna', 'palms', 'branches', 'garments']] },
   { title: 'Jesus clears the temple', ref: 'Matthew 21:12-13', keys: [['temple'], ['money changers', 'tables', 'den of thieves', 'whip', 'overturned', 'house of prayer']] },
   { title: "The widow's offering", ref: 'Mark 12:41-44', keys: [['widow'], ['mites', 'mite', 'two coins', 'offering', 'treasury', 'all she had']] },
@@ -113,7 +151,7 @@ module.exports = [
   { title: 'Peter denies Jesus', ref: 'Luke 22:54-62', keys: [['peter'], ['denied', 'deny', 'denies', 'rooster', 'cock', 'crowed', 'three times', 'thrice']] },
   { title: 'The crucifixion', ref: 'Luke 23:26-49', keys: [['crucified', 'crucifixion', 'calvary', 'golgotha', 'nailed to the cross'], ['jesus', 'christ', 'father forgive', 'it is finished', 'two thieves']] },
   { title: 'The thief on the cross', ref: 'Luke 23:39-43', keys: [['thief', 'thieves', 'criminal', 'malefactor'], ['cross', 'paradise', 'remember me', 'today']] },
-  { title: 'The resurrection', ref: 'Matthew 28:1-10', keys: [['resurrection', 'risen', 'rose', 'empty tomb', 'tomb'], ['jesus', 'christ', 'angel', 'women', 'stone', 'third day', 'he is not here']] },
+  { title: 'The resurrection', ref: 'Matthew 28:1-10', keys: [['resurrection', 'risen', 'rose', 'empty tomb', 'tomb'], ['jesus', 'christ', 'angel', 'women', 'stone', 'third day', 'he is not here']], not: ['lazarus', 'jairus'] },
   { title: 'The road to Emmaus', ref: 'Luke 24:13-35', keys: [['emmaus'], ['road', 'walked', 'two disciples', 'breaking of bread', 'hearts burn']] },
   { title: 'Doubting Thomas', ref: 'John 20:24-29', keys: [['thomas'], ['doubt', 'doubted', 'doubting', 'wounds', 'side', 'believe', 'nail prints', 'my lord and my god']] },
   { title: 'Peter restored: feed my sheep', ref: 'John 21:15-19', keys: [['peter', 'simon'], ['feed my sheep', 'feed my lambs', 'lovest thou me', 'do you love me', 'three times']] },
@@ -124,7 +162,11 @@ module.exports = [
   { title: 'Ananias and Sapphira', ref: 'Acts 5:1-11', keys: [['sapphira', 'ananias and sapphira'], ['lied', 'lie', 'land', 'money', 'died', 'fell down']] },
   { title: 'The stoning of Stephen', ref: 'Acts 7:54-60', keys: [['stephen'], ['stoned', 'stoning', 'stones', 'martyr', 'heavens opened', 'lay not this sin']] },
   { title: 'Philip and the Ethiopian', ref: 'Acts 8:26-40', keys: [['ethiopian', 'eunuch'], ['philip', 'chariot', 'baptized', 'baptised', 'isaiah', 'reading']] },
-  { title: "Saul's conversion on the Damascus road", ref: 'Acts 9:1-19', keys: [['saul', 'damascus', 'paul'], ['damascus', 'light', 'blind', 'conversion', 'why persecutest', 'road', 'scales']] },
+  { title: "Saul's conversion on the Damascus road", ref: 'Acts 9:1-19', keys: [['saul', 'damascus', 'paul'], ['damascus', 'light', 'blind', 'conversion', 'why persecutest', 'road', 'scales']], or: [
+    [['paul', 'saul'], ['conversion', 'converted', 'blinded', 'met jesus', 'encounter', 'encountered', 'struck down', 'fell to the ground']],
+    [['road to damascus', 'damascus road', 'way to damascus']],
+    [['saul saul why', 'why persecutest thou me', 'why are you persecuting me', 'why do you persecute me']],
+  ], not: ['silas', 'elymas', 'jonathan', 'samuel'], parallels: ['Acts 22:3-16', 'Acts 26:9-18'] },
   { title: "Peter's vision and Cornelius", ref: 'Acts 10:9-48', keys: [['cornelius', 'vision'], ['peter', 'sheet', 'unclean', 'gentiles', 'cornelius']] },
   { title: 'Peter freed from prison', ref: 'Acts 12:1-17', keys: [['peter'], ['prison', 'chains', 'angel', 'rhoda', 'gate', 'praying church']] },
   { title: 'Paul and Silas in prison', ref: 'Acts 16:25-34', keys: [['paul', 'silas'], ['silas', 'prison', 'midnight', 'praised', 'singing', 'earthquake', 'jailer', 'jailor']] },

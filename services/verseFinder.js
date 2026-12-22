@@ -9,7 +9,7 @@
 // word also counts, more weakly, for Bible words that look and sound like it.
 // Offline, no AI, a few milliseconds.
 const { getDb } = require('./bibleDb');
-const { words } = require('./quoteMatch');
+const { words, inBackground } = require('./quoteMatch');
 
 const STOP = new Set(('the and of to in that he i a it is for be shall his they them you your my me we us our with not all was who this him ' +
   'but from as are have has will so on at by then there their what when were an or if no yes out up also upon do does did had her she ' +
@@ -22,6 +22,7 @@ let postings = null; // stem -> Int32Array of verse ids
 let idf = null;      // stem -> weight
 let vocab = null;    // [stem] (for near matches)
 let avgLen = 1;
+let building = null; // { steps, done } while the index is being built
 
 function contentWords(text) { return words(text).filter(w => w.length > 1 && !STOP.has(w) && !/^\d+$/.test(w)); }
 
@@ -29,46 +30,71 @@ function contentWords(text) { return words(text).filter(w => w.length > 1 && !ST
 // A free modern translation stored on this computer (BSB reads close to the
 // NIV; WEB otherwise) adds its words to each verse, so "who gives me
 // strength" finds Philippians 4:13 as well as "which strengtheneth me".
-function modernTexts() {
+const MODERN_CODES = ['BSB', 'WEB', 'MSB'];
+function modernEdition() {
+  const count = getDb().prepare('SELECT COUNT(*) AS n FROM verses WHERE translation = ?');
+  return MODERN_CODES.find(code => count.get(code).n > 30000) || null;
+}
+
+// A slice at a time (see quoteMatch.inBackground)
+function* buildSteps(job) {
   const db = getDb();
-  for (const code of ['BSB', 'WEB', 'MSB']) {
-    const n = db.prepare('SELECT COUNT(*) AS n FROM verses WHERE translation = ?').get(code).n;
-    if (n > 30000) {
-      const map = new Map();
-      for (const r of db.prepare('SELECT book, chapter, verse, text FROM verses WHERE translation = ?').all(code)) map.set(r.book + '|' + r.chapter + '|' + r.verse, r.text);
-      return { code, map };
+  const modern = modernEdition();
+  const list = [], lists = new Map();
+  let total = 0;
+  yield;
+  for (const { book_num } of db.prepare(`SELECT DISTINCT book_num FROM verses WHERE translation = 'KJV' ORDER BY book_num`).all()) {
+    const rows = db.prepare(`SELECT book, chapter, verse, text FROM verses WHERE translation = 'KJV' AND book_num = ? ORDER BY chapter, verse`).all(book_num);
+    const extras = new Map(modern ? db.prepare('SELECT chapter, verse, text FROM verses WHERE translation = ? AND book_num = ?')
+      .all(modern, book_num).map(r => [r.chapter + '|' + r.verse, r.text]) : []);
+    yield;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i], id = list.length;
+      const extra = extras.get(r.chapter + '|' + r.verse);
+      const distinct = new Set(contentWords(r.text + (extra ? ' ' + extra : '')));   // KJV and modern wording share most words: count each once
+      list.push({ book: r.book, bookNum: book_num, chapter: r.chapter, verse: r.verse, len: distinct.size || 1 });
+      total += distinct.size;
+      for (const w of distinct) { const l = lists.get(w); if (l) l.push(id); else lists.set(w, [id]); }
+      if (i % 100 === 99) yield;
     }
   }
-  return null;
-}
-
-function build() {
-  const rows = getDb().prepare(`SELECT book, chapter, verse, text FROM verses WHERE translation = 'KJV' ORDER BY book_num, chapter, verse`).all();
-  const modern = modernTexts();
-  verses = [];
-  const lists = new Map();
-  let total = 0;
-  for (const r of rows) {
-    const id = verses.length;
-    const extra = modern && modern.map.get(r.book + '|' + r.chapter + '|' + r.verse);
-    const ws = contentWords(r.text + (extra ? ' ' + extra : ''));
-    const distinct = new Set(ws).size;          // KJV and modern wording share most words: count each once
-    verses.push({ book: r.book, chapter: r.chapter, verse: r.verse, len: distinct || 1 });
-    total += distinct;
-    for (const w of new Set(ws)) { const l = lists.get(w); if (l) l.push(id); else lists.set(w, [id]); }
-  }
-  avgLen = total / Math.max(1, verses.length);
-  postings = new Map(); idf = new Map();
-  const N = verses.length;
+  const nextPostings = new Map(), nextIdf = new Map();
+  const N = list.length;
+  let done = 0;
   for (const [w, l] of lists) {
-    postings.set(w, Int32Array.from(l));
-    idf.set(w, Math.log(1 + (N - l.length + 0.5) / (l.length + 0.5)));
+    nextPostings.set(w, Int32Array.from(l));
+    nextIdf.set(w, Math.log(1 + (N - l.length + 0.5) / (l.length + 0.5)));
+    if (++done % 2000 === 0) yield;
   }
-  vocab = [...postings.keys()];
-  console.log(`[Finder] Indexed ${N} verses (KJV${modern ? ' + ' + modern.code : ''} wording), ${vocab.length} word stems`);
+  if (building !== job) return;   // the text was replaced while this was being read
+  nearCache.clear();
+  verses = list; idf = nextIdf; avgLen = total / Math.max(1, N) || 1;
+  vocab = [...nextPostings.keys()];
+  postings = nextPostings;
+  console.log(`[Finder] Indexed ${N} verses (KJV${modern ? ' + ' + modern : ''} wording), ${vocab.length} word stems`);
 }
 
-function warmUp() { setImmediate(() => { try { if (!postings) build(); } catch (err) { console.error('[Finder] Index failed:', err.message); } }); }
+function startBuild() {
+  if (!building) { building = { done: null }; building.steps = buildSteps(building); }
+  return building;
+}
+function build() {
+  const job = startBuild();
+  while (!job.steps.next().done);
+  if (building === job) building = null;
+}
+function ready() {
+  if (postings) return Promise.resolve();
+  const job = startBuild();
+  if (!job.done) job.done = inBackground(job.steps).finally(() => { if (building === job) building = null; });
+  return job.done;
+}
+function warmUp() { ready().catch(err => console.error('[Finder] Index failed:', err.message)); }
+// The editions the index was read from were replaced (import, restore)
+function invalidate(code) {
+  if (code && code !== 'KJV' && !MODERN_CODES.includes(code)) return;
+  postings = null; building = null; nearCache.clear();
+}
 
 // Edit distance, capped (stops early once over max)
 function distance(a, b, max) {
@@ -143,7 +169,7 @@ function find(text, limit = 5) {
     ranked.push({ id, score: e.s / lenNorm, raw: e.s, n: e.n });
   }
   ranked.sort((a, b) => b.score - a.score);
-  return ranked.slice(0, limit).map(r => ({ book: verses[r.id].book, chapter: verses[r.id].chapter, verse: verses[r.id].verse,
+  return ranked.slice(0, limit).map(r => ({ book: verses[r.id].book, bookNum: verses[r.id].bookNum, chapter: verses[r.id].chapter, verse: verses[r.id].verse,
     score: Math.round(r.score * 100) / 100, confidence: Math.round(Math.min(1, r.raw / possible) * 100) / 100, words: r.n, len: verses[r.id].len }));
 }
 
@@ -167,8 +193,10 @@ function judge(results) {
 }
 
 function verseText(book, chapter, verse) {
-  const row = getDb().prepare(`SELECT text FROM verses WHERE translation = 'KJV' AND book = ? AND chapter = ? AND verse = ?`).get(book, chapter, verse);
+  const { getBookNum } = require('./bibleDb');
+  const row = getDb().prepare(`SELECT text FROM verses WHERE translation = 'KJV' AND book_num = ? AND book = ? AND chapter = ? AND verse = ?`)
+    .get(getBookNum(book), book, chapter, verse);
   return row && row.text;
 }
 
-module.exports = { find, judge, verseText, warmUp, contentWords, _reset: () => { postings = null; nearCache.clear(); } };
+module.exports = { find, judge, verseText, warmUp, ready, invalidate, contentWords, variants, weight: w => (idf && idf.get(w)) || 0, _reset: () => invalidate() };

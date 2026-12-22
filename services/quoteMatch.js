@@ -8,6 +8,27 @@
 // left is specific: five matching phrases means about eight consecutive words
 // quoted exactly, which pins the verse down.
 const { getDb } = require('./bibleDb');
+const sqlite = require('./sqlite');
+const { performance } = require('node:perf_hooks');
+
+// Building a search index takes seconds on a small laptop. Node answers one
+// thing at a time, so a build done in one go freezes the whole service: no
+// Next, no push, no caption. Every index here is therefore built by a
+// generator, a slice at a time: in the background with the server answering in
+// between, or straight through when something needs the result this instant.
+const SLICE_MS = 12;
+function inBackground(steps) {
+  return new Promise((resolve, reject) => {
+    const slice = () => {
+      try {
+        const until = performance.now() + SLICE_MS;
+        do { if (steps.next().done) return resolve(); } while (performance.now() < until);
+      } catch (err) { return reject(err); }
+      setImmediate(slice);
+    };
+    setImmediate(slice);
+  });
+}
 
 const SHINGLE = 4;
 const COMMON_LIMIT = 25;   // phrase in more verses than this = too common to count
@@ -15,7 +36,8 @@ const STRONG_HITS = 5;     // ≈ 8 consecutive words quoted: confident enough t
 const WEAK_HITS = 4;       // ≈ 7 words: suggest, operator decides
 
 let verses = null;  // [{ book, chapter, verse }]
-let index = null;   // phrase -> array of verse ids
+let index = null;   // { keys: Float64Array } sorted phrase number * 65536 + verse id
+let building = null; // { steps, done } while the index is being built
 
 // Old and new wording meet in the middle: "which strengtheneth me" and
 // "who strengthens me" both become "who strengthen me". Archaic words are
@@ -40,7 +62,18 @@ function words(text) {
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter(Boolean)
-    .map(w => stem(MODERN[w] || w));
+    .map(stemOf);
+}
+// The same few thousand words make up the whole Bible: work each out once
+const stems = new Map();
+function stemOf(w) {
+  let s = stems.get(w);
+  if (s === undefined) {
+    s = stem(Object.hasOwn(MODERN, w) ? MODERN[w] : w);
+    if (stems.size > 60000) stems.clear();
+    stems.set(w, s);
+  }
+  return s;
 }
 
 // Manual phrase search has a different job from sermon quote detection: the
@@ -55,8 +88,12 @@ function exactWords(text) {
     .replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
 }
 
+function editionCode(translation) {
+  return String(translation || 'KJV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'KJV';
+}
+
 function exactIndex(translation) {
-  const code = String(translation || 'KJV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'KJV';
+  const code = editionCode(translation);
   if (exactIndexes.has(code)) {
     const cached = exactIndexes.get(code);
     exactIndexes.delete(code);
@@ -89,26 +126,37 @@ function containsSequence(haystack, needle) {
   return false;
 }
 
-// Exact manual search uses a temporary FTS5 index for the selected edition.
-// It is deliberately separate from the user's Bible database: creating it
-// never edits or migrates bible.db. Only the active edition is indexed, and
-// at most three edition indexes are retained. The older JS matcher remains a
+// Exact manual search uses an FTS5 index of the selected edition. It lives in
+// a private temporary database of its own, never in bible.db: building it
+// neither edits nor migrates the user's Bible, and it does not disturb the
+// change counter the caches rely on (bibleDb.dbStamp). Only the active edition
+// is indexed, and at most three are retained. The older JS matcher remains a
 // compatibility fallback for SQLite builds without FTS5.
+let exactFtsSource = null;      // the bible.db connection the index was read from
 let exactFtsDb = null;
 let exactFtsAvailable = null;
-const exactFtsTranslations = new Map();
+const exactFtsTranslations = new Map();   // code -> true when complete
+const exactFtsBuilding = new Map();       // code -> { steps, done }
+
+function dropExactFts(available) {
+  exactFtsAvailable = available;
+  exactFtsTranslations.clear();
+  exactFtsBuilding.clear();
+  if (exactFtsDb) { try { exactFtsDb.close(); } catch (e) {} }
+  exactFtsDb = null;
+}
 
 function prepareExactFts(db) {
-  if (exactFtsDb !== db) {
-    exactFtsDb = db;
-    exactFtsAvailable = null;
-    exactFtsTranslations.clear();
+  if (exactFtsSource !== db) {
+    dropExactFts(null);
+    exactFtsSource = db;
     exactIndexes.clear();
   }
   if (exactFtsAvailable === false) return false;
-  if (exactFtsAvailable === true) return true;
+  if (exactFtsDb) return true;
   try {
-    db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS temp.diverse_exact_verses USING fts5(
+    exactFtsDb = sqlite.open('');   // '' = private, on disk only if it outgrows its cache, gone when closed
+    exactFtsDb.exec(`CREATE VIRTUAL TABLE exact_verses USING fts5(
       translation UNINDEXED, book UNINDEXED, book_num UNINDEXED,
       chapter UNINDEXED, verse UNINDEXED, verse_end UNINDEXED,
       text, original_text UNINDEXED,
@@ -117,47 +165,99 @@ function prepareExactFts(db) {
     exactFtsAvailable = true;
     return true;
   } catch (err) {
-    exactFtsAvailable = false;
+    dropExactFts(false);
     console.warn('[Quotes] SQLite FTS5 unavailable; using the compatibility phrase matcher:', err.message);
     return false;
   }
 }
 
-function indexExactTranslation(db, code) {
-  if (!prepareExactFts(db)) return false;
-  if (exactFtsTranslations.has(code)) {
-    const cached = exactFtsTranslations.get(code);
-    exactFtsTranslations.delete(code);
-    exactFtsTranslations.set(code, cached);
-    return true;
-  }
-  try {
-    // Normalise apostrophes the same way as exactWords(); unicode61 handles
-    // punctuation, case and accents. Metadata columns are unindexed.
-    db.prepare(`INSERT INTO temp.diverse_exact_verses
-        (translation, book, book_num, chapter, verse, verse_end, text, original_text)
-      SELECT translation, book, book_num, chapter, verse,
-        COALESCE(NULLIF(verse_end, 0), verse),
-        replace(replace(text, char(39), ''), char(8217), ''), text
+const FTS_BATCH = 250;
+function* exactFtsSteps(db, code) {
+  const fts = exactFtsDb;
+  const put = fts.prepare(`INSERT INTO exact_verses
+    (translation, book, book_num, chapter, verse, verse_end, text, original_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+  fts.prepare('DELETE FROM exact_verses WHERE translation = ?').run(code);
+  const books = db.prepare('SELECT DISTINCT book_num FROM verses WHERE translation = ? ORDER BY book_num').all(code);
+  yield;
+  for (const { book_num } of books) {
+    const rows = db.prepare(`SELECT book, book_num, chapter, verse,
+        COALESCE(NULLIF(verse_end, 0), verse) AS verse_end, text
       FROM verses
-      WHERE translation = ?
+      WHERE translation = ? AND book_num = ?
         AND COALESCE(substr(source, 1, 3), '') != 'ai_'
         AND length(trim(text)) > 0
-      ORDER BY book_num, chapter, verse`).run(code);
-    exactFtsTranslations.set(code, true);
-    while (exactFtsTranslations.size > EXACT_CACHE_LIMIT) {
-      const oldest = exactFtsTranslations.keys().next().value;
-      exactFtsTranslations.delete(oldest);
-      db.prepare('DELETE FROM temp.diverse_exact_verses WHERE translation = ?').run(oldest);
+      ORDER BY chapter, verse`).all(code, book_num);
+    for (let i = 0; i < rows.length; i += FTS_BATCH) {
+      if (fts !== exactFtsDb) return;   // dropped meanwhile (restore, engine without FTS5)
+      fts.exec('BEGIN');
+      try {
+        // Normalise apostrophes the same way as exactWords(); unicode61 handles
+        // punctuation, case and accents.
+        for (const r of rows.slice(i, i + FTS_BATCH)) {
+          put.run(code, r.book, r.book_num, r.chapter, r.verse, r.verse_end, r.text.replace(/['’]/g, ''), r.text);
+        }
+        fts.exec('COMMIT');
+      } catch (err) { try { fts.exec('ROLLBACK'); } catch (e) {} throw err; }
+      yield;
     }
-    return true;
-  } catch (err) {
-    exactFtsAvailable = false;
-    exactFtsTranslations.clear();
-    try { db.exec('DROP TABLE IF EXISTS temp.diverse_exact_verses'); } catch (e) {}
-    console.warn('[Quotes] Could not build the FTS5 phrase index; using the compatibility matcher:', err.message);
-    return false;
   }
+}
+
+function finishExactFts(code, job) {
+  if (exactFtsBuilding.get(code) !== job) return;   // superseded by an import or a restore
+  exactFtsBuilding.delete(code);
+  exactFtsTranslations.set(code, true);
+  while (exactFtsTranslations.size > EXACT_CACHE_LIMIT) {
+    const oldest = exactFtsTranslations.keys().next().value;
+    exactFtsTranslations.delete(oldest);
+    exactFtsDb.prepare('DELETE FROM exact_verses WHERE translation = ?').run(oldest);
+  }
+}
+function exactFtsFailed(err) {
+  dropExactFts(false);
+  console.warn('[Quotes] Could not build the FTS5 phrase index; using the compatibility matcher:', err.message);
+}
+
+function exactFtsReady(code) {
+  if (!exactFtsTranslations.has(code)) return false;
+  exactFtsTranslations.delete(code);
+  exactFtsTranslations.set(code, true);   // most recently used last
+  return true;
+}
+
+function startExactFts(db, code) {
+  let job = exactFtsBuilding.get(code);
+  if (!job) {
+    job = { steps: exactFtsSteps(db, code), done: null };
+    exactFtsBuilding.set(code, job);
+  }
+  return job;
+}
+
+// Straight through, for callers that need the answer now
+function indexExactTranslation(db, code) {
+  if (!prepareExactFts(db)) return false;
+  if (exactFtsReady(code)) return true;
+  try {
+    const job = startExactFts(db, code);
+    while (!job.steps.next().done);
+    finishExactFts(code, job);
+    return exactFtsReady(code);
+  } catch (err) { exactFtsFailed(err); return false; }
+}
+
+// In the background; resolves when the edition can be searched
+async function readyTranslation(translation) {
+  const code = editionCode(translation);
+  const db = getDb();
+  if (!prepareExactFts(db) || exactFtsReady(code)) return;
+  const job = startExactFts(db, code);
+  if (!job.done) {
+    job.done = inBackground(job.steps).then(() => finishExactFts(code, job), err => {
+      if (exactFtsBuilding.get(code) === job) exactFtsFailed(err);
+    });
+  }
+  return job.done;
 }
 
 function matchWithExactFts(needle, code, limit) {
@@ -165,9 +265,9 @@ function matchWithExactFts(needle, code, limit) {
   if (!indexExactTranslation(db, code)) return null;
   try {
     const phrase = '"' + needle.join(' ') + '"';
-    const rows = db.prepare(`SELECT book, chapter, verse, verse_end, original_text
-      FROM temp.diverse_exact_verses
-      WHERE diverse_exact_verses MATCH ? AND translation = ?
+    const rows = exactFtsDb.prepare(`SELECT book, chapter, verse, verse_end, original_text
+      FROM exact_verses
+      WHERE exact_verses MATCH ? AND translation = ?
       ORDER BY CAST(book_num AS INTEGER), CAST(chapter AS INTEGER), CAST(verse AS INTEGER)
       LIMIT ?`).all(phrase, code, limit);
     return rows.map(row => {
@@ -183,9 +283,7 @@ function matchWithExactFts(needle, code, limit) {
   } catch (err) {
     // A malformed MATCH expression should not silently return a wrong verse.
     // Fall back to the established contiguous word-sequence implementation.
-    exactFtsAvailable = false;
-    exactFtsTranslations.clear();
-    try { db.exec('DROP TABLE IF EXISTS temp.diverse_exact_verses'); } catch (e) {}
+    dropExactFts(false);
     console.warn('[Quotes] FTS5 phrase query failed; using the compatibility matcher:', err.message);
     return null;
   }
@@ -199,21 +297,13 @@ function matchWithExactFts(needle, code, limit) {
 // the Operator stays responsive; the first phrase search no longer pays the
 // full 31k-verse FTS import cost.
 function warmUpTranslation(translation) {
-  const code = String(translation || 'KJV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'KJV';
-  setImmediate(() => {
-    try {
-      const db = getDb();
-      if (!indexExactTranslation(db, code)) exactIndex(code);
-    } catch (error) {
-      console.warn('[Quotes] Could not prewarm ' + code + ' phrase index:', error.message);
-    }
-  });
+  readyTranslation(translation).catch(error => console.warn('[Quotes] Could not prewarm the phrase index:', error.message));
 }
 
 function matchInTranslation(text, translation = 'KJV', limit = 5) {
   const needle = exactWords(text);
   if (needle.length < 2) return [];
-  const code = String(translation || 'KJV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'KJV';
+  const code = editionCode(translation);
   const max = Math.max(1, Math.min(10, Number(limit) || 5));
   const indexed = matchWithExactFts(needle, code, max);
   if (indexed !== null) return indexed;
@@ -235,46 +325,113 @@ function invalidateTranslation(translation) {
   if (!code) return;
   exactIndexes.delete(code);
   exactFtsTranslations.delete(code);
-  if (exactFtsDb && exactFtsAvailable === true) {
-    try { exactFtsDb.prepare('DELETE FROM temp.diverse_exact_verses WHERE translation = ?').run(code); } catch (e) {}
+  exactFtsBuilding.delete(code);
+  if (exactFtsDb) {
+    try { exactFtsDb.prepare('DELETE FROM exact_verses WHERE translation = ?').run(code); } catch (e) {}
   }
+  if (code === 'KJV') dropIndex();
+  require('./verseFinder').invalidate(code);
 }
 
 function invalidateAllTranslations() {
   exactIndexes.clear();
-  exactFtsTranslations.clear();
-  if (exactFtsDb && exactFtsAvailable === true) {
-    try { exactFtsDb.exec('DELETE FROM temp.diverse_exact_verses'); } catch (e) {}
-  }
+  dropExactFts(exactFtsAvailable === false ? false : null);
+  dropIndex();
+  require('./verseFinder').invalidate();
 }
 
-function phrases(ws) {
+// A phrase as a 32-bit number (FNV-1a over its words). Held as numbers, the
+// index is a few megabytes instead of the ninety or so that a quarter of a
+// million phrases take as text. Two phrases could share a number, but a verse
+// needs four or five of its own phrases to count, so a stray one decides nothing.
+function phraseNumbers(ws) {
   const out = new Set();
-  for (let i = 0; i + SHINGLE <= ws.length; i++) out.add(ws.slice(i, i + SHINGLE).join(' '));
+  for (let i = 0; i + SHINGLE <= ws.length; i++) {
+    let h = 0x811c9dc5;
+    for (let j = i; j < i + SHINGLE; j++) {
+      const w = ws[j];
+      for (let k = 0; k < w.length; k++) h = Math.imul(h ^ w.charCodeAt(k), 0x01000193);
+      h = Math.imul(h ^ 32, 0x01000193);
+    }
+    out.add(h >>> 0);
+  }
   return out;
 }
 
-function build() {
-  const rows = getDb().prepare(`SELECT book, chapter, verse, text FROM verses WHERE translation = 'KJV' ORDER BY book_num, chapter, verse`).all();
-  verses = [];
-  index = new Map();
-  for (const r of rows) {
-    const id = verses.length;
-    verses.push({ book: r.book, chapter: r.chapter, verse: r.verse });
-    for (const p of phrases(words(r.text))) {
-      const list = index.get(p);
-      if (list) list.push(id); else index.set(p, [id]);
+const VERSE_IDS = 65536;   // more than the verses in any one edition
+function* buildSteps(job) {
+  const db = getDb();
+  const list = [];
+  let keys = new Float64Array(1 << 19), n = 0;
+  for (const { book_num } of db.prepare(`SELECT DISTINCT book_num FROM verses WHERE translation = 'KJV' ORDER BY book_num`).all()) {
+    const rows = db.prepare(`SELECT book, chapter, verse, text FROM verses WHERE translation = 'KJV' AND book_num = ? ORDER BY chapter, verse`).all(book_num);
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i], id = list.length;
+      if (id >= VERSE_IDS) throw new Error('too many KJV verses to index');
+      list.push({ book: r.book, chapter: r.chapter, verse: r.verse });
+      for (const p of phraseNumbers(words(r.text))) {
+        if (n === keys.length) { const more = new Float64Array(n * 2); more.set(keys); keys = more; }
+        keys[n++] = p * VERSE_IDS + id;
+      }
+      if (i % 100 === 99) yield;
     }
+    yield;
   }
-  for (const [p, list] of index) if (list.length > COMMON_LIMIT) index.delete(p);
-  console.log(`[Quotes] Indexed ${verses.length} KJV verses for quote matching`);
+  // Sorted in runs, then merged, so no single step holds the server up
+  const RUN = 1 << 15;
+  let from = keys.slice(0, n), to = new Float64Array(n);
+  for (let a = 0; a < n; a += RUN) { from.subarray(a, Math.min(n, a + RUN)).sort(); yield; }
+  for (let size = RUN; size < n; size *= 2) {
+    for (let a = 0; a < n; a += size * 2) {
+      const mid = Math.min(n, a + size), end = Math.min(n, a + size * 2);
+      let i = a, j = mid;
+      for (let k = a; k < end; k++) {
+        to[k] = i < mid && (j >= end || from[i] <= from[j]) ? from[i++] : from[j++];
+        if ((k & 0x7fff) === 0x7fff) yield;
+      }
+    }
+    [from, to] = [to, from];
+  }
+  if (building !== job) return;   // the text was replaced while this was being read
+  verses = list;
+  index = { keys: from };
+  console.log(`[Quotes] Indexed ${list.length} KJV verses for quote matching`);
 }
+
+// Verse ids holding this phrase; none if it is too common to tell anything
+function versesWith(phrase) {
+  const { keys } = index, first = phrase * VERSE_IDS;
+  let lo = 0, hi = keys.length;
+  while (lo < hi) { const mid = (lo + hi) >>> 1; if (keys[mid] < first) lo = mid + 1; else hi = mid; }
+  const out = [];
+  for (let i = lo; i < keys.length && keys[i] < first + VERSE_IDS; i++) {
+    if (out.length === COMMON_LIMIT) return [];
+    out.push(keys[i] - first);
+  }
+  return out;
+}
+
+function startBuild() {
+  if (!building) { building = { done: null }; building.steps = buildSteps(building); }
+  return building;
+}
+function build() {
+  const job = startBuild();
+  while (!job.steps.next().done);
+  if (building === job) building = null;
+}
+// Resolves once quotes can be matched, building in the background if need be
+function ready() {
+  if (index) return Promise.resolve();
+  const job = startBuild();
+  if (!job.done) job.done = inBackground(job.steps).finally(() => { if (building === job) building = null; });
+  return job.done;
+}
+function dropIndex() { verses = null; index = null; building = null; }
 
 // Builds the index in the background at startup so the first sermon
 // sentence doesn't pay for it
-function warmUp() {
-  setImmediate(() => { try { if (!index) build(); } catch (err) { console.error('[Quotes] Index failed:', err.message); } });
-}
+function warmUp() { ready().catch(err => console.error('[Quotes] Index failed:', err.message)); }
 
 // Returns the best matching verse(s): [{ book, chapter, verse, hits, strong }]
 // Empty when nothing is quoted. Two equally good matches (parallel passages)
@@ -283,10 +440,8 @@ function match(text) {
   if (!index) build();
   if (!verses.length) return [];
   const counts = new Map();
-  for (const p of phrases(words(text))) {
-    const ids = index.get(p);
-    if (!ids) continue;
-    for (const id of ids) counts.set(id, (counts.get(id) || 0) + 1);
+  for (const p of phraseNumbers(words(text))) {
+    for (const id of versesWith(p)) counts.set(id, (counts.get(id) || 0) + 1);
   }
   const ranked = [...counts.entries()]
     .filter(([, hits]) => hits >= WEAK_HITS)
@@ -302,11 +457,11 @@ function match(text) {
 }
 
 module.exports = {
-  match, matchInTranslation, invalidateTranslation, invalidateAllTranslations, warmUp, warmUpTranslation, words,
+  match, matchInTranslation, invalidateTranslation, invalidateAllTranslations, warmUp, warmUpTranslation,
+  ready, readyTranslation, inBackground, words, exactWords,
   _reset: () => {
-    verses = null; index = null;
     invalidateAllTranslations();
-    exactFtsDb = null;
+    exactFtsSource = null;
     exactFtsAvailable = null;
   }
 };

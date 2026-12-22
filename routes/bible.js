@@ -1,19 +1,34 @@
 const express = require('express');
 const router = express.Router();
-const { getPassage, listTranslations, localTranslations, getDb, getBookNum } = require('../services/bibleDb');
+const { getPassage, listTranslations, localTranslations, getDb, getBookNum, hasLocalText } = require('../services/bibleDb');
 const { validateReference, normaliseBook } = require('../services/validation');
 const { step } = require('../services/navigation');
+const latency = require('../services/latency');
 
-// Local story preview: prepare the complete passage for operator review without
-// calling AI or remote APIs. The reference can therefore be ready immediately;
-// text is returned only from the exact selected local translation.
+// The complete text of a story, or of any longer passage, for the operator to
+// review: one read of the stored edition, no AI and no remote APIs, so it is
+// there at once. Text is returned only from the exact edition asked for.
+//   ?title=<story>  or  ?book=&chapter=&verse=&endChapter=&endVerse=
+const PASSAGE_VERSES = 200;
+function askedPassage(query) {
+  const whole = v => (/^\d{1,3}$/.test(String(v || '')) ? Number(v) : 0);
+  const chapter = whole(query.chapter), verse = whole(query.verse);
+  const endChapter = whole(query.endChapter) || chapter, endVerse = whole(query.endVerse);
+  const v = validateReference(query.book, chapter, verse);
+  if (!v.valid || !endVerse || endChapter < chapter || (endChapter === chapter && endVerse < verse)) return null;
+  const last = getDb().prepare('SELECT max_verse FROM bible_structure WHERE book = ? AND chapter = ?').get(v.normalised || query.book, endChapter);
+  if (!last) return null;
+  const s = { book: v.normalised || query.book, chapter, verse, endChapter, endVerse: Math.min(endVerse, last.max_verse) };
+  s.title = require('../services/stories').display(s);
+  return s;
+}
 router.get('/story/passage', (req, res) => {
   const title = String(req.query.title || '').trim().slice(0, 160);
   const requested = String(req.query.translation || 'KJV').trim().toUpperCase();
   const translation = /^[A-Z0-9]{1,12}$/.test(requested) ? requested : 'KJV';
   const stories = require('../services/stories');
-  const story = stories.STORIES.find(item => item.title === title);
-  if (!story) return res.status(404).json({ error: 'Story not found in the story index.' });
+  const story = req.query.book ? askedPassage(req.query) : stories.STORIES.find(item => item.title === title);
+  if (!story) return res.status(404).json({ error: req.query.book ? 'That passage does not exist.' : 'Story not found in the story index.' });
 
   const bookNum = getBookNum(story.book);
   if (!bookNum) return res.status(422).json({ error: 'Story book is not in the local Bible structure.' });
@@ -36,6 +51,7 @@ router.get('/story/passage', (req, res) => {
     const last = ch.chapter === story.endChapter ? story.endVerse : ch.max_verse;
     expectedVerses += Math.max(0, last - first + 1);
   });
+  if (req.query.book && expectedVerses > PASSAGE_VERSES) return res.status(400).json({ error: `That is ${expectedVerses} verses. Ask for ${PASSAGE_VERSES} or fewer at a time.` });
   const rows = db.prepare(
     "SELECT book, chapter, verse, COALESCE(NULLIF(verse_end, 0), verse) AS verse_end, text " +
     "FROM verses WHERE translation = ? AND book_num = ? AND chapter BETWEEN ? AND ? " +
@@ -122,47 +138,27 @@ router.get('/verse/step', async (req, res) => {
   res.json(result);
 });
 
-// Find a verse from words: "i wish above all things that thou mayest
-// prosper", "the man Isaac sowed in the land". Exact quotes first, then the
-// verses sharing the most telling words. KJV text, with how sure it is.
-router.get('/search', (req, res) => {
+// Find a passage from words: a quotation (exact, partial, misspelt or from
+// another edition), what a verse says, or a Bible event. Ranked, each with its
+// reference or range, edition, wording, what matched and a score out of 100.
+router.get('/search', async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 400);
   if (q.split(/\s+/).length < 2) return res.status(400).json({ error: 'Type a few words of the verse.' });
-  const quotes = require('../services/quoteMatch');
-  const finder = require('../services/verseFinder');
   const requested = String(req.query.translation || 'KJV').trim().toUpperCase();
   const translation = /^[A-Z0-9]{1,12}$/.test(requested) ? requested : 'KJV';
-  const out = [], seen = new Set();
-  const add = (r, how, sure, sourceTranslation = 'KJV') => {
-    const end = Number(r.verseEnd || r.verse_end || r.verse);
-    const key = r.reference || (r.book + ' ' + r.chapter + ':' + r.verse + (end > r.verse ? '-' + end : ''));
-    if (seen.has(key)) return;
-    seen.add(key);
-    out.push({ reference: key, book: r.book, chapter: r.chapter, verse: r.verse,
-      ...(end > r.verse ? { verseEnd: end } : {}), text: r.text || finder.verseText(r.book, r.chapter, r.verse),
-      translation: r.translation || sourceTranslation, how, sure });
-  };
-
-  // A deliberately typed phrase must be checked against the edition the
-  // operator actually selected before any cross-edition or fuzzy matching.
-  const exact = quotes.matchInTranslation(q, translation, 5);
-  if (exact.length) {
-    const unique = exact.length === 1;
-    exact.forEach(r => add(r, 'exact-selected', unique, translation));
-    return res.json({ results: out.slice(0, 5), best: unique ? out[0].reference : null, matchedTranslation: translation });
+  const scripture = require('../services/scriptureSearch');
+  try {
+    const started = latency.now();
+    await scripture.ready(translation);
+    const found = latency.now();
+    latency.record('server.search.wait', found - started);
+    const answer = scripture.search(q, translation, 5);
+    latency.record('server.search', latency.now() - found);
+    res.json(answer);
+  } catch (err) {
+    console.error('[Search]', err.message);
+    res.status(500).json({ error: 'The search could not be completed: ' + err.message });
   }
-
-  // Keep the established KJV quotation path and tolerant spoken/paraphrase
-  // finder as fallbacks when the selected edition has no exact phrase.
-  for (const r of quotes.match(q)) add(r, 'quote', r.strong, 'KJV');
-  const found = finder.find(q, 5);
-  const verdict = finder.judge(found);
-  if (verdict) {
-    const clear = verdict === 'strong' || (verdict === 'suggest' && found[1] && found[0].score / found[1].score >= 1.35);
-    if (clear) add(found[0], 'words', true, 'KJV');
-    else if (verdict === 'suggest') found.slice(0, 3).forEach(r => add(r, 'words', false, 'KJV'));
-  }
-  res.json({ results: out.slice(0, 5), best: out[0] && out[0].sure ? out[0].reference : null, matchedTranslation: translation });
 });
 
 // Warm only the edition the Operator has selected. The index is built in
@@ -172,8 +168,7 @@ router.get('/search/warm', (req, res) => {
   const code = String(req.query.translation || 'KJV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'KJV';
   const installed = localTranslations();
   if (!installed[code]) return res.status(404).json({ error: code + ' is not stored locally' });
-  const count = getDb().prepare("SELECT COUNT(*) AS n FROM verses WHERE translation = ? AND COALESCE(substr(source, 1, 3), '') != 'ai_'").get(code).n;
-  if (!count) return res.status(404).json({ error: code + ' has no locally stored Bible text to index' });
+  if (!hasLocalText(code)) return res.status(404).json({ error: code + ' has no locally stored Bible text to index' });
   require('../services/quoteMatch').warmUpTranslation(code);
   res.status(202).json({ warming: code });
 });
