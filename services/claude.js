@@ -19,10 +19,10 @@ function groq(key) {
   if (!groqClients.has(key)) groqClients.set(key, new OpenAI({ apiKey: key, baseURL: process.env.NODE_ENV === 'test' && process.env.GROQ_DETECT_BASE_URL ? process.env.GROQ_DETECT_BASE_URL : 'https://api.groq.com/openai/v1' }));
   return groqClients.get(key);
 }
-async function pickGroqDetectModel() {
+async function pickGroqDetectModel(timeoutMs = AI_REQUEST_MS) {
   if (process.env.GROQ_DETECT_MODEL) return process.env.GROQ_DETECT_MODEL;
   if (groqDetectModel) return groqDetectModel;
-  const ids = ((await keys.withKey('GROQ_API_KEY', key => groq(key).models.list({ timeout: AI_REQUEST_MS, maxRetries: 0 }))).data || []).map(m => m.id);
+  const ids = ((await keys.withKey('GROQ_API_KEY', key => groq(key).models.list({ timeout: Math.max(250, Math.min(AI_REQUEST_MS, timeoutMs)), maxRetries: 0 }))).data || []).map(m => m.id);
   const prefs = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'];
   groqDetectModel = prefs.find(p => ids.includes(p)) || ids.find(id => !/whisper|guard|tts|embed|compound/i.test(id));
   if (!groqDetectModel) throw new Error('no usable Groq chat model — set GROQ_DETECT_MODEL');
@@ -114,7 +114,7 @@ JSON SCHEMA — always return exactly this structure:
 }`;
 
 // ── Detect scripture from transcription ──
-async function detectScripture(transcriptionChunk, recentContext = '', activeTranslation = 'KJV', hints = []) {
+async function detectScripture(transcriptionChunk, recentContext = '', activeTranslation = 'KJV', hints = [], options = {}) {
   // Pre-filter: skip Claude call entirely on obviously garbled input — saves time and avoids false positives
   if (isGarbledText(transcriptionChunk)) {
     return { type: 'none' };
@@ -130,12 +130,32 @@ Analyse and return JSON only.`;
   const hasGroq = Boolean(process.env.GROQ_API_KEY);
   if (!hasClaude && !hasGroq) return { type: 'none' }; // parser-only mode; explicit references still work
 
+  // Share the route's total AI deadline between providers. If both keys are
+  // configured, Groq gets the first half and Claude gets only the remaining
+  // budget; a 12-second Groq timeout must not leave the fallback with 3 seconds
+  // before the route's 15-second fail-closed deadline.
+  const requestedBudget = Number(options.timeoutMs);
+  const budgetMs = Number.isFinite(requestedBudget) && requestedBudget > 0
+    ? Math.max(500, Math.min(AI_REQUEST_MS, requestedBudget))
+    : AI_REQUEST_MS;
+  const overallDeadline = Date.now() + budgetMs;
+  const groqDeadline = hasClaude && hasGroq
+    ? Date.now() + Math.max(500, Math.floor((budgetMs - 500) / 2))
+    : overallDeadline;
+  const remaining = deadline => Math.max(0, Math.min(AI_REQUEST_MS, deadline - Date.now()));
+  const assertBudget = (ms, provider) => {
+    if (ms < 250) throw new Error(provider + ' detection budget exhausted');
+    return ms;
+  };
+
   // Groq is the primary detection provider. Claude is retained as an
   // optional fallback only when Groq is unavailable or its request fails.
   let groqError = null;
   if (hasGroq) {
     try {
-      const model = await pickGroqDetectModel();
+      // Model discovery is part of Groq's allocated time, but may not consume
+      // the whole allocation before the actual chat completion is attempted.
+      const model = await pickGroqDetectModel(Math.min(3000, assertBudget(remaining(groqDeadline), 'Groq')));
       // gpt-oss / qwen models "think" before answering: give them room, and ask
       // gpt-oss for brief thinking so detection stays quick
       const request = {
@@ -147,7 +167,7 @@ Analyse and return JSON only.`;
       };
       let res;
       try {
-        res = await keys.withKey('GROQ_API_KEY', key => groq(key).chat.completions.create(request, { maxRetries: 0, timeout: AI_REQUEST_MS }));
+        res = await keys.withKey('GROQ_API_KEY', key => groq(key).chat.completions.create(request, { maxRetries: 0, timeout: assertBudget(remaining(groqDeadline), 'Groq') }));
       } catch (err) {
         if (err.status !== 400 || !request.reasoning_effort) throw err;
         groqNoReasoningEffort = true; // this model doesn't take the setting
@@ -183,7 +203,7 @@ Analyse and return JSON only.`;
         max_tokens: 512,
         system: DETECTION_SYSTEM,
         messages: [{ role: 'user', content: userMessage }]
-      }, { timeout: AI_REQUEST_MS, maxRetries: 0 });
+      }, { timeout: assertBudget(remaining(overallDeadline), 'Claude fallback'), maxRetries: 0 });
       const result = screen(extractJSON(response.content[0].text));
       return groqError
         ? { ...result, warning: groqError + ' — using Claude as the detection fallback' }
