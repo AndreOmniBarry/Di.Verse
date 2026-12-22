@@ -106,12 +106,17 @@ test('detection runs free on Groq when there is no Anthropic key', async () => {
   } finally { p.kill(); }
 });
 
-test('dead Anthropic key → Groq takes over detection, operator told why', async () => {
+test('Groq remains primary when a Claude key is also configured', async () => {
+  // A dead optional Claude key must not be contacted when the primary Groq
+  // detection succeeds. A Claude-first implementation would emit a fallback
+  // warning here, which this assertion deliberately rejects.
   const p = await boot(3925, { GROQ_API_KEY: 'g', ANTHROPIC_API_KEY: 'bad', MOCK_CLAUDE: '401', MOCK_GROQ_CHAT: 'ok' });
   try {
     const d = await detect(3925);
     assert.strictEqual(d.type, 'implicit');
-    assert.match(d.warning, /Anthropic API key is invalid.*using Groq/);
+    assert.strictEqual(d.candidates[0].book, 'John');
+    assert.strictEqual(d.warning, undefined, 'Claude was not called; Groq handled the request');
+    assert.strictEqual(d.error, undefined);
   } finally { p.kill(); }
 });
 
