@@ -9,14 +9,14 @@ const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 // whole AI layer.
 const AI_REQUEST_MS = 12000;
 
-// Free fallback for detection: Groq (OpenAI-compatible). Used when there is no
-// Anthropic key, or when Claude fails on key / credit / rate limit.
+// Primary detection provider: Groq (OpenAI-compatible). Claude is an optional
+// fallback only when Groq is unavailable or its request fails.
 const keys = require('./keys');
 const groqClients = new Map(); // one per key (backup keys: see services/keys.js)
 let groqDetectModel = null;
 let groqNoReasoningEffort = false;
 function groq(key) {
-  if (!groqClients.has(key)) groqClients.set(key, new OpenAI({ apiKey: key, baseURL: 'https://api.groq.com/openai/v1' }));
+  if (!groqClients.has(key)) groqClients.set(key, new OpenAI({ apiKey: key, baseURL: process.env.GROQ_DETECT_BASE_URL || 'https://api.groq.com/openai/v1' }));
   return groqClients.get(key);
 }
 async function pickGroqDetectModel() {
@@ -130,7 +130,52 @@ Analyse and return JSON only.`;
   const hasGroq = Boolean(process.env.GROQ_API_KEY);
   if (!hasClaude && !hasGroq) return { type: 'none' }; // parser-only mode; explicit references still work
 
-  let claudeError = null;
+  // Groq is the primary detection provider. Claude is retained as an
+  // optional fallback only when Groq is unavailable or its request fails.
+  let groqError = null;
+  if (hasGroq) {
+    try {
+      const model = await pickGroqDetectModel();
+      // gpt-oss / qwen models "think" before answering: give them room, and ask
+      // gpt-oss for brief thinking so detection stays quick
+      const request = {
+        model,
+        temperature: 0,
+        max_tokens: 2048,
+        messages: [{ role: 'system', content: DETECTION_SYSTEM }, { role: 'user', content: userMessage }],
+        ...(/gpt-oss/.test(model) && !groqNoReasoningEffort ? { reasoning_effort: 'low' } : {}),
+      };
+      let res;
+      try {
+        res = await keys.withKey('GROQ_API_KEY', key => groq(key).chat.completions.create(request, { maxRetries: 0, timeout: AI_REQUEST_MS }));
+      } catch (err) {
+        if (err.status !== 400 || !request.reasoning_effort) throw err;
+        groqNoReasoningEffort = true; // this model doesn't take the setting
+        delete request.reasoning_effort;
+        res = await keys.withKey('GROQ_API_KEY', key => groq(key).chat.completions.create(request, { maxRetries: 0, timeout: AI_REQUEST_MS }));
+      }
+      const content = (res.choices[0].message.content || '').trim();
+      // An empty or prose reply means "nothing to report", not an outage.
+      // Do not ask a second model to reinterpret an otherwise successful
+      // primary response: that would make normal detection less predictable.
+      let parsed;
+      try { parsed = extractJSON(content); } catch (e) {
+        console.log('[Groq Detection] no JSON in reply, treating as none:', content.slice(0, 120));
+        parsed = { type: 'none' };
+      }
+      return screen(parsed);
+    } catch (err) {
+      console.error('[Groq Detection Error]', err.status || '', err.message);
+      groqError = err.status === 429
+        ? 'Groq free-tier limit reached for detection'
+        : (err.status === 401 || err.status === 403)
+          ? 'Groq API key is invalid or lacks permission'
+          : 'Groq detection failed: ' + err.message;
+      if (!hasClaude) return { type: 'none', error: groqError };
+    }
+  }
+
+  // Claude is a compatibility fallback, not the first-choice AI path.
   if (hasClaude) {
     try {
       const response = await client.messages.create({
@@ -139,52 +184,18 @@ Analyse and return JSON only.`;
         system: DETECTION_SYSTEM,
         messages: [{ role: 'user', content: userMessage }]
       }, { timeout: AI_REQUEST_MS, maxRetries: 0 });
-      return screen(extractJSON(response.content[0].text));
+      const result = screen(extractJSON(response.content[0].text));
+      return groqError
+        ? { ...result, warning: groqError + ' — using Claude as the detection fallback' }
+        : result;
     } catch (err) {
       console.error('[Claude Detection Error]', err.message);
-      claudeError = describeError(err);
-      const recoverable = err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError ||
-        err instanceof Anthropic.RateLimitError || err instanceof Anthropic.APIConnectionError ||
-        (err instanceof Anthropic.BadRequestError && /credit/i.test(err.message));
-      if (!hasGroq || !recoverable) return { type: 'none', error: claudeError };
+      const claudeError = describeError(err);
+      return { type: 'none', error: groqError ? groqError + '; Claude fallback failed: ' + claudeError : claudeError };
     }
   }
 
-  try {
-    const model = await pickGroqDetectModel();
-    // gpt-oss / qwen models "think" before answering: give them room, and ask
-    // gpt-oss for brief thinking so detection stays quick
-    const request = {
-      model,
-      temperature: 0,
-      max_tokens: 2048,
-      messages: [{ role: 'system', content: DETECTION_SYSTEM }, { role: 'user', content: userMessage }],
-      ...(/gpt-oss/.test(model) && !groqNoReasoningEffort ? { reasoning_effort: 'low' } : {}),
-    };
-    let res;
-    try {
-      res = await keys.withKey('GROQ_API_KEY', key => groq(key).chat.completions.create(request, { maxRetries: 0, timeout: AI_REQUEST_MS }));
-    } catch (err) {
-      if (err.status !== 400 || !request.reasoning_effort) throw err;
-      groqNoReasoningEffort = true; // this model doesn't take the setting
-      delete request.reasoning_effort;
-      res = await keys.withKey('GROQ_API_KEY', key => groq(key).chat.completions.create(request, { maxRetries: 0, timeout: AI_REQUEST_MS }));
-    }
-    const content = (res.choices[0].message.content || '').trim();
-    // An empty or prose reply means "nothing to report", not an outage
-    let parsed;
-    try { parsed = extractJSON(content); } catch (e) {
-      console.log('[Groq Detection] no JSON in reply, treating as none:', content.slice(0, 120));
-      parsed = { type: 'none' };
-    }
-    const result = screen(parsed);
-    return claudeError ? { ...result, warning: claudeError + ' — using Groq for detection' } : result;
-  } catch (err) {
-    console.error('[Groq Detection Error]', err.status || '', err.message);
-    const groqError = err.status === 429 ? 'Groq free-tier limit reached for detection' : err.status === 401 ? 'Groq API key is invalid' : 'Groq detection failed: ' + err.message;
-    return { type: 'none', error: claudeError ? claudeError + '; ' + groqError : groqError };
-  }
-}
+  return { type: 'none', error: groqError || undefined };
 
 // Safety net: discard explicit detections with suspiciously low confidence
 function screen(parsed) {
