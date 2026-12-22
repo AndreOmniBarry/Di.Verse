@@ -447,9 +447,11 @@ test('the preacher says "next verse" / "verse 17" while a verse is on screen', a
   assert.strictEqual(d.verseData.reference, 'Romans 8:27');
   d = await detect({ text: 'look at verse 31', current, fast: true });
   assert.strictEqual(d.verseData.reference, 'Romans 8:31');
-  // still being spoken: "verse 3" may become "verse 31", so wait
+  // still being spoken: "verse 3" may become "verse 31", so the page is told to wait
   d = await detect({ text: 'look at verse 3', current, fast: true, interim: true });
-  assert.notStrictEqual(d.type, 'navigate');
+  assert.strictEqual(d.unsettled, true);
+  d = await detect({ text: 'look at verse 3 with me', current, fast: true, interim: true });
+  assert.strictEqual(d.unsettled, undefined);
   // nothing on screen: no cue
   d = await detect({ text: 'the next verse says', fast: true });
   assert.notStrictEqual(d.type, 'navigate');
