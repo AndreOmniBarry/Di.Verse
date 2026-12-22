@@ -444,9 +444,20 @@ function warmUp() { ready().catch(err => console.error('[Quotes] Index failed:',
 // Returns the best matching verse(s): [{ book, chapter, verse, hits, strong }]
 // Empty when nothing is quoted. Two equally good matches (parallel passages)
 // are both returned and neither is marked strong.
+function matchReady(text) {
+  // Live detection must never synchronously build a multi-second index.
+  // warmUp() is already running at server start; the next speech update will
+  // be checked as soon as that background build publishes the index.
+  if (!index || !verses || !verses.length) return [];
+  return matchIndexed(text);
+}
 function match(text) {
   if (!index) build();
   if (!verses.length) return [];
+  return matchIndexed(text);
+}
+function matchIndexed(text) {
+  if (!index || !verses || !verses.length) return [];
   const counts = new Map();
   for (const p of phraseNumbers(words(text))) {
     for (const id of versesWith(p)) counts.set(id, (counts.get(id) || 0) + 1);
@@ -465,7 +476,7 @@ function match(text) {
 }
 
 module.exports = {
-  match, matchInTranslation, invalidateTranslation, invalidateAllTranslations, warmUp, warmUpTranslation,
+  match, matchReady, matchInTranslation, invalidateTranslation, invalidateAllTranslations, warmUp, warmUpTranslation,
   ready, readyTranslation, inBackground, words, exactWords,
   _reset: () => {
     invalidateAllTranslations();
