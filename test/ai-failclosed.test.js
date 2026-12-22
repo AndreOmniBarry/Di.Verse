@@ -108,7 +108,7 @@ test('a provider that never answers: the request ends at the deadline, nothing s
   assert.equal(body.verseData, undefined);
   assert.equal(body.candidates, undefined, 'no weak local hint is promoted when the AI fails');
   assert.match(String(body.error), /timed out/i, JSON.stringify(body));
-  assert.ok(ms >= DEADLINE_MS - 100 && ms < DEADLINE_MS + 2500, 'answered at the deadline, not minutes later: ' + ms + ' ms');
+  assert.ok(ms >= DEADLINE_MS - 800 && ms < DEADLINE_MS + 2500, 'provider bounded itself before the outer route deadline: ' + ms + ' ms');
 });
 
 test('a named reference never waits for the AI, even while the provider hangs', async () => {
