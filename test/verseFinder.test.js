@@ -21,6 +21,14 @@ const SAID = [
   ['delight yourself in the Lord and he will give you the desires of your heart', 'Psalms 37:4'],
 ];
 
+test('live verse finding never blocks while the index is cold, then works when warm', async () => {
+  finder._reset();
+  assert.deepStrictEqual(finder.findReady('I pray that you prosper and be in health as your soul prospers'), []);
+  await finder.ready();
+  const found = finder.findReady('I pray that you prosper and be in health as your soul prospers', 5);
+  assert.strictEqual(ref(found[0]), '3 John 1:2');
+});
+
 test('paraphrased and misheard verses are found', () => {
   for (const [said, want] of SAID) {
     const found = finder.find(said, 5);
