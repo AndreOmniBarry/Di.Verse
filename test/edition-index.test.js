@@ -7,13 +7,14 @@ const { getDb } = require('../services/bibleDb');
 
 const EDITIONS = ['KJV', 'ASV', 'YLT', 'BBE'];
 const john316 = code => getDb().prepare("SELECT text FROM verses WHERE translation = ? AND book = 'John' AND chapter = 3 AND verse = 16").get(code).text;
-const finds = code => {
-  const hits = quotes.matchInTranslation(john316(code), code);
+const finds = async code => {
+  assert.ok(quotes.translationReady(code), code);
+  const hits = await quotes.matchInTranslation(john316(code), code);
   assert.deepStrictEqual(hits.map(h => [h.reference, h.translation, h.text]), [['John 3:16', code, john316(code)]]);
 };
 
 test('going round four editions: each is searched in its own words, twice over', async () => {
-  for (const code of [...EDITIONS, ...EDITIONS]) { await quotes.readyTranslation(code); finds(code); }
+  for (const code of [...EDITIONS, ...EDITIONS]) { await quotes.readyTranslation(code); await finds(code); }
 });
 
 test('several asked for at once, and one dropped while it is being built', async () => {
@@ -22,7 +23,7 @@ test('several asked for at once, and one dropped while it is being built', async
   await new Promise(setImmediate);
   quotes.invalidateTranslation('ASV');
   await Promise.all(all);
-  EDITIONS.forEach(finds);
+  for (const code of EDITIONS) { await quotes.readyTranslation(code); await finds(code); }
 });
 
 test('everything dropped in mid-build (a restored database): built again, no error left behind', async () => {
@@ -31,5 +32,6 @@ test('everything dropped in mid-build (a restored database): built again, no err
   await new Promise(setImmediate);
   quotes.invalidateAllTranslations();
   await building;
-  finds('YLT');
+  await quotes.readyTranslation('YLT');
+  await finds('YLT');
 });

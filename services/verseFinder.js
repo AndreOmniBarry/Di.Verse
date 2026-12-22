@@ -9,7 +9,9 @@
 // word also counts, more weakly, for Bible words that look and sound like it.
 // Offline, no AI, a few milliseconds.
 const { getDb } = require('./bibleDb');
-const { words, inBackground } = require('./quoteMatch');
+const { words } = require('./quoteMatch');
+const background = require('./background');
+const cache = require('./searchCache');
 
 const STOP = new Set(('the and of to in that he i a it is for be shall his they them you your my me we us our with not all was who this him ' +
   'but from as are have has will so on at by then there their what when were an or if no yes out up also upon do does did had her she ' +
@@ -22,7 +24,8 @@ let postings = null; // stem -> Int32Array of verse ids
 let idf = null;      // stem -> weight
 let vocab = null;    // [stem] (for near matches)
 let avgLen = 1;
-let building = null; // { steps, done } while the index is being built
+let building = null; // { done } while the index is being made ready
+const remembered = new Map(); // words looked up lately -> what was found: live words come again and again
 
 function contentWords(text) { return words(text).filter(w => w.length > 1 && !STOP.has(w) && !/^\d+$/.test(w)); }
 
@@ -36,10 +39,9 @@ function modernEdition() {
   return MODERN_CODES.find(code => count.get(code).n > 30000) || null;
 }
 
-// A slice at a time (see quoteMatch.inBackground)
-function* buildSteps(job) {
+// A slice at a time (see background.js)
+function* buildSteps(modern) {
   const db = getDb();
-  const modern = modernEdition();
   const list = [], lists = new Map();
   let total = 0;
   yield;
@@ -52,48 +54,77 @@ function* buildSteps(job) {
       const r = rows[i], id = list.length;
       const extra = extras.get(r.chapter + '|' + r.verse);
       const distinct = new Set(contentWords(r.text + (extra ? ' ' + extra : '')));   // KJV and modern wording share most words: count each once
-      list.push({ book: r.book, bookNum: book_num, chapter: r.chapter, verse: r.verse, len: distinct.size || 1 });
+      list.push({ book: r.book, bookNum: book_num, chapter: r.chapter, verse: r.verse, len: distinct.size || 1, count: distinct.size });
       total += distinct.size;
       for (const w of distinct) { const l = lists.get(w); if (l) l.push(id); else lists.set(w, [id]); }
       if (i % 100 === 99) yield;
     }
   }
-  const nextPostings = new Map(), nextIdf = new Map();
-  const N = list.length;
-  let done = 0;
-  for (const [w, l] of lists) {
-    nextPostings.set(w, Int32Array.from(l));
-    nextIdf.set(w, Math.log(1 + (N - l.length + 0.5) / (l.length + 0.5)));
-    if (++done % 2000 === 0) yield;
-  }
-  if (building !== job) return;   // the text was replaced while this was being read
-  nearCache.clear();
-  verses = list; idf = nextIdf; avgLen = total / Math.max(1, N) || 1;
-  vocab = [...nextPostings.keys()];
-  postings = nextPostings;
-  console.log(`[Finder] Indexed ${N} verses (KJV${modern ? ' + ' + modern : ''} wording), ${vocab.length} word stems`);
+  // One run of verse numbers for all words, and where each word's part begins
+  const vocab = [...lists.keys()], starts = new Uint32Array(vocab.length + 1);
+  vocab.forEach((w, i) => { starts[i + 1] = starts[i] + lists.get(w).length; });
+  yield;
+  const ids = new Uint16Array(total);
+  for (let i = 0; i < vocab.length; i++) { ids.set(lists.get(vocab[i]), starts[i]); if (i % 2000 === 1999) yield; }
+  return { list, vocab, starts, ids, total };
 }
 
-function startBuild() {
-  if (!building) { building = { done: null }; building.steps = buildSteps(building); }
-  return building;
+function use({ list, vocab: all, starts, ids, total }) {
+  const N = list.length, nextPostings = new Map(), nextIdf = new Map();
+  for (let i = 0; i < all.length; i++) {
+    const n = starts[i + 1] - starts[i];
+    nextPostings.set(all[i], ids.subarray(starts[i], starts[i + 1]));
+    nextIdf.set(all[i], weigh(n, N));
+  }
+  nearCache.clear(); remembered.clear();
+  verses = list; idf = nextIdf; avgLen = total / Math.max(1, N) || 1; vocab = all;
+  postings = nextPostings;
 }
-function build() {
-  const job = startBuild();
-  while (!job.steps.next().done);
-  if (building === job) building = null;
-}
+const weigh = (n, N) => Math.log(1 + (N - n + 0.5) / (n + 0.5));
+
+// From the index kept on disk if it is of this very text, otherwise built in
+// the background
 function ready() {
   if (postings) return Promise.resolve();
-  const job = startBuild();
-  if (!job.done) job.done = inBackground(job.steps).finally(() => { if (building === job) building = null; });
-  return job.done;
+  if (!building) {
+    const job = building = {};
+    job.done = prepare(job).finally(() => { if (building === job) building = null; });
+  }
+  return building.done;
 }
+async function prepare(job) {
+  const modern = modernEdition(), codes = modern ? ['KJV', modern] : ['KJV'];
+  const print = await background.run(cache.fingerprint(codes));
+  if (building !== job) return;    // the text was replaced meanwhile
+  const kept = await cache.load('finder', print);
+  if (building !== job) return;
+  if (kept) {
+    const [ids, starts, places, info] = kept, at = new Uint16Array(places), { vocab: all, books } = JSON.parse(Buffer.from(info).toString());
+    const list = new Array(at.length / 4);
+    let total = 0;
+    for (let i = 0, j = 0; i < list.length; i++, j += 4) {
+      list[i] = { book: books[at[j]], bookNum: at[j], chapter: at[j + 1], verse: at[j + 2], len: at[j + 3] || 1 };
+      total += at[j + 3];
+    }
+    return use({ list, vocab: all, starts: new Uint32Array(starts), ids: new Uint16Array(ids), total });
+  }
+  const built = await background.run(buildSteps(modern));
+  if (building !== job) return;
+  use(built);
+  console.log(`[Finder] Indexed ${built.list.length} verses (KJV${modern ? ' + ' + modern : ''} wording), ${built.vocab.length} word stems`);
+  if (await background.run(cache.fingerprint(codes)) !== print) return;
+  const at = new Uint16Array(built.list.length * 4), books = {};
+  built.list.forEach((v, i) => { books[v.bookNum] = v.book; at[i * 4] = v.bookNum; at[i * 4 + 1] = v.chapter; at[i * 4 + 2] = v.verse; at[i * 4 + 3] = v.count; });
+  const bytes = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
+  await cache.save('finder', print, [bytes(built.ids), bytes(built.starts), bytes(at), Buffer.from(JSON.stringify({ vocab: built.vocab, books }))]);
+}
+const isReady = () => Boolean(postings);
 function warmUp() { ready().catch(err => console.error('[Finder] Index failed:', err.message)); }
 // The editions the index was read from were replaced (import, restore)
 function invalidate(code) {
   if (code && code !== 'KJV' && !MODERN_CODES.includes(code)) return;
-  postings = null; building = null; nearCache.clear();
+  postings = null; building = null; nearCache.clear(); remembered.clear();
+  if (code) warmUp();
 }
 
 // Edit distance, capped (stops early once over max)
@@ -117,6 +148,7 @@ function distance(a, b, max) {
 // start with the same letter ("sold" → "sow", "wasp" → "wax")
 const nearCache = new Map();
 function variants(w) {
+  if (!postings) return [];
   if (nearCache.has(w)) return nearCache.get(w);
   const out = [];
   if (postings.has(w)) out.push([w, 1]);
@@ -136,8 +168,17 @@ function variants(w) {
 // Returns up to `limit` verses: [{ book, chapter, verse, score, confidence, matched }]
 // confidence (0–1): how much of what was said is explained by the verse,
 // weighted by how telling each word is.
+// Empty while the index is not ready (isReady).
 function find(text, limit = 5) {
-  if (!postings) build();
+  if (!postings) return [];
+  const key = limit + '|' + text;
+  if (!remembered.has(key)) {
+    if (remembered.size > 200) remembered.clear();
+    remembered.set(key, search(text, limit));
+  }
+  return remembered.get(key).map(r => ({ ...r }));
+}
+function search(text, limit) {
   const said = [...new Set(contentWords(text))].slice(-40);
   if (!said.length) return [];
   const scores = new Map(); // id -> { s, m: Map(word -> weight) }
@@ -199,4 +240,4 @@ function verseText(book, chapter, verse) {
   return row && row.text;
 }
 
-module.exports = { find, judge, verseText, warmUp, ready, invalidate, contentWords, variants, weight: w => (idf && idf.get(w)) || 0, _reset: () => invalidate() };
+module.exports = { find, judge, verseText, warmUp, ready, isReady, weigh, invalidate, contentWords, variants, weight: w => (idf && idf.get(w)) || 0, _reset: () => invalidate() };

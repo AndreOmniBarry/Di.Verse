@@ -1413,6 +1413,14 @@ async function quickGo() {
   }
 }
 
+async function searchIndexReady(signal, current) {
+  for (var i = 0; i < 60 && current(); i++) {
+    var res = await fetch('/api/search/status', { signal: signal, cache: 'no-store' });
+    if (res.ok && (await res.json()).ready) return current();
+    await new Promise(function(ok) { setTimeout(ok, 400); });
+  }
+  return false;
+}
 // Not a reference: find the verse from its words (a quote, modern wording or
 // a paraphrase). A clear match goes on screen; otherwise the best few go to
 // the queue to choose from.
@@ -1445,6 +1453,13 @@ async function phraseSearch(box, ctl) {
       return;
     }
     if (!res.ok) { showAlert(data.error); return; }
+    // Just started for the first time: the search has read the Bible itself,
+    // but cannot guess at misspelt words until its index is there. Ask again then.
+    if (data.partial && !data.results.length) {
+      noteOnce('No exact match yet — the full search is still getting ready and will look again by itself.');
+      if (await searchIndexReady(ctl.signal, current)) return phraseSearch(box, ctl);
+      if (!current()) return;
+    }
     if (!data.results.length) { showAlert('No verse found for "' + q + '" — try a few more of its words.'); return; }
 
     // Fetch the verse in the exact edition used by the search request.

@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const finder = require('../services/verseFinder');
+test.before(() => finder.ready());
 const ref = r => r && r.book + ' ' + r.chapter + ':' + r.verse;
 
 const SAID = [

@@ -10,13 +10,15 @@
 // Each source proposes passages; every proposal is then compared with what was
 // typed in one way, so one score (0-100) ranks them all. Several verses typed
 // in one go come back as a range. Offline and from memory: nothing here reads
-// through the Bible for a search, only the handful of verses being compared.
+// through the Bible for a search, only the handful of verses being compared
+// (until the indexes are ready, just after a first start: see bibleScan.js).
 const { getDb, getBookNum, localVerse, hasLocalText } = require('./bibleDb');
 const { validateReference } = require('./validation');
 const parser = require('./parser');
 const quotes = require('./quoteMatch');
 const finder = require('./verseFinder');
 const stories = require('./stories');
+const bible = require('./bibleScan');
 
 const SURE = 75;       // this well explained, and clearly ahead: the passage meant
 const POSSIBLE = 42;   // less than this is not offered at all
@@ -24,16 +26,16 @@ const NEAR = 30;       // nor is anything this far behind the best
 const LEAD = 7;        // points ahead of the next passage to call it clear
 const RANGE_MAX = 6;   // verses joined into one passage
 
-// Ready to search without holding up anything else on the server
+// Resolves when every index a search uses is there. Searching does not wait for it.
 const ready = translation => Promise.all([quotes.ready(), finder.ready(), quotes.readyTranslation(translation)]);
 
 // What each typed word is worth, and which Bible words may stand for it
-function reading(q) {
+function reading(q, words) {
   const said = quotes.words(q);
   const content = [...new Set(finder.contentWords(q))].map(word => {
-    const near = new Map(finder.variants(word));
+    const near = new Map(words.variants(word));
     // a word no verse uses still counts against every verse
-    const weight = near.has(word) ? finder.weight(word) : Math.max(5, ...[...near].map(([w, k]) => finder.weight(w) * k));
+    const weight = near.has(word) ? words.weight(word) : Math.max(5, ...[...near].map(([w, k]) => words.weight(w) * k));
     return { word, near, weight };
   });
   return { said, content, total: content.reduce((n, c) => n + c.weight, 0) };
@@ -145,8 +147,11 @@ function withText(r, translation, found) {
   return null;
 }
 
-function search(q, translation = 'KJV', limit = 5) {
+// signal: given up on by whoever asked. partial in the answer: the indexes were
+// not ready, so misspelt words were not guessed at; worth asking again.
+async function search(q, translation = 'KJV', limit = 5, { signal } = {}) {
   const out = [], seen = new Set();
+  let partial = false;
   const add = (r, how, score, sure, extra) => {
     const key = name(r);
     if (seen.has(key)) return;
@@ -157,7 +162,7 @@ function search(q, translation = 'KJV', limit = 5) {
   };
   const answer = () => {
     const results = out.slice(0, limit), [a] = results;
-    return { results, best: a && a.sure ? a.reference : null, matchedTranslation: translation };
+    return { results, best: a && a.sure ? a.reference : null, matchedTranslation: translation, ...(partial ? { partial } : {}) };
   };
 
   // A reference, however it was written ("john chapter 9 verse 4")
@@ -171,18 +176,25 @@ function search(q, translation = 'KJV', limit = 5) {
   const events = stories.search(q);
 
   // The very words, in the edition the operator is using, before anything else
-  const exact = quotes.matchInTranslation(q, translation, limit);
+  let words, exact = quotes.matchIndexed(q, translation, limit);
+  if (!exact) {
+    quotes.warmUpTranslation(translation);   // for the next search
+    if (translation === 'KJV') { words = await bible.reader(q, { signal, needle: quotes.exactWords(q), limit }); exact = words.exact; }
+    if (!exact) exact = await quotes.matchInTranslation(q, translation, limit, { signal });
+  }
   for (const r of exact) add({ ...r, excerpt: excerpt(r.text, new Map(quotes.words(q).map(w => [w, 1]))) }, 'exact-selected', 100, exact.length === 1);
   const telling = finder.contentWords(q).length;
   if (exact.length && (telling >= 3 || !events.length || events[0].score < 90)) return answer();
 
-  const typed = reading(q), texts = chapterTexts(wordings(translation));
+  if (!words) words = await bible.reader(q, { signal });
+  partial = words.partial;
+  const typed = reading(q, words), texts = chapterTexts(wordings(translation));
   const proposed = new Map();
   const propose = v => proposed.set(v.book + '|' + v.chapter + '|' + v.verse, { book: v.book, bookNum: v.bookNum || getBookNum(v.book), chapter: v.chapter, verse: v.verse });
-  const quoted = quotes.match(q);
+  const quoted = words.match(q);
   quoted.forEach(propose);
   // with few telling words many verses look alike: compare more of them
-  finder.find(q, typed.content.length <= 3 ? 120 : 30).forEach(propose);
+  words.find(q, typed.content.length <= 3 ? 120 : 30).forEach(propose);
 
   // Compared one by one, then the most promising with their neighbours
   const scored = [...proposed.values()]

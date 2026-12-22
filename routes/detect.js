@@ -14,9 +14,13 @@ const quotes = require('../services/quoteMatch');
 const navigation = require('../services/navigation');
 const reading = require('../services/reading');
 const finder = require('../services/verseFinder');
+const bible = require('../services/bibleScan');
 const confidence = require('../services/confidence');
 finder.warmUp();
 quotes.warmUp();
+// The names of every installed edition are compiled the first time anything is
+// read; done now, the first reference of the day does not pay for it
+try { parse('John 3:16'); } catch (e) { /* no Bible yet */ }
 
 const SCRIPTURE_CUE = /\b(verses?|chapters?|book of|bible|scriptures?|it is written|the word says|says|saith|said|psalms?|gospel|epistle|prophet|apostle|amplified|translation|version)\b/i;
 const AI_MIN_GAP_MS = 3000;
@@ -59,6 +63,12 @@ router.post('/detect/reset', (req, res) => {
 
 // The verse in the edition it was asked for in, and in the two most people quote
 const wordings = v => [v.text, ...['KJV', 'BSB'].map(code => (localVerse(v.book, v.chapter, v.verse, code) || {}).text)];
+
+// "1st John 1:2" may have been 2 or 3 John: the same place in each book of the name
+const namesakes = r => {
+  const bare = String(normaliseBook(r.book) || r.book).replace(/^[1-3] /, '');
+  return ['', '1 ', '2 ', '3 '].map(n => localVerse(n + bare, r.chapter, r.verse, 'KJV')).filter(Boolean);
+};
 
 router.post('/detect', async (req, res) => {
   // fast: parser + quote matching only (used on live words while the
@@ -262,17 +272,42 @@ router.post('/detect', async (req, res) => {
       }
     }
 
+    // ── LAYER 1b': reading through the passage on screen ──
+    // While it's being read aloud nothing else may replace it (its words
+    // also appear in parallel passages); when the reading moves into the next
+    // verse, the screen follows.
+    if (!parsed && onScreen && onScreen.book) {
+      const rel = reading.relation(text, { ...onScreen, book: normaliseBook(onScreen.book) || onScreen.book });
+      if (rel.state === 'next' && req.body.cues !== false && !req.body.ai) {
+        const verseData = await getPassage(rel.next.book, rel.next.chapter, rel.next.verse, undefined, onScreen.translation || activeTranslation, { live: true });
+        if (verseData) {
+          console.log(`[Reading] moved on to ${verseData.reference}`);
+          return answer({ type: 'navigate', command: { kind: 'step', dir: 'next', unit: 'verse', follow: true }, verseData, confidence: 0.95, source: 'reading' });
+        }
+      }
+      if (rel.state === 'current' || rel.state === 'next') return answer({ type: 'reading', reference: `${onScreen.book} ${onScreen.chapter}:${onScreen.verse}` });
+    }
+
     // ── LAYER 1b: quoted KJV words — offline, a few milliseconds ──
-    await quotes.ready();        // only ever waits in the first seconds after start-up
-    let quoted = quotes.match(parsed ? text : lately);
+    // Nothing waits for an index to be built. In the first seconds after a
+    // first start a named verse goes on without one, checked only against its
+    // namesakes (1, 2 and 3 John); anything else is looked for in the Bible itself.
+    const gone = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) gone.abort(); });   // newer words are already on their way
+    const exists = parsed && !parsed.translationOnly && validateReference(parsed.book, parsed.chapter, parsed.verse).valid;
+    const words = quotes.isReady() && finder.isReady() || (parsed && (exists || parsed.translationOnly))
+      ? { match: quotes.match, find: finder.find }
+      : await bible.reader(context + ' ' + sentence, { signal: gone.signal });
+    if (gone.signal.aborted) return;
+    let quoted = exists && !quotes.isReady() ? quotes.matchAmong(text, namesakes(parsed)) : words.match(parsed ? text : lately);
     // A quote that runs across the end of the last sentence into this one:
     // match the two together, ignoring anything the last sentence matched
     // alone. Helped by earlier words, it's only ever a suggestion (never
     // strong): old words must not put a verse on screen.
     if (!quoted.length && context) {
       const tail = String(context).split(/\s+/).slice(-25).join(' ');
-      const before = quotes.match(tail).map(q => q.book + q.chapter + ':' + q.verse);
-      quoted = quotes.match(tail + ' ' + text).filter(q => !before.includes(q.book + q.chapter + ':' + q.verse)).map(q => ({ ...q, strong: false }));
+      const before = words.match(tail).map(q => q.book + q.chapter + ':' + q.verse);
+      quoted = words.match(tail + ' ' + text).filter(q => !before.includes(q.book + q.chapter + ':' + q.verse)).map(q => ({ ...q, strong: false }));
     }
     const quoteTranslation = (parsed && parsed.translation) || activeTranslation;
 
@@ -320,7 +355,7 @@ router.post('/detect', async (req, res) => {
         // only words said right around the reference count (the start of a
         // long caption sentence may hold an earlier quote)
         const around = String(text).split(/\s+/).slice(-20).join(' ');
-        const strongQuote = quotes.match(around).find(q => q.strong);
+        const strongQuote = words.match(around).find(q => q.strong);
         if (strongQuote) {
           const verseData = await getPassage(strongQuote.book, strongQuote.chapter, strongQuote.verse, undefined, translation, { live: true });
           if (verseData) {
@@ -376,22 +411,6 @@ router.post('/detect', async (req, res) => {
         candidates: offers.length ? offers : undefined, also: also.length ? also : undefined });
     }
 
-    // ── LAYER 1b': reading through the passage on screen ──
-    // While it's being read aloud nothing else may replace it (its words
-    // also appear in parallel passages); when the reading moves into the next
-    // verse, the screen follows.
-    if (onScreen && onScreen.book) {
-      const rel = reading.relation(text, { ...onScreen, book: normaliseBook(onScreen.book) || onScreen.book });
-      if (rel.state === 'next' && req.body.cues !== false && !req.body.ai) {
-        const verseData = await getPassage(rel.next.book, rel.next.chapter, rel.next.verse, undefined, onScreen.translation || activeTranslation, { live: true });
-        if (verseData) {
-          console.log(`[Reading] moved on to ${verseData.reference}`);
-          return answer({ type: 'navigate', command: { kind: 'step', dir: 'next', unit: 'verse', follow: true }, verseData, confidence: 0.95, source: 'reading' });
-        }
-      }
-      if (rel.state === 'current' || rel.state === 'next') return answer({ type: 'reading', reference: `${onScreen.book} ${onScreen.chapter}:${onScreen.verse}` });
-    }
-
     // A clearly quoted verse: show it like a named reference
     if (quoted.length && quoted[0].strong) {
       const q = quoted[0];
@@ -430,9 +449,8 @@ router.post('/detect', async (req, res) => {
     // paraphrased, or misheard by speech-to-text ("Isaac sold in that land")
     // — offline. On words still being spoken it is a suggestion at most.
     let found = [];
-    await finder.ready();
     if (interim) {
-      const spoken = finder.find(lately.split(/\s+/).slice(-24).join(' '), 5);
+      const spoken = words.find(lately.split(/\s+/).slice(-24).join(' '), 5);
       const [a, b] = spoken;
       // clearly ahead, and enough said that the next words won't change it
       if (finder.judge(spoken) && a.words >= 4 && a.confidence >= 0.8 && (!b || a.score >= b.score * 1.2)) {
@@ -442,11 +460,11 @@ router.post('/detect', async (req, res) => {
       // Only NEW speech can originate a verse suggestion. Context is sent
       // to the AI below for interpretation, but a previously handled sentence
       // must not ground a fresh implicit queue card by itself.
-      found = finder.find(text, 20);
+      found = words.find(text, 20);
       let verdict = finder.judge(found);
       // strong (shown on its own) only when the current words alone say so —
       // the earlier sentence may be about a verse that's already been shown
-      if (verdict === 'strong' && finder.judge(finder.find(text, 5)) !== 'strong') verdict = 'suggest';
+      if (verdict === 'strong' && finder.judge(words.find(text, 5)) !== 'strong') verdict = 'suggest';
       if (verdict === 'strong') {
         const f = found[0];
         const verseData = await getPassage(f.book, f.chapter, f.verse, undefined, quoteTranslation, { live: true });

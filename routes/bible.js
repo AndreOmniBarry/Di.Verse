@@ -148,12 +148,11 @@ router.get('/search', async (req, res) => {
   const translation = /^[A-Z0-9]{1,12}$/.test(requested) ? requested : 'KJV';
   const scripture = require('../services/scriptureSearch');
   try {
-    const started = latency.now();
-    await scripture.ready(translation);
-    const found = latency.now();
-    latency.record('server.search.wait', found - started);
-    const answer = scripture.search(q, translation, 5);
-    latency.record('server.search', latency.now() - found);
+    const started = latency.now(), gone = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) gone.abort(); });   // the operator typed something else
+    const answer = await scripture.search(q, translation, 5, { signal: gone.signal });
+    if (gone.signal.aborted) return;
+    latency.record(answer.partial ? 'server.search.partial' : 'server.search', latency.now() - started);
     res.json(answer);
   } catch (err) {
     console.error('[Search]', err.message);
@@ -164,6 +163,14 @@ router.get('/search', async (req, res) => {
 // Warm only the edition the Operator has selected. The index is built in
 // the background and never modifies bible.db; unavailable/API-only editions
 // are rejected rather than spending time building an empty local index.
+// Which search indexes are ready. Searching works without them, a little
+// slower and without guessing at misspelt words.
+router.get('/search/status', (req, res) => {
+  const quotes = require('../services/quoteMatch'), finder = require('../services/verseFinder');
+  const code = String(req.query.translation || 'KJV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'KJV';
+  const quotations = quotes.isReady(), words = finder.isReady(), edition = quotes.translationReady(code);
+  res.json({ ready: quotations && words, quotations, words, edition: { code, ready: edition } });
+});
 router.get('/search/warm', (req, res) => {
   const code = String(req.query.translation || 'KJV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'KJV';
   const installed = localTranslations();
