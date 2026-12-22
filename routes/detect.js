@@ -450,7 +450,7 @@ router.post('/detect', async (req, res) => {
     let aiTimer;
     const deadline = new Promise(resolve => { aiTimer = setTimeout(() => resolve({ type: 'none', timedOut: true }), AI_DEADLINE_MS()); });
     let detection = await Promise.race([
-      detectScripture(text, context, activeTranslation, hints, { timeoutMs: Math.max(500, Math.min(12000, AI_DEADLINE_MS() - 500)) }).catch(err => ({ type: 'none', error: 'AI detection failed: ' + err.message })),
+      detectScripture(text, context, activeTranslation, hints, { timeoutMs: Math.max(500, Math.min(12000, AI_DEADLINE_MS())) }).catch(err => ({ type: 'none', error: 'AI detection failed: ' + err.message })),
       deadline,
     ]);
     clearTimeout(aiTimer);
