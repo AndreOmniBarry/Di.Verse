@@ -4,8 +4,10 @@
 
 ## Reliability and operator-controlled scripture
 
-- Voice detection, implied references, exact quotations and Bible-story suggestions prepare reviewable queue cards; speech alone never projects a passage.
-- The operator chooses Reference · 10s or Full passage before scripture reaches the output.
+- Scripture is looked for while the preacher is still speaking: named verses, quotations and Bible events are prepared mid-sentence.
+- A verse given to the church to follow ("turn with me to John 3:16", "the Bible says in …") goes on screen by itself, and "next verse", "previous verse" and "verse 8" move it. Quotations, stories, AI finds, corrections and anything less than certain wait in the queue. **Show named verses automatically**, beside Push, turns this off.
+- The search box finds quotations (exact, partial, misspelt), paraphrases and Bible events, offline, with the passage range and how well it matched.
+- Typed searches and references always wait for the operator to choose Reference · 10s or Full passage.
 - Manual lookup and spoken detection share the selected-edition preparation and stale-response protections.
 - Next, Previous and direct verse navigation are serialized so rapid requests land in order, while a newer operator action wins over late responses.
 - Recently opened verse text is cached by reference and translation with bounded storage; a late translation response cannot relabel or overwrite newer on-screen scripture.
@@ -22,7 +24,7 @@
 - Groq remains the primary transcription/AI provider. No provider replacement or new paid recurring dependency is introduced.
 - The packaged app stores its mutable Bible database, imported translations, settings and screen state outside the application bundle; upgrades must preserve the data folder and existing `.env`.
 - Mac installers include Intel x64 and Apple Silicon arm64 Node runtimes; Windows installers include x64.
-- Stable CI checks clean installation, dependency security, unit/API tests, 15 Playwright browser suites, Mac/Windows package integrity, packaged Intel Mac launch and packaged Windows launch.
+- Stable CI checks clean installation, dependency security, unit/API tests, 18 Playwright browser suites, Mac/Windows package integrity, packaged Intel Mac launch and packaged Windows launch.
 
 ## Hosted validation evidence
 

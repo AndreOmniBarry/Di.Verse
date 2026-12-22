@@ -41,7 +41,9 @@ Further rules:
 - `noteRejected` and `isRejected` record rejections by speech time. A result for words heard at or before a rejection cannot bring that verse back. Citing it again later works.
 - All of this is cleared by `_reset`.
 
-> **Superseded in v1.12.2:** auto-push was removed completely. There is no auto-push control, state, saved preference or server `autoPushEligible` flag; every detection (explicit, implied, story, AI, spoken cue or edition request) only enters the operator review queue, and only an explicit operator action projects. The text below is kept as history.
+> **Superseded earlier in v1.12.2:** auto-push was removed completely. There is no auto-push control, state, saved preference or server `autoPushEligible` flag; every detection (explicit, implied, story, AI, spoken cue or edition request) only enters the operator review queue, and only an explicit operator action projects. The text below is kept as history.
+>
+> **Changed again in v1.12.2 (live intelligence):** automatic display is back under a much stricter rule, decided by the server (`services/confidence.js`), with an operator switch beside Push. Only a verse given to the church to follow, or a spoken instruction about the verse on screen, may go up by itself. See [LIVE_INTELLIGENCE_v1.12.2.md](LIVE_INTELLIGENCE_v1.12.2.md).
 
 ### `routes/detect.js`
 - `POST /api/detect/reset` resets memory only. The Operator calls it on Start listening.
