@@ -16,7 +16,7 @@ const groqClients = new Map(); // one per key (backup keys: see services/keys.js
 let groqDetectModel = null;
 let groqNoReasoningEffort = false;
 function groq(key) {
-  if (!groqClients.has(key)) groqClients.set(key, new OpenAI({ apiKey: key, baseURL: process.env.GROQ_DETECT_BASE_URL || 'https://api.groq.com/openai/v1' }));
+  if (!groqClients.has(key)) groqClients.set(key, new OpenAI({ apiKey: key, baseURL: process.env.NODE_ENV === 'test' && process.env.GROQ_DETECT_BASE_URL ? process.env.GROQ_DETECT_BASE_URL : 'https://api.groq.com/openai/v1' }));
   return groqClients.get(key);
 }
 async function pickGroqDetectModel() {
