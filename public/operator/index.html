@@ -3312,6 +3312,26 @@ var base64 = btoa(binary);
       if (sessionId !== mySession) return;
       if (!detectRes.ok) { setApiStatus('fail'); return; }
       var detection = await detectRes.json();
+      // If the first finished utterance arrived before the local Bible indexes
+      // were ready, retain that exact utterance and retry it once the background
+      // indexes publish. Retries are local-only (fast), bounded, and preserve the
+      // original heardAt so the server's stale-speech guard still applies.
+      if (detection.indexesPending && !opts.interim) {
+        var coldRetryStarted = Date.now();
+        for (var coldAttempt = 0; coldAttempt < 32 && detection.indexesPending && sessionId === mySession; coldAttempt++) {
+          await new Promise(function(resolve) { setTimeout(resolve, 250); });
+          if (sessionId !== mySession) return;
+          var retryRes = await fetch('/api/detect', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: text, context: context, activeTranslation: translation, fast: true, current: cur, interim: false,
+              cues: opts.utt != null, said: opts.said, via: opts.via || null, heardAt: opts.heardAt || sentAt })
+          });
+          if (!retryRes.ok) break;
+          detection = await retryRes.json();
+        }
+        dvLatencyRecord('detect.coldIndexRecovery', Date.now() - coldRetryStarted);
+        delete detection.indexesPending;
+      }
       answered();
       if (!detection.error) setApiStatus('ok');
       // registered only if this result is pushed (pushVerse gives it its id)
