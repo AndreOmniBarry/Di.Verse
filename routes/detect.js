@@ -97,6 +97,10 @@ router.post('/detect', async (req, res) => {
   let said;
   try { said = intent.classify(text); } catch (e) { said = { refs: [], anaphoric: null, markers: true }; console.error('[Intent]', e.message); }
   const finalSpeech = !interim && !req.body.ai;
+  // Capture readiness before this request evaluates the indexes. Warm-up may
+  // finish while the request is being assembled; that must not hide the fact
+  // that this utterance was actually checked against cold indexes.
+  const indexesColdAtRequest = !quotes.isReady() || !finder.isReady();
   let retract = [];
   // Words still arriving: what has been said since the last reference, and
   // whether the sentence so far names anything else or takes something back
@@ -147,7 +151,7 @@ router.post('/detect', async (req, res) => {
     // A final utterance that reached a cold local index must be retried by the
     // listening client after warm-up; otherwise the first sermon words vanish.
     // Explicit references/navigation already resolved above never enter this path.
-    if (finalSpeech && !req.body.ai && result.type === 'none' && (!quotes.isReady() || !finder.isReady())) result.indexesPending = true;
+    if (finalSpeech && !req.body.ai && result.type === 'none' && indexesColdAtRequest) result.indexesPending = true;
     try {
       const finished = !interim && !req.body.ai && req.body.via;
       if (finished) diag.record('heard', { text: String(text).slice(0, 300), via: req.body.via, words: String(text).trim().split(/\s+/).length });
