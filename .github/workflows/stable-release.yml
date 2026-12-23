@@ -15,6 +15,7 @@ on:
       - claude/critical-reliability-v1.12.1
       - fix/live-product-remediation-v1.12.1
       - claude/live-scripture-workflow-v1.12.2
+      - claude/live-scripture-intelligence-v1.12.2
 
 # A newer commit on the same PR, branch or tag supersedes an older run.
 # Avoid burning runners on duplicate/stale release candidates.
