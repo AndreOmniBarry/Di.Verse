@@ -20,11 +20,19 @@ test('reference-only display sends nothing to vMix, even while squeezed', async 
   vmix._reset();
   const notes = [];
   const settle = () => new Promise(r => setTimeout(r, 150));
+  const waitForSqueeze = async () => {
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+      const urls = calls.join('\n');
+      if (/SetZoom/.test(urls) && /SetPanX/.test(urls) && /SetPanY/.test(urls)) return;
+      await new Promise(r => setTimeout(r, 25));
+    }
+    assert.fail('the initial squeeze did not finish all vMix geometry calls: ' + JSON.stringify(calls));
+  };
   try {
     // A squeezed passage is live: vMix moved the camera into the window.
     vmix.onScreen({ action: 'SHOW_VERSE', verse: { reference: 'John 3:16', displayMode: 'squeeze' } }, n => notes.push(n), () => ({}));
-    await settle();
-    assert.ok(calls.some(u => /SetZoom/.test(u)), 'the squeeze itself reached vMix: ' + JSON.stringify(calls));
+    await waitForSqueeze();
     const before = calls.length;
 
     // The operator shows a reference over it.
