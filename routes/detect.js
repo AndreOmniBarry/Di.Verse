@@ -144,6 +144,10 @@ router.post('/detect', async (req, res) => {
       else if (result.command.kind === 'step' && /\b(?:verse|chapter)$/i.test(sentence.trim())) { result.unsettled = true; result.brief = true; }   // a moment for "of"
     }
     if (result.tier === 'low') result = { type: 'none', tier: 'low' };
+    // A final utterance that reached a cold local index must be retried by the
+    // listening client after warm-up; otherwise the first sermon words vanish.
+    // Explicit references/navigation already resolved above never enter this path.
+    if (finalSpeech && !req.body.ai && result.type === 'none' && (!quotes.isReady() || !finder.isReady())) result.indexesPending = true;
     try {
       const finished = !interim && !req.body.ai && req.body.via;
       if (finished) diag.record('heard', { text: String(text).slice(0, 300), via: req.body.via, words: String(text).trim().split(/\s+/).length });
