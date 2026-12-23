@@ -236,17 +236,26 @@ test('the preacher\'s cues follow what is really on screen, even when another op
 
 test('a quoted verse is shown without a reference; a misheard reference gets the quoted verse offered', async () => {
   const post = body => fetch(base + '/api/detect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
-  const quoted = await post({ text: 'I wish above all things that thou mayest prosper', fast: true });
+  const text = 'I wish above all things that thou mayest prosper';
+  const heardAt = Date.now();
+  let quoted = await post({ text, fast: true, heardAt });
+  // The first request must not wait for cold indexes. If startup is still
+  // warming them, retry this same utterance and speech timestamp as Operator does.
+  for (let attempt = 0; quoted.indexesPending && attempt < 40; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    quoted = await post({ text, fast: true, heardAt });
+  }
+  assert.notStrictEqual(quoted.indexesPending, true, 'quote index did not become ready for the retained first utterance');
   assert.strictEqual(quoted.type, 'explicit');
   assert.strictEqual(quoted.source, 'quote');
   assert.strictEqual(quoted.verseData.reference, '3 John 1:2');
 
   // "1st John" misheard for "3rd John" while quoting it: corrected
-  const misheard = await post({ text: 'I wish above all things that thou mayest prosper. 1st John 1 verse 2', fast: true });
+  const misheard = await post({ text: 'I wish above all things that thou mayest prosper. 1st John 1 verse 2', fast: true, heardAt: heardAt + 1 });
   assert.strictEqual(misheard.verseData.reference, '3 John 1:2');
 
   // A genuinely different reference: shown as said, the quoted verse offered
-  const different = await post({ text: 'I wish above all things that thou mayest prosper. Romans 8 verse 28', fast: true });
+  const different = await post({ text: 'I wish above all things that thou mayest prosper. Romans 8 verse 28', fast: true, heardAt: heardAt + 2 });
   assert.strictEqual(different.verseData.reference, 'Romans 8:28');
   assert.deepStrictEqual(different.candidates.map(c => `${c.book} ${c.chapter}:${c.verse}`), ['3 John 1:2']);
 });
