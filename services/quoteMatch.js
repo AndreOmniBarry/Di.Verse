@@ -476,7 +476,7 @@ function matchIndexed(text) {
 }
 
 module.exports = {
-  match, matchReady, matchInTranslation, invalidateTranslation, invalidateAllTranslations, warmUp, warmUpTranslation,
+  match, matchReady, isReady: () => Boolean(index && verses && verses.length), matchInTranslation, invalidateTranslation, invalidateAllTranslations, warmUp, warmUpTranslation,
   ready, readyTranslation, inBackground, words, exactWords,
   _reset: () => {
     invalidateAllTranslations();
