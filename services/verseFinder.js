@@ -208,4 +208,4 @@ function verseText(book, chapter, verse) {
   return row && row.text;
 }
 
-module.exports = { find, findReady, judge, verseText, warmUp, ready, invalidate, contentWords, variants, weight: w => (idf && idf.get(w)) || 0, _reset: () => invalidate() };
+module.exports = { find, findReady, isReady: () => Boolean(postings && idf && verses), judge, verseText, warmUp, ready, invalidate, contentWords, variants, weight: w => (idf && idf.get(w)) || 0, _reset: () => invalidate() };
