@@ -43,6 +43,7 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  â
     r.continue();
   });
   await op.goto(base + '/operator'); await op.waitForTimeout(800);
+  await op.evaluate(() => setAutoProject(false));   // the operator's override: everything waits in the queue
   const options = () => op.evaluate(() => [...translationSelect.options].filter(o => !o.disabled).map(o => o.value));
   const selected = () => op.evaluate(() => [translationSelect.value, activeTranslation]);
   const focus = () => op.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -84,7 +85,7 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  â
   const timers = await op.evaluate(() => window.__translationRefresh === true);
   ok(timers, 'refresh registered once');
 
-  // v1.12.2: speech never changes the screen. A spoken edition request (or a
+  // automatic display is off: speech never changes the screen. A spoken edition request (or a
   // reference named with an edition) prepares the real text as the top queue
   // card; the operator then puts it on air. Each case checks both halves.
   const top = () => op.evaluate(() => queue[0] ? { ref: queue[0].reference.replace('â€“', '-'), badge: queue[0].translation, text: queue[0].text, source: queue[0].source } : null);

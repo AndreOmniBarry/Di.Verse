@@ -33,6 +33,41 @@ function closeDb() {
   db.close();
   db = null;
   localCache = null;
+  forgetCaches();
+}
+
+// ── Caches in front of the stored text ──
+// The Bible text hardly ever changes while Di.Verse runs, but it can: an
+// import or a restore here, or another process writing to the same file.
+// SQLite says so itself: data_version moves when another connection commits,
+// total_changes() when this one writes. Anything cached is kept only while
+// both stand still, so no cache can outlive the text it came from.
+let stampStatements = null, opened = 0;   // opened: a restored file starts its own numbering again
+function dbStamp() {
+  const d = getDb();
+  if (!stampStatements || stampStatements.db !== d) {
+    opened++;
+    stampStatements = { db: d, version: d.prepare('PRAGMA data_version'), changes: d.prepare('SELECT total_changes() AS n') };
+  }
+  return opened + '|' + stampStatements.version.get().data_version + '|' + stampStatements.changes.get().n;
+}
+let cacheStamp = null, countsCache = null, countsPending = null;
+const hasTextCache = new Map();
+const verseCache = new Map();        // translation|book|chapter|verse|ai -> row or null
+const VERSE_CACHE_LIMIT = 3000;
+function forgetCaches() {
+  cacheStamp = null; countsCache = null; countsPending = null;
+  hasTextCache.clear(); verseCache.clear();
+  stampStatements = null;
+}
+function freshCaches() {
+  const now = dbStamp();
+  if (now !== cacheStamp) {
+    countsCache = null; countsPending = null;
+    hasTextCache.clear(); verseCache.clear();
+    cacheStamp = now;
+  }
+  return now;
 }
 
 function initSchema() {
@@ -115,21 +150,54 @@ function localTranslations() {
   for (const m of getDb().prepare('SELECT code, name FROM translation_meta').all()) map[m.code] = m.name;
   return (localCache = map);
 }
-function invalidateTranslations() { localCache = null; }
+function invalidateTranslations() { localCache = null; forgetCaches(); }
 
+// How many verses of each edition are stored. AI beta cache rows are
+// experimental wording, not installed Bible text: never let an old AI
+// paraphrase make a licensed edition look installed.
+// Counting reads every stored verse, which with a full library takes long
+// enough to hold up a live service, so it is done one edition at a time with
+// the server free to answer in between, and the answer is kept until the
+// stored text changes.
+const nextTurn = () => new Promise(resolve => setImmediate(resolve));
 function localCounts() {
-  // AI beta cache rows are experimental wording, not installed Bible text.
-  // Never let an old AI paraphrase make a licensed edition look installed.
-  const rows = getDb().prepare(`SELECT translation, COUNT(*) AS c FROM verses
-    WHERE COALESCE(substr(source, 1, 3), '') != 'ai_' GROUP BY translation`).all();
-  return Object.fromEntries(rows.map(r => [r.translation, r.c]));
+  const stamp = freshCaches();
+  if (countsCache) return Promise.resolve(countsCache);
+  if (countsPending) return countsPending;
+  const mine = countsPending = (async () => {
+    const counts = {};
+    const codes = getDb().prepare(`WITH RECURSIVE t(code) AS (
+        SELECT MIN(translation) FROM verses
+        UNION ALL
+        SELECT (SELECT MIN(translation) FROM verses WHERE translation > t.code) FROM t WHERE t.code IS NOT NULL
+      ) SELECT code FROM t WHERE code IS NOT NULL`).all().map(r => r.code);
+    for (const code of codes) {
+      await nextTurn();
+      const c = getDb().prepare(`SELECT COUNT(*) AS c FROM verses
+        WHERE translation = ? AND COALESCE(substr(source, 1, 3), '') != 'ai_'`).get(code).c;
+      if (c) counts[code] = c;
+    }
+    if (cacheStamp === stamp && dbStamp() === stamp) countsCache = counts;
+    return counts;
+  })().finally(() => { if (countsPending === mine) countsPending = null; });
+  return mine;
+}
+
+// Is any real text of this edition stored? Stops at the first verse found.
+function hasLocalText(translation) {
+  freshCaches();
+  if (!hasTextCache.has(translation)) {
+    hasTextCache.set(translation, Boolean(getDb().prepare(`SELECT 1 AS yes FROM verses
+      WHERE translation = ? AND COALESCE(substr(source, 1, 3), '') != 'ai_' LIMIT 1`).get(translation)));
+  }
+  return hasTextCache.get(translation);
 }
 
 // What the operator can actually pick: local translations that are seeded,
 // plus whatever the API.Bible key unlocks. Everything else is listed as
 // unavailable with the reason, never faked.
 async function listTranslations() {
-  const counts = localCounts();
+  const counts = await localCounts();
   const out = [];
   const local = localTranslations();
   const metaRows = Object.fromEntries(getDb().prepare('SELECT code, coverage FROM translation_meta').all().map(m => [m.code, m]));
@@ -167,7 +235,21 @@ async function listTranslations() {
 
 // Saved AI answers (source ai_*) are looked up separately so licensed
 // API.Bible text, once a key is added, takes precedence over them
+// Asked for again and again during a service (the verse on screen, its
+// neighbours, queue cards), so recent answers are kept in memory.
 function localVerse(book, chapter, verse, translation, { ai = false } = {}) {
+  freshCaches();
+  const key = [translation, book, chapter, verse, ai ? 1 : 0].join('|');
+  let found = verseCache.get(key);
+  if (found === undefined) {
+    found = readLocalVerse(book, chapter, verse, translation, ai);
+    if (verseCache.size >= VERSE_CACHE_LIMIT) verseCache.delete(verseCache.keys().next().value);
+  } else verseCache.delete(key);       // most recently used last
+  verseCache.set(key, found);
+  return found && { ...found };
+}
+
+function readLocalVerse(book, chapter, verse, translation, ai) {
   const row = getDb().prepare(`
     SELECT text, book, chapter, verse,
       COALESCE(NULLIF(verse_end, 0), verse) AS verse_end,
@@ -225,21 +307,24 @@ async function getVerse(book, chapter, verse, translation = 'KJV', opts = {}) {
   if (local) return local;
 
   let reason;
-  const storedCount = localCounts()[translation] || 0;
+  const passage = opts.unavailable || {};
   const localName = localTranslations()[translation];
   const registered = getDb().prepare('SELECT code FROM translation_meta WHERE code = ?').get(translation);
-  if (localName && storedCount > 0) {
+  if (localName && hasLocalText(translation)) {
     reason = `${book} ${chapter}:${verse} is not part of the ${translation} text`;
     // A partial local import remains authoritative for the passages it has.
     // For a named licensed edition, allow API.Bible to fill uncovered verses
     // when the operator's plan actually includes that edition.
     if (LICENSED_NAMES[translation]) {
-      const remote = await apiBible.getVerse(getBookNum(book), book, chapter, verse, translation);
+      const remote = passage.reason ? { error: passage.reason } : await apiBible.getVerse(getBookNum(book), book, chapter, verse, translation);
       if (!remote.error) return remote;
+      passage.reason = remote.error;
       reason += `; API.Bible: ${remote.error}`;
     }
   } else if (registered && !LICENSED_NAMES[translation]) {
     reason = `${translation} is registered but has no verse text stored. Import an authorised ${translation} archive; npm run seed does not install it.`;
+  } else if (passage.reason) {
+    reason = passage.reason;
   } else {
     const remote = await apiBible.getVerse(getBookNum(book), book, chapter, verse, translation);
     if (!remote.error) return remote;
@@ -264,6 +349,7 @@ async function getVerse(book, chapter, verse, translation = 'KJV', opts = {}) {
       if (!ai.error && (ai.verification !== 'unverified' || opts.allowUnverified || process.env.AI_SHOW_UNVERIFIED === 'true')) { saveAiVerse(ai); return ai; }
       reason = ai.error || `${translation} wording could not be confirmed (${ai.note.replace(/^AI beta · /, '')})`;
     }
+    passage.reason = reason;
   }
 
   if (translation === 'KJV') return null;
@@ -322,7 +408,12 @@ async function getPassage(book, chapter, verse, verseEnd, translation = 'KJV', o
   const verses = [];
   for (let v = verse; v <= last; v++) verses.push(v);
   const results = new Array(verses.length);
-  let next = 0;
+  // The first verse finds out whether anything beyond this computer can supply
+  // this edition. If not, the others are not asked for again one by one: each
+  // could wait out the same time limits.
+  opts = { ...opts, unavailable: { reason: null } };
+  results[0] = await getVerse(book, chapter, verses[0], translation, opts);
+  let next = 1;
   await Promise.all(Array.from({ length: Math.min(3, verses.length) }, async () => {
     while (next < verses.length) {
       const i = next++;
@@ -362,4 +453,4 @@ async function getPassage(book, chapter, verse, verseEnd, translation = 'KJV', o
   };
 }
 
-module.exports = { closeDb, DB_PATH, invalidateTranslations, localTranslations, getDb, getVerse, getPassage, searchVerses, getBookNum, listTranslations, events };
+module.exports = { dbStamp, localVerse, hasLocalText, closeDb, DB_PATH, invalidateTranslations, localTranslations, getDb, getVerse, getPassage, searchVerses, getBookNum, listTranslations, events };

@@ -214,3 +214,41 @@ test('cues on a partial translation still follow its stored chapters', () => {
     db.prepare("DELETE FROM verses WHERE translation = 'ZZPTNC'").run();
   }
 });
+
+// ── v1.12.2: commands said in one breath with the reading ──
+test('a command at the end of what was read is heard, without punctuation', () => {
+  assert.strictEqual(label('should not perish but have everlasting life next verse'), 'next verse');
+  assert.strictEqual(label('for God so loved the world move to the next verse'), 'next verse');
+  assert.strictEqual(label('the power of God unto salvation previous verse please'), 'prev verse');
+  assert.strictEqual(label('and that is the end of it go to the next chapter'), 'next chapter');
+  assert.strictEqual(label('I want us to go to the next verse'), 'next verse');
+  assert.strictEqual(label('go forward'), 'next verse');
+  assert.strictEqual(label('previous'), 'prev verse');
+  assert.strictEqual(label('go back'), 'prev verse');
+  assert.strictEqual(label('jump to verse 8'), 'goto 8');
+});
+test('talking about a verse is not a command', () => {
+  for (const t of ['as we will see in the next verse', 'before we go to the next verse', 'we will go to the next verse', 'do not go to the next verse yet',
+    'he was talking about the previous verse', 'everlasting life next verse for God sent not his son', 'not verse 8', 'and in the next chapter'])
+    assert.strictEqual(nav.cue(t), null, t);
+});
+test('wording with other meanings waits for the end of the sentence, or for the operator', () => {
+  for (const t of ['go back', 'go forward', 'previous', 'next', 'and the next verse']) assert.strictEqual(nav.cue(t).deferInterim, true, t);
+  for (const t of ['go ahead', 'continue', 'move on', 'carry on']) assert.strictEqual(nav.cue(t).soft, true, t);
+  for (const t of ['next verse', 'read on', 'go back one verse', 'move to the next verse']) assert.ok(!nav.cue(t).soft, t);
+});
+test('the same command said twice in one long sentence counts twice', () => {
+  const next = nav.cue('next verse');
+  assert.strictEqual(nav.count('next verse', next), 1);
+  assert.strictEqual(nav.count('next verse for God sent not his Son next verse', next), 2);
+  assert.strictEqual(nav.count('next verse next verse next verse', next), 3);
+  assert.strictEqual(nav.count('as we saw in the next verse he is faithful move to the next verse', next), 1, 'talk is not counted');
+  assert.strictEqual(nav.count('previous verse next verse previous verse', nav.cue('previous verse'), true), 1);
+  assert.strictEqual(nav.count('previous verse for God so loved next verse', next), 1);
+});
+
+test('a number that could still become another verse of the chapter is not final', () => {
+  for (const [n, grows] of [[2, true], [3, true], [8, true], [20, true], [30, true], [28, false], [31, false], [39, false], [16, false]])
+    assert.strictEqual(nav.mayGrow(n, 'Romans', 8), grows, String(n));
+  assert.strictEqual(nav.mayGrow(4, 'Psalms', 23), false, 'a psalm of six verses');
+});

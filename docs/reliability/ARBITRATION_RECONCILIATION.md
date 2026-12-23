@@ -21,7 +21,9 @@ is already in `691d653`, in an equal or stricter form, and RC tests cover it.
 `public/operator/index.html`, `handleDetection()`. A result with
 `stale: true`:
 
-> **Superseded in v1.12.2:** auto-push was removed completely. There is no auto-push control, state, saved preference or server `autoPushEligible` flag; every detection (explicit, implied, story, AI, spoken cue or edition request) only enters the operator review queue, and only an explicit operator action projects. The text below is kept as history.
+> **Superseded earlier in v1.12.2:** auto-push was removed completely. There is no auto-push control, state, saved preference or server `autoPushEligible` flag; every detection (explicit, implied, story, AI, spoken cue or edition request) only enters the operator review queue, and only an explicit operator action projects. The text below is kept as history.
+>
+> **Changed again in v1.12.2 (live intelligence):** automatic display is back under a much stricter rule, decided by the server (`services/confidence.js`), with an operator switch beside Push. Only a verse given to the church to follow, or a spoken instruction about the verse on screen, may go up by itself. See [LIVE_INTELLIGENCE_v1.12.2.md](LIVE_INTELLIGENCE_v1.12.2.md).
 
 - is never auto-pushed (`!detection.stale && autoPush …`, line 1535);
 - never switches the translation (line 1512);

@@ -194,10 +194,10 @@ Changing `.env` always needs a restart: Ctrl+C in Terminal, then `npm start`.
 
 ## How listening works (speed and accuracy)
 
-- **Live captions (fast path):** Chrome's built-in speech recognition shows the words *while* the preacher speaks. A named verse ("John 3:16") reaches the screen about a second after it's said. This uses Google's speech service through Chrome, so it needs internet. It's free and needs no key.
+- **Live captions (fast path):** Chrome's built-in speech recognition shows the words *while* the preacher speaks. A verse given to the church ("turn with me to John 3:16", "the Bible says in…") goes on screen by itself about a second after it's said, even mid-sentence. A verse only mentioned in passing, a quotation or a Bible story waits in the queue. Untick **Show named verses automatically**, beside Push, to make everything wait. This uses Google's speech service through Chrome, so it needs internet. It's free and needs no key.
 - **Whisper on Groq (backup):** runs alongside and catches anything the live captions miss. If live captions stop (no internet to Google, blocked mic permission), Whisper takes over automatically, a few seconds slower.
-- **Quoted verses:** when the preacher quotes about 8 words of a KJV verse without naming it ("I wish above all things that thou mayest prosper"), it's recognised instantly from the Bible stored on the laptop and shown. About 6–7 words gives an orange suggestion to confirm.
-- **Misheard numbers:** if the reference heard ("1st John 1:2") and the words quoted (3 John 1:2) differ only by the number in front of the book, the quoted verse is shown.
+- **Quoted verses:** when the preacher quotes about 8 words of a KJV verse without naming it ("I wish above all things that thou mayest prosper"), it's recognised from the Bible stored on the laptop while it is being said, and waits in the queue for you.
+- **Misheard numbers:** if the reference heard ("1st John 1:2") and the words quoted (3 John 1:2) differ only by the number in front of the book, the quoted verse is offered in the queue.
 - **Other translations (TPT, NKJV, AMP…):** AI wording is shown **only** when two independent AI sources give the same words, or when it was found by a web search. Otherwise KJV is shown with a note saying why. Made-up wording never reaches the screen. Use `npm run prefetch` before the service so sermon verses are ready and instant.
 
 ---
@@ -213,10 +213,10 @@ Changing `.env` always needs a restart: Ctrl+C in Terminal, then `npm start`.
 
 When a verse is on screen:
 - **Next verse ▶ / ◀ Prev verse** under "On Screen Now", or the **→ / ←** keys, or a presentation clicker (**Page Down / Page Up**). **Shift + → / ←** or **Ch ⏭ / ⏮ Ch** move a whole chapter. It carries on into the next chapter and book by itself.
-- **The preacher can drive it** while you listen: *"next verse"*, *"the following verse"*, *"take it back"*, *"previous verse"*, *"next chapter"*, *"verse 17"*, *"verses 17 to 19"*, *"chapter 5 verse 3"* (same book). The transcript shows each one, e.g. `[ "next verse" → Romans 8:29 ]`, and the verse is prepared in the queue; the screen only changes when you choose **Full passage** (or press Next / Previous yourself).
+- **The preacher can drive it** while you listen: *"next verse"*, *"the following verse"*, *"take it back"*, *"previous verse"*, *"next chapter"*, *"verse 17"*, *"verses 17 to 19"*, *"chapter 5 verse 3"* (same book). The transcript shows each one, e.g. `[ "next verse" → Romans 8:29 ]`, and the screen moves with it. With **Show named verses automatically** off, the verse waits in the queue instead.
 - **↑ / ↓** choose in the queue; **Space** pushes the chosen one.
 
-**Manual, any time:** type a reference in the top box and press **Enter**, e.g. `rom 8 28`, `jn 3:16-18`, `esther 8 9`, `ps 23`. Or type **the words of a verse** (any wording): `i wish above all things that thou mayest prosper`, `the man Isaac sowed in the land`. A clear match goes on screen; if several are close, they go to the queue to pick from. Press **/** to jump to the box. It works whether or not listening is on. A translation that has to be looked up online shows KJV after 2.5 seconds and switches over when it arrives.
+**Manual, any time:** type a reference in the top box and press **Enter**, e.g. `rom 8 28`, `jn 3:16-18`, `esther 8 9`, `ps 23`. Or type **the words of a verse** (any wording): `i wish above all things that thou mayest prosper`, `the man Isaac sowed in the land`, or a Bible event: `feeding of the five thousand`. A clear match goes to the top of the queue for you to show; if several are close, the closest three do. A long range such as `Numbers 11:10-34` comes as one card: **Review story** reads it there, **Open from start** shows its first verse. Press **/** to jump to the box. It works whether or not listening is on. A translation that has to be looked up online shows KJV after 2.5 seconds and switches over when it arrives.
 
 The small label above the transcript says which engine is writing it: **Live captions ✓**, or **Whisper covering** when Chrome's captions stall (they are restarted automatically).
 

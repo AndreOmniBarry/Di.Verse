@@ -18,9 +18,11 @@ const { spawn } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'qa-output', 'browser');
 const SUITES = [
+  { name: 'auto-screen-guard' },
   { name: 'edition-requests' },
   { name: 'late-edition-upgrade' },
   { name: 'listening' },
+  { name: 'live-intelligence' },
   { name: 'live-workflow' },
   { name: 'manual-lookup' },
   { name: 'mic-lifecycle', evidence: dir => [path.join(dir, 'results.json')] },
@@ -29,6 +31,7 @@ const SUITES = [
   { name: 'regression', evidence: dir => [dir] },
   { name: 'scripture-arbitration' },
   { name: 'screen-guard' },
+  { name: 'search-and-read' },
   { name: 'sermon-virtualset', evidence: dir => [dir] },
   { name: 'setup-database' },
   { name: 'translation-switch' },
@@ -103,8 +106,16 @@ function runSuite(suite) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      // Once the suite process has emitted "close", its descendants may
+      // still be exiting. Cleanup is best-effort: the suite's exit code is
+      // the test result, not whether a process-group signal races with reaping.
       try { await terminateTree(child.pid); }
-      catch (error) { spawnError = spawnError || error; }
+      catch (error) {
+        if (error.code !== 'ESRCH' && error.code !== 'EPERM') {
+          console.warn('[browser tests] Process-tree cleanup warning for ' +
+            suite.name + ': ' + error.message);
+        }
+      }
       if (activePid === child.pid) activePid = null;
       await new Promise(done => log.end(done));
       const seconds = Math.round((Date.now() - started) / 100) / 10;

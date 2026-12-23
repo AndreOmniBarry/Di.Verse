@@ -2,7 +2,7 @@
 // chapter (crossing chapter and book boundaries), and the preacher's spoken
 // cues for it ("next verse", "take it back", "verse 17", "next chapter",
 // "read that again").
-const { getDb } = require('./bibleDb');
+const { getDb, getBookNum } = require('./bibleDb');
 const { normaliseNumbers } = require('./parser');
 
 function structure() {
@@ -19,37 +19,40 @@ function chapterIndex(book, chapter) {
 // chapter order when crossing a chapter boundary, but preserve numeric verse
 // steps inside a chapter. A missing local verse must remain visible (getVerse
 // will explain/fallback) rather than being silently skipped by navigation.
+// Only the chapters on either side are looked up, straight from the index of
+// the stored text: listing a whole edition's chapters means reading all of it,
+// a visible pause at the first step in each edition.
+const STORED = "COALESCE(substr(source, 1, 3), '') != 'ai_'";
+function chapterOf(translation, bookNum, chapter) {
+  return getDb().prepare(`SELECT book, book_num, chapter, MAX(COALESCE(NULLIF(verse_end, 0), verse)) AS last_verse FROM verses
+    WHERE translation = ? AND book_num = ? AND chapter = ? AND ${STORED} GROUP BY book_num, chapter`).get(translation, bookNum, chapter);
+}
+function chapterBeside(translation, bookNum, chapter, dir) {
+  const at = getDb().prepare(`SELECT book_num, chapter FROM verses
+    WHERE translation = ? AND (book_num, chapter) ${dir === 'next' ? '>' : '<'} (?, ?) AND ${STORED}
+    ORDER BY book_num ${dir === 'next' ? 'ASC' : 'DESC'}, chapter ${dir === 'next' ? 'ASC' : 'DESC'} LIMIT 1`).get(translation, bookNum, chapter);
+  return at && chapterOf(translation, at.book_num, at.chapter);
+}
 function stepLocalTranslation(ref, dir, unit, translation) {
-  const db = getDb();
-  const chapters = db.prepare(`
-    SELECT book, book_num, chapter,
-      MAX(COALESCE(NULLIF(verse_end, 0), verse)) AS last_verse
-    FROM verses
-    WHERE translation = ? AND COALESCE(substr(source, 1, 3), '') != 'ai_'
-    GROUP BY book, book_num, chapter
-    ORDER BY book_num, chapter
-  `).all(translation);
-  if (!chapters.length) return undefined; // keep the canonical/API navigation path
-
-  const index = chapters.findIndex(c => c.book === ref.book && c.chapter === Number(ref.chapter));
-  if (index < 0) return undefined;
+  const bookNum = getBookNum(ref.book);
+  const here = bookNum && chapterOf(translation, bookNum, Number(ref.chapter));
+  if (!here || here.book !== ref.book) return undefined; // keep the canonical/API navigation path
 
   if (unit === 'chapter') {
-    const target = chapters[index + (dir === 'next' ? 1 : -1)];
+    const target = chapterBeside(translation, bookNum, here.chapter, dir);
     return target ? { book: target.book, chapter: target.chapter, verse: 1 } : null;
   }
 
-  const here = chapters[index];
   if (dir === 'next') {
     const verse = Number(ref.verseEnd || ref.verse) + 1;
     if (verse <= here.last_verse) return { book: here.book, chapter: here.chapter, verse };
-    const next = chapters[index + 1];
+    const next = chapterBeside(translation, bookNum, here.chapter, 'next');
     return next ? { book: next.book, chapter: next.chapter, verse: 1 } : null;
   }
 
   const verse = Number(ref.verse) - 1;
   if (verse >= 1) return { book: here.book, chapter: here.chapter, verse };
-  const previous = chapters[index - 1];
+  const previous = chapterBeside(translation, bookNum, here.chapter, 'prev');
   if (!previous) return null;
   // Return to the last verse actually stored in the previous local chapter.
   // This keeps Next/Previous symmetric when a partial translation omits the
@@ -89,6 +92,10 @@ function step(ref, dir, unit = 'verse', translation) {
 // Spoken cues, checked only when no book is named (a full reference is the
 // parser's job). Returns the LAST cue in the text, with where it ends, or null:
 //   { kind: 'step', dir, unit } | { kind: 'goto', chapter?, verse, verseEnd? } | { kind: 'repeat' }
+// deferInterim: only once the sentence is finished; still being spoken it may
+//   grow into something else ("go back" -> "go back to Egypt").
+// soft: words said for many other reasons too ("go ahead", "continue"): the
+//   verse is prepared for the operator, never shown on its own.
 const ORDINALS = {
   first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6,
   seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11,
@@ -117,10 +124,12 @@ const CUES = [
   // A short "next" / "the next one" is accepted only as a complete cue.
   [/^(?:(?:okay|ok|alright|right|now|so|and|then|please|let'?s)\s+){0,3}(?:the\s+)?next(?:\s+(?:one|1))?(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'next', unit: 'verse', deferInterim: true }],
   // Natural continuation instructions. Exact/command-like forms only.
-  [/^(?:(?:okay|ok|alright|right|now|so|please)\s+)*(?:(?:let'?s|let\s+us)\s+)?(?:go\s+on|go\s+ahead|carry\s+on|continue|proceed|advance|move\s+forward|keep\s+going|keep\s+reading|read\s+on|move\s+on)(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'next', unit: 'verse' }],
+  [/^(?:(?:okay|ok|alright|right|now|so|please)\s+)*(?:(?:let'?s|let\s+us)\s+)?(?:(?:go|move|step)\s+forward(?:\s+(?:a|one|1)(?:\s+verse)?)?|forward\s+(?:a|one|1)(?:\s+verse)?|keep\s+reading|read\s+on|continue\s+reading)(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'next', unit: 'verse', deferInterim: true }],
+  [/^(?:(?:okay|ok|alright|right|now|so|please)\s+)*(?:(?:let'?s|let\s+us)\s+)?(?:go\s+on|go\s+ahead|carry\s+on|continue|proceed|advance|keep\s+going|move\s+on)(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'next', unit: 'verse', deferInterim: true, soft: true }],
   // "take it back", "previous verse", "the verse before", "back one".
-  [/^(?:(?:okay|ok|alright|right|now|so|please)\s+)*(?:(?:can|could|would)\s+you\s+)?(?:(?:let'?s|let\s+us)\s+)?(?:take\s+(?:it|us|that|me)\s+back(?:\s+(?:one|1)\s+verse)?|(?:go|come|step)\s+back(?:\s+(?:a|one|1)(?:\s+verse)?)?|back\s+(?:one|1)(?:\s+verse)?|(?:(?:read|show|go\s+to|move\s+to|take\s+(?:us|me)\s+to)\s+)?(?:the\s+)?(?:previous|preceding|prior)\s+verse|(?:(?:read|show)\s+)?(?:the\s+)?verse\s+before(?:\s+(?:that|this|it))?|the\s+last\s+one)(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'prev', unit: 'verse' }],
-  [/^(?:(?:okay|ok|alright|right|now|so|please)\s+)*(?:go\s+back|back\s+one|previous|previous\s+one)(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'prev', unit: 'verse' }],
+  [/^(?:(?:okay|ok|alright|right|now|so|please)\s+)*(?:(?:can|could|would)\s+you\s+)?(?:(?:let'?s|let\s+us)\s+)?(?:take\s+(?:it|us|that|me)\s+back\s+(?:one|1|a)\s+verse|(?:go|come|step|move)\s+back\s+(?:(?:a|one|1)\s+verse|to\s+(?:the\s+)?(?:previous|preceding|prior)\s+verse)|back\s+(?:one|1)\s+verse|(?:(?:read|show|go\s+to|move\s+to|take\s+(?:us|me)\s+to)\s+)?(?:the\s+)?(?:previous|preceding|prior)\s+verse|(?:(?:read|show)\s+)?(?:the\s+)?verse\s+before(?:\s+(?:that|this|it))?)(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'prev', unit: 'verse' }],
+  // The same without the word "verse": only once the sentence has ended there
+  [/^(?:(?:okay|ok|alright|right|now|so|please)\s+)*(?:(?:can|could|would)\s+you\s+)?(?:(?:let'?s|let\s+us)\s+)?(?:take\s+(?:it|us|that|me)\s+back(?:\s+(?:one|1))?|(?:go|come|step|move)\s+back(?:\s+(?:a|one|1))?|back\s+(?:one|1)|previous(?:\s+(?:one|1))?|the\s+(?:last|previous)\s+(?:one|1))(?:\s+please)?[.!?]*$/g, { kind: 'step', dir: 'prev', unit: 'verse', deferInterim: true }],
   // Repeat the currently displayed passage; this is not a previous-verse cue.
   [/^(?:(?:okay|ok|alright|right|now|please)\s+)*(?:read|show|repeat)\s+(?:that|it|this|the\s+verse)\s+again(?:\s+please)?[.!?]*$/g, { kind: 'repeat', deferInterim: true }],
   [/^(?:(?:okay|ok|alright|right|now|please)\s+)*(?:(?:can|could|would)\s+you\s+)?repeat\s+(?:that|this|it|the\s+(?:verse|passage|scripture)|that\s+(?:verse|passage|scripture))(?:\s+(?:again|for\s+us|please))*[.!?]*$/g, { kind: 'repeat', deferInterim: true }],
@@ -130,7 +139,7 @@ const CUES = [
   [/\b(?:chapters?\s+(\d{1,3})\s*(?:,|and)?\s*)?(?:verses?|versus|vs)\s+(\d{1,3})(?:\s*(?:to|through|thru|till|until|and|-|–)\s*(?:verses?\s+)?(\d{1,3}))?\b/g, 'goto'],
   // Reversed word order and number-only destinations: "take me to the 17th verse",
   // "go to verse 17", "go to 17". The latter must be at the end of the utterance.
-  [/\b(?:go|take|move|jump)\s+(?:(?:me|us)\s+)?to\s+(?:the\s+)?(\d{1,3})\s+verses?\b/g, 'goto_reversed'],
+  [/\b(?:go|take|move|jump|skip|turn)\s+(?:(?:me|us)\s+)?(?:back\s+|down\s+|forward\s+)?to\s+(?:the\s+)?(\d{1,3})\s+verses?\b/g, 'goto_reversed'],
   [/\b(?:go|take|move|jump)\s+(?:(?:me|us)\s+)?to\s+(?:the\s+)?(?:verse\s+)?(\d{1,3})\s*$/g, 'goto_number'],
 ];
 
@@ -156,9 +165,64 @@ function forms(text) {
   }
   return out;
 }
+
+// A command at the end of a longer sentence. Live captions carry no
+// punctuation, so what the preacher read and the instruction after it arrive
+// as one: "...but have everlasting life next verse". Only wordings that are an
+// instruction in themselves count: bare "next verse", or a verb of moving or
+// reading before it. "As we see in the next verse", "he referenced the
+// previous verse" and "the next verse" on its own stay ordinary preaching.
+const MOVE = "(?:(?:go|move|jump|turn|skip|proceed|advance|continue)(?:\\s+(?:on|back|forward|over))?\\s+to|(?:take|bring)\\s+(?:us|me|it)(?:\\s+back)?\\s+to|read|show|give)(?:\\s+(?:us|me))?\\s+(?:the\\s+)?";
+const TAILS = [
+  [new RegExp(`(?:^|\\s)(${MOVE})?(?:next|following)\\s+verse(?:\\s+please)?[.!?]*$`), { kind: 'step', dir: 'next', unit: 'verse' }],
+  [new RegExp(`(?:^|\\s)(${MOVE})?(?:previous|preceding|prior)\\s+verse(?:\\s+please)?[.!?]*$`), { kind: 'step', dir: 'prev', unit: 'verse' }],
+  [new RegExp(`(?:^|\\s)(${MOVE})?(?:next|following)\\s+chapter(?:\\s+please)?[.!?]*$`), { kind: 'step', dir: 'next', unit: 'chapter' }],
+  [new RegExp(`(?:^|\\s)(${MOVE})?(?:previous|preceding|prior)\\s+chapter(?:\\s+please)?[.!?]*$`), { kind: 'step', dir: 'prev', unit: 'chapter' }],
+  [/(?:^|\s)(go|step|move)\s+back\s+(?:a|one|1)\s+verse(?:\s+please)?[.!?]*$/, { kind: 'step', dir: 'prev', unit: 'verse' }],
+];
+// Said about the verse, not to the screen: "in the next verse", "see our
+// previous verse", "don't go to the next verse", "before we go to the next verse"
+const ABOUT = /\b(?:the|a|an|this|that|his|her|our|your|my|their|its|in|from|of|at|by|with|about|until|till|before|after|every|each|very|and)$/;
+const NOT_NOW = /\b(?:not|never|don't|dont|do not|before|until|till|when|if|after|once|to|will|would|could|should|did|i'll|we'll|gonna|cannot|can't)\s+(?:(?:we|you|i|he|they|she)\s+)?(?:\w+\s+)?$/;
+const ASKED = /\b(?:want|like)\s+(?:us|you|me)\s+to\s*$|\b(?:let me|let us|let's|can we|can you|could you|shall we)\s*$/;
+const justTalk = (before, asked) => asked ? NOT_NOW.test(before + ' ') && !ASKED.test(before) : ABOUT.test(before) || NOT_NOW.test(before + ' ');
+function tailCue(t) {
+  for (const [re, what] of TAILS) {
+    const m = re.exec(t);
+    if (!m) continue;
+    const before = t.slice(0, m.index).trim();
+    if (!before) continue;                            // the whole utterance: CUES decides
+    if (justTalk(before, m[1])) return null;
+    return { ...what, tail: true, end: t.length, atEnd: true };
+  }
+  return null;
+}
+
+// How many times this instruction has been given in the sentence so far. One
+// caption sentence can run on for a minute ("next verse", the verse read
+// aloud, "next verse" again): the page acts once per time it was said, however
+// often the growing sentence is checked.
+// other: how many times the opposite one was ("previous verse, next verse, ...").
+function count(text, command, other) {
+  if (!command || command.kind !== 'step') return 1;
+  const t = normaliseCueText(text);
+  const unit = command.unit === 'chapter' ? 'chapters?' : 'verses?';
+  const named = (command.dir === 'next') !== Boolean(other) ? `(?:next|following)\\s+(?:scripture\\s+)?${unit}|${unit}\\s+after` : `(?:previous|preceding|prior)\\s+${unit}|${unit}\\s+before|back\\s+(?:a|one|1)\\s+${unit}`;
+  let n = 0;
+  for (const m of t.matchAll(new RegExp(`(?:^|\\s)(${MOVE})?(?:${named})\\b`, 'g'))) if (!justTalk(t.slice(0, m.index).trim(), m[1])) n++;
+  return other ? n : Math.max(1, n);
+}
+
 function cue(text, opts = {}) {
   const candidates = forms(text);
-  for (const f of candidates) { const found = cueIn(f); if (found) return found; }
+  for (const f of candidates) {
+    const found = cueIn(f);
+    // "and the next verse ..." may go on "... says"; "next verse" is said to the screen
+    if (found && found.kind === 'step' && /^(?:(?:and|so|now|then|okay|ok)\s+)*the\s+(?:next|following|previous|preceding|prior)\b/.test(f)) found.deferInterim = true;
+    if (found) return found;
+  }
+  const atTail = tailCue(candidates[0]);
+  if (atTail) return atTail;
   if (!opts.edition) return null;
   for (const f of candidates) {
     const bare = f.replace(/[.!?]+$/, '').replace(EDITION_TAIL, '');
@@ -177,6 +241,7 @@ function cueIn(t) {
       if (what === 'goto' || what === 'goto_reversed' || what === 'goto_number') {
         const verse = parseInt(what === 'goto' ? m[2] : m[1]);
         if (!verse) continue;
+        if (/\b(?:not|never|don't|isn't|wasn't)\s+(?:(?!verses?\b|\d)\w+\s+){0,2}$/.test(t.slice(0, m.index))) continue;   // "not verse 8"
         const verseEnd = what === 'goto' && m[3] ? parseInt(m[3]) : undefined;
         const chapter = what === 'goto' && m[1] ? parseInt(m[1]) : undefined;
         // "go to 17" is intentionally accepted only as a completed utterance.
@@ -234,4 +299,12 @@ function nearest(book, chapter, verse, limit = 3) {
   return out.slice(0, limit);
 }
 
-module.exports = { step, cue, resolve, nearest, _reset: () => { chapters = null; } };
+// Could this verse number, the last thing heard so far, still turn into another
+// verse of the chapter? "2" → "28", "twenty" → "twenty eight", "eight" →
+// "eighteen". When it could not (verse 31 of 39), there is nothing to wait for.
+function mayGrow(n, book, chapter) {
+  const max = (allChapters().find(x => x.book === book && x.chapter === chapter) || {}).max_verse || 0;
+  return n * 10 <= max || (n >= 20 && n % 10 === 0 && n + 1 <= max) || (n >= 3 && n <= 9 && n + 10 <= max);
+}
+
+module.exports = { mayGrow, step, cue, count, resolve, nearest, _reset: () => { chapters = null; } };

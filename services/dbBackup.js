@@ -128,6 +128,8 @@ function afterReopen() {
   try { require('./navigation')._reset(); } catch (e) {}
   try { require('./quoteMatch').invalidateAllTranslations(); } catch (e) {}
   bibleDb.invalidateTranslations();
+  // the restored text gets its own search indexes, in the background
+  try { require('./quoteMatch').warmUp(); require('./verseFinder').warmUp(); } catch (e) {}
 }
 
 // Returns { restored, safetyBackup, verses } or throws with the reason.

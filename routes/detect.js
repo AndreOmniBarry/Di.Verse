@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const { parse, looksLikeReference: parserLooks, danglingBook, normaliseNumbers } = require('../services/parser');
+const { storyCard } = require('../services/scriptureSearch');
+const { parse, scan, looksLikeReference: parserLooks, danglingBook, normaliseNumbers } = require('../services/parser');
 const attention = require('../services/attention');
 const intent = require('../services/intent');
 const latency = require('../services/latency');
@@ -8,13 +9,18 @@ const stories = require('../services/stories');
 const diag = require('../services/diagnostics');
 const { detectScripture } = require('../services/claude');
 const { validateReference, normaliseBook } = require('../services/validation');
-const { getPassage } = require('../services/bibleDb');
+const { getPassage, localVerse } = require('../services/bibleDb');
 const quotes = require('../services/quoteMatch');
 const navigation = require('../services/navigation');
 const reading = require('../services/reading');
 const finder = require('../services/verseFinder');
+const bible = require('../services/bibleScan');
+const confidence = require('../services/confidence');
 finder.warmUp();
 quotes.warmUp();
+// The names of every installed edition are compiled the first time anything is
+// read; done now, the first reference of the day does not pay for it
+try { parse('John 3:16'); } catch (e) { /* no Bible yet */ }
 
 const SCRIPTURE_CUE = /\b(verses?|chapters?|book of|bible|scriptures?|it is written|the word says|says|saith|said|psalms?|gospel|epistle|prophet|apostle|amplified|translation|version)\b/i;
 const AI_MIN_GAP_MS = 3000;
@@ -55,12 +61,26 @@ router.post('/detect/reset', (req, res) => {
   res.json({ ok: true });
 });
 
+// The verse in the edition it was asked for in, and in the two most people quote
+const wordings = v => [v.text, ...['KJV', 'BSB'].map(code => (localVerse(v.book, v.chapter, v.verse, code) || {}).text)];
+
+// "1st John 1:2" may have been 2 or 3 John: the same place in each book of the name
+const namesakes = r => {
+  const bare = String(normaliseBook(r.book) || r.book).replace(/^[1-3] /, '');
+  return ['', '1 ', '2 ', '3 '].map(n => localVerse(n + bare, r.chapter, r.verse, 'KJV')).filter(Boolean);
+};
+
 router.post('/detect', async (req, res) => {
   // fast: parser + quote matching only (used on live words while the
   // preacher is still talking); the AI layer runs on finished sentences
   // current: the verse on screen, for the preacher's cues ("next verse",
   // "take it back", "verse 17"); interim: words still being spoken
+  // said: with interim words, the whole sentence so far. text is only its
+  // newest words (the rest was checked already); stories and quotations are
+  // often longer than that and are looked for in more of it.
   const { text, context = '', activeTranslation = 'KJV', fast = false, interim = false } = req.body;
+  const sentence = interim && typeof req.body.said === 'string' && req.body.said.length >= String(text || '').length ? req.body.said.slice(-2000) : String(text || '');
+  const lately = interim ? sentence.split(/\s+/).slice(-40).join(' ') : sentence;
   if (!text || text.trim().length < 3) return res.json({ type: 'none' });
 
   // Recognition providers can finish out of order. Use when the audio was
@@ -83,11 +103,21 @@ router.post('/detect', async (req, res) => {
   // mentioned): see services/intent.js. retract: references this speech
   // rejects, so the operator can drop them from the queue.
   // If the classification itself fails, fail closed: nothing retracted, and
-  // markers set so nothing qualifies for auto-push
+  // markers set so nothing qualifies for the screen
   let said;
   try { said = intent.classify(text); } catch (e) { said = { refs: [], anaphoric: null, markers: true }; console.error('[Intent]', e.message); }
   const finalSpeech = !interim && !req.body.ai;
   let retract = [];
+  // Words still arriving: what has been said since the last reference, and
+  // whether the sentence so far names anything else or takes something back
+  let before = [], after = null, soFar = said, aside = true;
+  try {
+    const heard = scan(sentence);
+    const last = heard.refs[heard.refs.length - 1];
+    if (last) { before = heard.tokens.slice(0, last.start); after = heard.tokens.slice(last.end); }
+    aside = last ? confidence.aside(before, after) : confidence.otherThing(heard.tokens);
+    if (interim) soFar = intent.classify(sentence);
+  } catch (e) { soFar = { refs: [], anaphoric: null, markers: true }; }
   const answer = result => {
     // Nothing heard before a rejection may bring the rejected verse back
     // (a slow Whisper result for earlier words), whatever layer found it
@@ -100,9 +130,6 @@ router.post('/detect', async (req, res) => {
     if (result.candidates) { result.candidates = result.candidates.filter(c => !rejected(c)); if (!result.candidates.length) { delete result.candidates; if (result.type === 'implicit') result = { type: 'none' }; } }
     if (retract.length && finalSpeech) result.retract = retract;
     if (result.type === 'explicit' && !result.intent) result.intent = 'inferred';
-    // There is no auto-push: every detection (explicit, implied, story, AI) is
-    // prepared for the operator's review queue and only an explicit operator
-    // action projects it. No eligibility flag is sent to the Operator page.
     // Keep an older, independently understood reference available to the
     // operator's queue, but never let it mutate cross-utterance context. The
     // Operator's heardAt screen guard will prevent it replacing newer content.
@@ -113,6 +140,20 @@ router.post('/detect', async (req, res) => {
     if (result.type === 'explicit' && result.intent === 'cited' && result.verseData && contextIsCurrent) {
       attention.noteCited([result.verseData, ...(result.also || [])].filter(d => d.book), heardAt);
     }
+    // How sure this is, and so what may be done with it (services/confidence.js)
+    result.tier = confidence.grade(result, { ai: Boolean(req.body.ai), current: !result.stale && attention.isCurrent(heardAt), final: finalSpeech,
+      settled: interim && soFar.refs.length === 1 && Boolean(after) && confidence.settled(after), markers: said.markers || soFar.markers, retracted: retract.length > 0, aside,
+      asked: Boolean(result.type === 'explicit' && after && result.verseData) && confidence.asked(before, after, wordings(result.verseData)) });
+    // The last word so far is the reference's own number: "John 3:1" may yet
+    // become "John 3:16". The page waits a moment before preparing it.
+    if (interim && result.type === 'explicit' && result.source === 'parser' && after && !after.length) result.unsettled = true;
+    // "next verse" may go on "... of the song", and a spoken instruction that
+    // is not clear yet may become so: the end of the sentence decides.
+    if (interim && result.type === 'navigate') {
+      if (result.tier !== 'project') result.unsettled = true;
+      else if (result.command.kind === 'step' && /\b(?:verse|chapter)$/i.test(sentence.trim())) { result.unsettled = true; result.brief = true; }   // a moment for "of"
+    }
+    if (result.tier === 'low') result = { type: 'none', tier: 'low' };
     try {
       const finished = !interim && !req.body.ai && req.body.via;
       if (finished) diag.record('heard', { text: String(text).slice(0, 300), via: req.body.via, words: String(text).trim().split(/\s+/).length });
@@ -124,13 +165,13 @@ router.post('/detect', async (req, res) => {
       // page sends that moment's audio to Whisper again, with Bible vocabulary
       if (!req.body.ai && (result.source === 'nearest' || (result.type === 'none' && (dangling || (finished && parserLooks(text)))))) result.listenAgain = true;
       // A Bible story being told ("remember Abraham sacrificing Isaac?"): its
-      // reference is offered to the operator. Finished sentences only, never
-      // while a passage is being read, each story once in 3 minutes.
-      if (finished && result.type !== 'reading') {
+      // reference is offered to the operator, as soon as enough of it has been
+      // said. Never while a passage is being read, each story once in 3 minutes.
+      if ((finished || interim) && result.type !== 'reading') {
         // Stories are suggestions from NEW speech only. Prior context may
         // explain a sentence, but must not independently trigger another card.
-        const told = stories.fresh(stories.match(text, context));
-        if (told.length) result.stories = told.map(st => ({ title: st.title, reference: stories.display(st), book: st.book, chapter: st.chapter, verse: st.verse, endChapter: st.endChapter, endVerse: st.endVerse }));
+        const told = stories.fresh(stories.match(lately, context));
+        if (told.length) result.stories = told.map(storyCard);
       }
     } catch (e) {}
     return res.json(result);
@@ -191,7 +232,7 @@ router.post('/detect', async (req, res) => {
           const verseData = await getPassage(v.normalised || waiting, ch, vs, ve, activeTranslation, { live: true });
           if (verseData) {
             console.log(`[Parser] ${verseData.reference} — joined with "${waiting}" said just before`);
-            // both parts were said outright (book, then numbers): as sure as a named reference, so it clears auto-push (0.93)
+            // both parts were said outright (book, then numbers): as sure as a named reference, so it may be shown (0.93)
             return answer({ type: 'explicit', verseData, confidence: 0.94, source: 'parser', intent: 'assembled', notice: `${waiting} (said just before) + ${ch}:${vs} → ${verseData.reference}` });
           }
         }
@@ -208,12 +249,13 @@ router.post('/detect', async (req, res) => {
     const switchTo = parsed && parsed.translationOnly ? parsed.translation : null;
     if ((!parsed || switchTo) && current && current.book) {
       const command = navigation.cue(text, { edition: Boolean(switchTo) });
-      // "verse 1…" while still speaking may become "verse 16": wait for the
-      // next word or the end of the sentence before jumping to a number.
+      // "verse 1…" while still speaking may become "verse 16": the page waits a
+      // word, or for the end of the sentence, before jumping to a number that
+      // could still be another one in this chapter (unsettled).
       // Short cues ("next", "go to 17", "read that again") only count once the
       // sentence is finished: while still being spoken they may grow into
       // ordinary preaching ("next week", "go to 17 different churches").
-      if (command && !(interim && (command.deferInterim || (command.kind === 'goto' && command.atEnd)))) {
+      if (command && !(interim && command.deferInterim)) {
         const target = navigation.resolve(command, { ...current, book: normaliseBook(current.book) || current.book });
         if (target) {
           const verseData = await getPassage(target.book, target.chapter, target.verse, target.verseEnd, switchTo || current.translation || activeTranslation, { live: true });
@@ -222,23 +264,50 @@ router.post('/detect', async (req, res) => {
           const stoodIn = switchTo && verseData && (verseData.fallback || String(verseData.translation).split('/')[0] !== switchTo);
           if (verseData && !stoodIn) {
             console.log(`[Cue] ${command.kind === 'step' ? command.dir + ' ' + command.unit : command.kind === 'repeat' ? 'repeat current passage' : 'verse ' + command.verse} → ${verseData.reference}${switchTo ? ' in ' + switchTo : ''}`);
-            return answer({ type: 'navigate', command: { kind: command.kind, dir: command.dir, unit: command.unit, verse: command.verse, chapter: command.chapter }, verseData, confidence: 0.95, source: 'cue',
+            return answer({ type: 'navigate', command: { kind: command.kind, dir: command.dir, unit: command.unit, verse: command.verse, chapter: command.chapter, soft: command.soft, times: navigation.count(sentence, command), ...(command.kind === 'step' ? { other: navigation.count(sentence, command, true) } : {}) }, verseData, confidence: 0.95, source: 'cue',
+              ...(interim && command.kind === 'goto' && command.atEnd && navigation.mayGrow(command.verseEnd || command.verse, target.book, target.chapter) ? { unsettled: true } : {}),
               ...(switchTo ? { new_translation: switchTo } : {}) });
           }
         }
       }
     }
 
+    // ── LAYER 1b': reading through the passage on screen ──
+    // While it's being read aloud nothing else may replace it (its words
+    // also appear in parallel passages); when the reading moves into the next
+    // verse, the screen follows.
+    if (!parsed && onScreen && onScreen.book) {
+      const rel = reading.relation(text, { ...onScreen, book: normaliseBook(onScreen.book) || onScreen.book });
+      if (rel.state === 'next' && req.body.cues !== false && !req.body.ai) {
+        const verseData = await getPassage(rel.next.book, rel.next.chapter, rel.next.verse, undefined, onScreen.translation || activeTranslation, { live: true });
+        if (verseData) {
+          console.log(`[Reading] moved on to ${verseData.reference}`);
+          return answer({ type: 'navigate', command: { kind: 'step', dir: 'next', unit: 'verse', follow: true }, verseData, confidence: 0.95, source: 'reading' });
+        }
+      }
+      if (rel.state === 'current' || rel.state === 'next') return answer({ type: 'reading', reference: `${onScreen.book} ${onScreen.chapter}:${onScreen.verse}` });
+    }
+
     // ── LAYER 1b: quoted KJV words — offline, a few milliseconds ──
-    let quoted = quotes.match(text);
+    // Nothing waits for an index to be built. In the first seconds after a
+    // first start a named verse goes on without one, checked only against its
+    // namesakes (1, 2 and 3 John); anything else is looked for in the Bible itself.
+    const gone = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) gone.abort(); });   // newer words are already on their way
+    const exists = parsed && !parsed.translationOnly && validateReference(parsed.book, parsed.chapter, parsed.verse).valid;
+    const words = quotes.isReady() && finder.isReady() || (parsed && (exists || parsed.translationOnly))
+      ? { match: quotes.match, find: finder.find }
+      : await bible.reader(context + ' ' + sentence, { signal: gone.signal });
+    if (gone.signal.aborted) return;
+    let quoted = exists && !quotes.isReady() ? quotes.matchAmong(text, namesakes(parsed)) : words.match(parsed ? text : lately);
     // A quote that runs across the end of the last sentence into this one:
     // match the two together, ignoring anything the last sentence matched
     // alone. Helped by earlier words, it's only ever a suggestion (never
     // strong): old words must not put a verse on screen.
     if (!quoted.length && context) {
       const tail = String(context).split(/\s+/).slice(-25).join(' ');
-      const before = quotes.match(tail).map(q => q.book + q.chapter + ':' + q.verse);
-      quoted = quotes.match(tail + ' ' + text).filter(q => !before.includes(q.book + q.chapter + ':' + q.verse)).map(q => ({ ...q, strong: false }));
+      const before = words.match(tail).map(q => q.book + q.chapter + ':' + q.verse);
+      quoted = words.match(tail + ' ' + text).filter(q => !before.includes(q.book + q.chapter + ':' + q.verse)).map(q => ({ ...q, strong: false }));
     }
     const quoteTranslation = (parsed && parsed.translation) || activeTranslation;
 
@@ -286,7 +355,7 @@ router.post('/detect', async (req, res) => {
         // only words said right around the reference count (the start of a
         // long caption sentence may hold an earlier quote)
         const around = String(text).split(/\s+/).slice(-20).join(' ');
-        const strongQuote = quotes.match(around).find(q => q.strong);
+        const strongQuote = words.match(around).find(q => q.strong);
         if (strongQuote) {
           const verseData = await getPassage(strongQuote.book, strongQuote.chapter, strongQuote.verse, undefined, translation, { live: true });
           if (verseData) {
@@ -342,22 +411,6 @@ router.post('/detect', async (req, res) => {
         candidates: offers.length ? offers : undefined, also: also.length ? also : undefined });
     }
 
-    // ── LAYER 1b': reading through the passage on screen ──
-    // While it's being read aloud nothing else may replace it (its words
-    // also appear in parallel passages); when the reading moves into the next
-    // verse, the screen follows.
-    if (onScreen && onScreen.book) {
-      const rel = reading.relation(text, { ...onScreen, book: normaliseBook(onScreen.book) || onScreen.book });
-      if (rel.state === 'next' && req.body.cues !== false && !req.body.ai) {
-        const verseData = await getPassage(rel.next.book, rel.next.chapter, rel.next.verse, undefined, onScreen.translation || activeTranslation, { live: true });
-        if (verseData) {
-          console.log(`[Reading] moved on to ${verseData.reference}`);
-          return answer({ type: 'navigate', command: { kind: 'step', dir: 'next', unit: 'verse', follow: true }, verseData, confidence: 0.95, source: 'reading' });
-        }
-      }
-      if (rel.state === 'current' || rel.state === 'next') return answer({ type: 'reading', reference: `${onScreen.book} ${onScreen.chapter}:${onScreen.verse}` });
-    }
-
     // A clearly quoted verse: show it like a named reference
     if (quoted.length && quoted[0].strong) {
       const q = quoted[0];
@@ -394,17 +447,24 @@ router.post('/detect', async (req, res) => {
 
     // ── LAYER 1c: the verse being talked about, from its telling words —
     // paraphrased, or misheard by speech-to-text ("Isaac sold in that land")
-    // — offline. Not on words still being spoken (they change).
+    // — offline. On words still being spoken it is a suggestion at most.
     let found = [];
-    if (!interim) {
+    if (interim) {
+      const spoken = words.find(lately.split(/\s+/).slice(-24).join(' '), 5);
+      const [a, b] = spoken;
+      // clearly ahead, and enough said that the next words won't change it
+      if (finder.judge(spoken) && a.words >= 4 && a.confidence >= 0.8 && (!b || a.score >= b.score * 1.2)) {
+        return answer({ type: 'implicit', candidates: [{ book: a.book, chapter: a.chapter, verse: a.verse, confidence: Math.min(0.8, a.confidence) }], source: 'finder' });
+      }
+    } else {
       // Only NEW speech can originate a verse suggestion. Context is sent
       // to the AI below for interpretation, but a previously handled sentence
       // must not ground a fresh implicit queue card by itself.
-      found = finder.find(text, 20);
+      found = words.find(text, 20);
       let verdict = finder.judge(found);
       // strong (shown on its own) only when the current words alone say so —
       // the earlier sentence may be about a verse that's already been shown
-      if (verdict === 'strong' && finder.judge(finder.find(text, 5)) !== 'strong') verdict = 'suggest';
+      if (verdict === 'strong' && finder.judge(words.find(text, 5)) !== 'strong') verdict = 'suggest';
       if (verdict === 'strong') {
         const f = found[0];
         const verseData = await getPassage(f.book, f.chapter, f.verse, undefined, quoteTranslation, { live: true });
@@ -427,7 +487,7 @@ router.post('/detect', async (req, res) => {
       }
     }
 
-    if (fast) return answer({ type: 'none' });
+    if (fast || interim) return answer({ type: 'none' });
 
     // ── LAYER 2 budget: free AI tiers have daily limits, and a long service
     // has thousands of sentences. Only sentences that sound like they involve
@@ -439,7 +499,7 @@ router.post('/detect', async (req, res) => {
     if (Date.now() - lastAiCheck < (req.body.ai ? 2000 : AI_MIN_GAP_MS)) return answer({ type: 'none' });
     lastAiCheck = Date.now();
 
-    // ── LAYER 2: Claude — implicit quotes, ambiguous speech, hard cases ──
+    // ── LAYER 2: Groq-first AI — implicit quotes, ambiguous speech, hard cases ──
     // The local word search's best guesses go along as hints: the AI then
     // confirms a real verse instead of recalling one from memory
     const hints = found.slice(0, 5).map(f => {
@@ -450,7 +510,7 @@ router.post('/detect', async (req, res) => {
     let aiTimer;
     const deadline = new Promise(resolve => { aiTimer = setTimeout(() => resolve({ type: 'none', timedOut: true }), AI_DEADLINE_MS()); });
     let detection = await Promise.race([
-      detectScripture(text, context, activeTranslation, hints).catch(err => ({ type: 'none', error: 'AI detection failed: ' + err.message })),
+      detectScripture(text, context, activeTranslation, hints, { timeoutMs: Math.max(500, Math.min(12000, AI_DEADLINE_MS() - 500)) }).catch(err => ({ type: 'none', error: 'AI detection failed: ' + err.message })),
       deadline,
     ]);
     clearTimeout(aiTimer);

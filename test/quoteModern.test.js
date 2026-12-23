@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const quotes = require('../services/quoteMatch');
 
+test.before(() => quotes.ready());
 const ref = r => r && r.book + ' ' + r.chapter + ':' + r.verse;
 
 test('quotes in modern wording still find the verse', () => {

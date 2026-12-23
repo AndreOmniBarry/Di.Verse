@@ -1,8 +1,8 @@
 'use strict';
 
 // P1 AI reliability: the AI detection layer is bounded and fails closed.
-// A local fake stands in for the Anthropic API (ANTHROPIC_BASE_URL); it hangs
-// or answers on cue, so no key or network is used. Checks:
+// A local fake stands in for the primary Groq API; it hangs or answers on cue,
+// so no key or network is used. Checks:
 //  · a provider that never answers: the request ends at the deadline with
 //    nothing shown, and an explicit "timed out" error for the operator;
 //  · a named reference never waits for the AI (answered by the parser first);
@@ -44,14 +44,19 @@ function answerFor(body) {
 test.before(async () => {
   const fakePort = await freePort();
   fake = http.createServer((req, res) => {
+    if (req.method !== 'POST' || !req.url.endsWith('/chat/completions')) {
+      res.writeHead(404); res.end(); return;
+    }
     let body = '';
     req.on('data', c => { body += c; });
     req.on('end', () => {
       const a = answerFor(body);
-      if (!a) return;   // never answers
+      if (!a) return;   // never answers — exercises the primary Groq timeout
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-haiku-4-5', stop_reason: 'end_turn',
-        content: [{ type: 'text', text: JSON.stringify(a) }], usage: { input_tokens: 1, output_tokens: 1 } }));
+      res.end(JSON.stringify({
+        id: 'chatcmpl_test', object: 'chat.completion', created: 0, model: 'test-model',
+        choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(a) } }]
+      }));
     });
   });
   await new Promise(r => fake.listen(fakePort, '127.0.0.1', r));
@@ -65,8 +70,9 @@ test.before(async () => {
   if (copy.status !== 0) throw new Error('Could not copy the test database: ' + (copy.stderr || copy.stdout));
   server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: { ...process.env, PORT: String(port), DIVERSE_DATA: serverData, DIVERSE_NO_BROWSER: '1', DIVERSE_STATE_FILE: path.join(serverData, 'state.json'),
-      ANTHROPIC_API_KEY: 'test-key-not-real', ANTHROPIC_BASE_URL: 'http://127.0.0.1:' + fakePort, DIVERSE_AI_TIMEOUT_MS: String(DEADLINE_MS),
-      OPENAI_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '', APIBIBLE_KEY: '', VMIX_URL: '' },
+      NODE_ENV: 'test', GROQ_API_KEY: 'test-key-not-real', GROQ_DETECT_MODEL: 'test-model',
+      GROQ_DETECT_BASE_URL: 'http://127.0.0.1:' + fakePort + '/v1', DIVERSE_AI_TIMEOUT_MS: String(DEADLINE_MS),
+      ANTHROPIC_API_KEY: '', OPENAI_API_KEY: '', GEMINI_API_KEY: '', APIBIBLE_KEY: '', VMIX_URL: '' },
     stdio: 'pipe',
   });
   for (let i = 0; i < 300; i++) {
@@ -102,7 +108,7 @@ test('a provider that never answers: the request ends at the deadline, nothing s
   assert.equal(body.verseData, undefined);
   assert.equal(body.candidates, undefined, 'no weak local hint is promoted when the AI fails');
   assert.match(String(body.error), /timed out/i, JSON.stringify(body));
-  assert.ok(ms >= DEADLINE_MS - 100 && ms < DEADLINE_MS + 2500, 'answered at the deadline, not minutes later: ' + ms + ' ms');
+  assert.ok(ms >= DEADLINE_MS - 800 && ms < DEADLINE_MS + 2500, 'provider bounded itself before the outer route deadline: ' + ms + ' ms');
 });
 
 test('a named reference never waits for the AI, even while the provider hangs', async () => {

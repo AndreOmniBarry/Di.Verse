@@ -118,7 +118,13 @@ test('server boots without an OpenAI key and explains why listening is off', asy
 test('push forwards theme and font size to the projection screen', async () => {
   const ws = new WebSocket(`ws://localhost:${PORT}?type=projection`);
   await new Promise(r => ws.on('open', r));
-  const got = new Promise(r => ws.on('message', m => r(JSON.parse(m))));
+  // A projection receives its current state immediately on connect. When
+  // there is no saved passage that first message is CLEAR; wait for the actual
+  // verse push rather than assuming the first WebSocket message is the push.
+  const got = new Promise(r => ws.on('message', m => {
+    const payload = JSON.parse(m);
+    if (payload.action === 'SHOW_VERSE') r(payload);
+  }));
   await fetch(base + '/api/push', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'SHOW_VERSE', verse: { reference: 'John 3:16', text: 'x', translation: 'KJV' }, theme: { bg: 'red' }, fontSize: 4 })
@@ -441,9 +447,11 @@ test('the preacher says "next verse" / "verse 17" while a verse is on screen', a
   assert.strictEqual(d.verseData.reference, 'Romans 8:27');
   d = await detect({ text: 'look at verse 31', current, fast: true });
   assert.strictEqual(d.verseData.reference, 'Romans 8:31');
-  // still being spoken: "verse 3" may become "verse 31", so wait
+  // still being spoken: "verse 3" may become "verse 31", so the page is told to wait
   d = await detect({ text: 'look at verse 3', current, fast: true, interim: true });
-  assert.notStrictEqual(d.type, 'navigate');
+  assert.strictEqual(d.unsettled, true);
+  d = await detect({ text: 'look at verse 3 with me', current, fast: true, interim: true });
+  assert.strictEqual(d.unsettled, undefined);
   // nothing on screen: no cue
   d = await detect({ text: 'the next verse says', fast: true });
   assert.notStrictEqual(d.type, 'navigate');

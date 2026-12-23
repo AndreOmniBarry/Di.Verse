@@ -5,6 +5,7 @@ const path = require('path');
 
 const seeded = fs.existsSync(path.join(__dirname, '../db/bible.db'));
 const quotes = require('../services/quoteMatch');
+test.before(() => quotes.ready());
 const ref = m => m.length ? `${m[0].book} ${m[0].chapter}:${m[0].verse}${m[0].strong ? '' : ' (suggest)'}` : null;
 
 test('quoted verses are recognised without a reference', { skip: !seeded && 'run npm run seed first' }, () => {
@@ -21,7 +22,7 @@ test('ordinary speech and stock phrases are not matched', { skip: !seeded && 'ru
   assert.strictEqual(ref(quotes.match('I wish above all tales that that may prosper and be in helps')), null);
 });
 
-test('manual phrase matching checks exact words in the selected installed translation', { skip: !seeded && 'run npm run seed first' }, () => {
+test('manual phrase matching checks exact words in the selected installed translation', { skip: !seeded && 'run npm run seed first' }, async () => {
   const db = require('../services/bibleDb').getDb();
   db.prepare("DELETE FROM verses WHERE translation = 'ZZSEARCH'").run();
   const insert = db.prepare('INSERT INTO verses (translation, book, book_num, chapter, verse, text, source) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -29,38 +30,38 @@ test('manual phrase matching checks exact words in the selected installed transl
   insert.run('ZZSEARCH', 'Ezekiel', 26, 37, 3, 'Son of man, can these bones live?', 'qa_fixture');
   quotes.invalidateTranslation('ZZSEARCH');
   try {
-    const anxious = quotes.matchInTranslation('BE, anxious for nothing!', 'ZZSEARCH');
+    const anxious = await quotes.matchInTranslation('BE, anxious for nothing!', 'ZZSEARCH');
     assert.deepStrictEqual(anxious.map(r => r.reference), ['Philippians 4:6']);
     assert.strictEqual(anxious[0].translation, 'ZZSEARCH');
     assert.strictEqual(anxious[0].text, 'Be anxious for nothing, but in everything by prayer and supplication.',
       'return the publisher/imported text with its original punctuation');
-    const bones = quotes.matchInTranslation('Can these bones live?', 'ZZSEARCH');
+    const bones = await quotes.matchInTranslation('Can these bones live?', 'ZZSEARCH');
     assert.deepStrictEqual(bones.map(r => r.reference), ['Ezekiel 37:3']);
     assert.strictEqual(bones[0].text, 'Son of man, can these bones live?');
-    assert.deepStrictEqual(quotes.matchInTranslation('nothing for anxious be', 'ZZSEARCH'), [], 'word order must remain exact');
+    assert.deepStrictEqual(await quotes.matchInTranslation('nothing for anxious be', 'ZZSEARCH'), [], 'word order must remain exact');
 
     // AI cache rows are not edition text and must never be considered an exact
     // match, even when their wording happens to match the query perfectly.
     insert.run('ZZSEARCH', 'Genesis', 1, 1, 1, 'A synthetic AI-only phrase for exclusion testing.', 'ai_generated');
     quotes.invalidateTranslation('ZZSEARCH');
-    assert.deepStrictEqual(quotes.matchInTranslation('A synthetic AI-only phrase', 'ZZSEARCH'), []);
+    assert.deepStrictEqual(await quotes.matchInTranslation('A synthetic AI-only phrase', 'ZZSEARCH'), []);
   } finally {
     db.prepare("DELETE FROM verses WHERE translation = 'ZZSEARCH'").run();
     quotes.invalidateTranslation('ZZSEARCH');
   }
 });
 
-test('selected-edition exact phrase search reports cold and warm timings', { skip: !seeded && 'run npm run seed first' }, () => {
+test('selected-edition exact phrase search reports cold and warm timings', { skip: !seeded && 'run npm run seed first' }, async () => {
   const { performance } = require('node:perf_hooks');
   quotes.invalidateTranslation('KJV');
   const coldStart = performance.now();
-  const cold = quotes.matchInTranslation('The LORD is my shepherd', 'KJV');
+  const cold = await quotes.matchInTranslation('The LORD is my shepherd', 'KJV');
   const coldMs = performance.now() - coldStart;
   assert.ok(cold.some(r => r.reference === 'Psalms 23:1'), JSON.stringify(cold));
 
   const warmStart = performance.now();
   for (let i = 0; i < 100; i++) {
-    const result = quotes.matchInTranslation('The LORD is my shepherd', 'KJV');
+    const result = await quotes.matchInTranslation('The LORD is my shepherd', 'KJV');
     assert.ok(result.some(r => r.reference === 'Psalms 23:1'));
   }
   const warm100Ms = performance.now() - warmStart;
