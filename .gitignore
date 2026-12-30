@@ -5,6 +5,7 @@ db/*.db-shm
 db/*.db-wal
 .DS_Store
 db/screen-state.json
+db/startup.json
 dist/
 logs/
 cache/

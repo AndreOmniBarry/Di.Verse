@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { getPassage, listTranslations, localTranslations, getDb, getBookNum, hasLocalText } = require('../services/bibleDb');
-const { validateReference, normaliseBook } = require('../services/validation');
+const { validateReference, normaliseBook, closestBooks } = require('../services/validation');
 const { step } = require('../services/navigation');
 const latency = require('../services/latency');
 
@@ -102,7 +102,8 @@ router.get('/verse', async (req, res) => {
     // the closest real verses, so the operator can pick one instead of retyping
     const suggestions = validation.normalised ? require('../services/navigation').nearest(validation.normalised, parseInt(chapter), parseInt(verse))
       .map(n => ({ reference: `${n.book} ${n.chapter}:${n.verse}`, book: n.book, chapter: n.chapter, verse: n.verse, why: n.why })) : [];
-    return res.status(422).json({ error: validation.message, code: validation.code, suggestions });
+    const books = validation.normalised ? [] : closestBooks(book).map(b => `${b} ${parseInt(chapter)}:${parseInt(verse)}${verseEnd ? '-' + parseInt(verseEnd) : ''}`);
+    return res.status(422).json({ error: validation.message + (books.length ? ' Did you mean:' : ''), code: validation.code, suggestions, ...(books.length ? { books } : {}) });
   }
 
   // Use normalised book name for DB lookup

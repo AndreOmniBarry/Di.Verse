@@ -1,5 +1,6 @@
 const paths = require('./services/paths');
 require('dotenv').config({ path: paths.ENV_FILE, quiet: true }); // the only place .env is loaded for the app
+const startup = require('./services/startup'); // first: it looks for the Bible database before anything opens it
 const express = require('express');
 const http = require('http');
 const { WebSocketServer } = require('ws');
@@ -36,10 +37,20 @@ app.use('/api', (req, res, next) => {
   if (req.method === 'GET' || isOperator(req)) return next();
   res.status(403).json({ error: 'Only the operator laptop can control Di.Verse' });
 });
-for (const page of ['/operator', '/admin', '/setup']) {
+for (const page of ['/operator', '/admin', '/setup', '/welcome']) {
   app.use(page, (req, res, next) => isOperator(req) ? next()
     : res.status(403).send('<p style="font-family:sans-serif">The operator and admin pages only open on the Di.Verse laptop. Use <a href="/projection">/projection</a> or <a href="/preacher">/preacher</a> on this device.</p>'));
 }
+
+// A first launch, or one with something wrong, opens on the welcome page
+// (services/startup.js), and only then. Ahead of the static files, which
+// would otherwise answer first. DIVERSE_SKIP_WELCOME: unattended machines, tests.
+app.get(['/operator', '/operator/', '/welcome', '/welcome/'], (req, res, next) => {
+  const wanted = !process.env.DIVERSE_SKIP_WELCOME && startup.needsWelcome() ? '/welcome' : '/operator';
+  if (req.path.startsWith(wanted)) return next();
+  res.setHeader('Cache-Control', 'no-store');
+  res.redirect(302, wanted + (req.originalUrl.match(/\?.*/) || [''])[0]);
+});
 
 // Pages and scripts are always re-checked, so a browser (or vMix's browser
 // input) never keeps running an old copy after an update
@@ -153,23 +164,23 @@ app.get('/api/health', async (req, res) => {
   const workingWhisper = groqWhisper && groqWhisper.state === 'ok' ? groqWhisper
     : openaiWhisper && openaiWhisper.state === 'ok' ? openaiWhisper
     : groqWhisper || openaiWhisper;
-  add('Listening backup (Whisper)', workingWhisper ? workingWhisper.state : 'fail',
+  add('Listening backup (Whisper)', workingWhisper ? workingWhisper.state : 'warn',
     workingWhisper ? workingWhisper.detail + (groqWhisper && groqWhisper.state !== 'ok' && openaiWhisper && openaiWhisper.state === 'ok' ? ' Groq is not ready; OpenAI is available as backup.' : '')
-      : 'No Groq or OpenAI key — add a Groq key in Settings.');
+      : 'No key yet. Typing verses works without one. Add a free Groq key below so listening has a backup when a sentence is missed.');
 
   const detect = keyState('GROQ_API_KEY', 'Groq') || keyState('ANTHROPIC_API_KEY', 'Anthropic');
-  add('Paraphrase / AI detection', detect ? detect[1] : 'warn', detect ? detect[0] : 'No key — spoken references, exact quotes and paraphrases still work offline; the AI window is off');
+  add('Finding quoted verses (AI)', detect ? detect[1] : 'warn', detect ? detect[0] : 'No key yet. References and quotations are still found on this computer; a free Groq key finds more of the loosely quoted ones.');
 
   const ai = aiVerse.status();
   const gem = keyState('GEMINI_API_KEY', 'Gemini');
-  add('Online translation lookups', gem ? gem[1] : (ai.available ? 'ok' : 'off'), gem ? gem[0] + (ai.errors.gemini ? ' — last problem: ' + ai.errors.gemini : '') : (ai.available ? 'Using ' + ai.providers.join(', ') : 'Not set (optional) — local Bibles are unaffected'));
+  add('Online translation lookups', gem ? gem[1] : (ai.available ? 'ok' : 'off'), gem ? gem[0] + (ai.errors.gemini ? ' — last problem: ' + ai.errors.gemini : '') : (ai.available ? 'Using ' + ai.providers.join(', ') : 'Not set up (optional). The Bibles on this computer don\'t need it'));
 
   if (apiBible.status().configured) {
     try {
       const codes = await within(apiBible.availableCodes(), 5000);
       add('API.Bible', codes.length ? 'ok' : 'warn', codes.length ? `${codes.length} licensed translations: ${codes.slice(0, 12).join(', ')}${codes.length > 12 ? '…' : ''}` : (apiBible.status().error || 'Key accepted but no translations in the plan'));
     } catch (err) { add('API.Bible', 'fail', apiBible.status().error || err.message); }
-  } else add('API.Bible', 'off', 'Not set (optional) — for licensed translations');
+  } else add('API.Bible', 'off', 'Not set up (optional). Only needed for translations that are licensed online');
 
   if (vmix.configured()) {
     try {
@@ -177,16 +188,16 @@ app.get('/api/health', async (req, res) => {
       const live = st.inputs.find(i => i.number === st.active);
       add('vMix link', 'ok', `Reachable — live: ${live ? live.number + ' ' + live.title : 'input ' + st.active}${vmix.sceneMode() ? ' (scene mode)' : ' (automatic squeeze)'}`);
     } catch (err) { add('vMix link', 'fail', `Not reachable (${err.message}) — check the vMix PC is on, its Web Controller is enabled, and VMIX_URL`); }
-  } else add('vMix link', 'off', 'Not set (optional) — Squeeze still draws; the camera won\'t shrink by itself');
+  } else add('vMix link', 'off', 'Not set up (optional). Verses still show in vMix; the camera picture won\'t shrink by itself to make room');
 
   const screens = connectedScreens(), stale = [...clients].filter(c => c.stale).length;
   add('Screens', stale ? 'fail' : screens.length ? (screens.some(s => s.errors) ? 'warn' : 'ok') : 'warn',
     stale ? `${stale} screen(s) showing an OLD page — refresh them (see the message on the Operator page)`
       : screens.length ? screens.map(s => `${s.where}: ${s.browser}, ${s.size}${s.errors ? `, ${s.errors} problem(s) reported` : ''}`).join(' · ')
-      : 'None connected — open the projection page (or refresh the vMix input)');
+      : 'None open yet. In Operator press Open screen, or refresh the Di.Verse input in vMix');
 
   const bibles = Object.keys(localTranslations());
-  add('Bibles on this computer', bibles.length ? 'ok' : 'fail', `${bibles.length}: ${bibles.join(', ')}`);
+  add('Bibles on this computer', bibles.length ? 'ok' : 'fail', `${bibles.length} ready to use without the internet${bibles.length <= 12 ? ': ' + bibles.join(', ') : ''}`);
 
   try { fs.accessSync(paths.DATA, fs.constants.W_OK); add('Data folder', 'ok', paths.DATA); }
   catch (e) { add('Data folder', 'fail', `Can't write to ${paths.DATA} — keys and songs can't be saved`); }
@@ -241,9 +252,18 @@ function page(res, name) {
   res.sendFile(path.join(__dirname, 'public', name, 'index.html'));
 }
 app.get('/operator', (req, res) => page(res, 'operator'));
+app.get('/api/startup', (req, res) => {
+  if (!isOperator(req)) return res.status(403).json({ error: 'Operator laptop only' });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(startup.status());
+});
+// Try again, after a problem: a deliberate full check. Joins a run under way.
+app.post('/api/startup/retry', (req, res) => { startup.retry(); res.json(startup.status()); });
+app.post('/api/startup/enter', (req, res) => { startup.enter(); res.json(startup.status()); });
 app.get('/projection', (req, res) => page(res, 'projection'));
 app.get('/preacher', (req, res) => page(res, 'preacher'));
 app.get('/admin', (req, res) => page(res, 'admin'));
+app.get('/admin/bibles', (req, res) => res.redirect('/admin/bibles.html'));   // as Operator linked to it before 1.12.3
 app.get('/about', (req, res) => page(res, 'about'));
 
 // ── Screen state ──
@@ -412,6 +432,7 @@ wss.on('connection', (ws, req) => {
   if (type === 'operator') {
     // noteState: the note on the screens as the Operator page should show it (remaining time included)
     ws.send(JSON.stringify({ action: 'STATE', state: screenState, noteState: noteState(), overlayState: overlayState() }));
+    ws.send(JSON.stringify({ action: 'SCREENS', count: connectedScreens().length }));
     for (const c of clients) if (c.stale) ws.send(JSON.stringify({ action: 'NOTICE', message: staleMessage(c) }));
     const bridge = [...clients].find(c => c.clientType === 'audio-bridge' && c.readyState === 1 && c.audioInputLabel);
     if (bridge) ws.send(JSON.stringify({ action: 'AUDIO_BRIDGE_STATUS', connected: true, inputLabel: bridge.audioInputLabel, sampleRate: bridge.audioSampleRate }));
@@ -447,6 +468,7 @@ wss.on('connection', (ws, req) => {
     try { msg = JSON.parse(data); } catch (e) { return; }
     if (msg.action === 'CLIENT_INFO') {
       ws.info = describeScreen(msg, req);
+      tellScreens();
       console.log(`[Screen] ${ws.info.where}: ${ws.info.browser}, ${ws.info.size}${ws.info.overlay ? ', overlay' : ''}${ws.info.webgl ? '' : ', no WebGL'}`);
     } else if (msg.action === 'RENDER_ACK' && typeof msg.id === 'string' && msg.id.length <= 40 && Number.isFinite(Number(msg.renderMs))) {
       // end-to-end trace: this screen painted the traced update (id and duration only)
@@ -461,6 +483,7 @@ wss.on('connection', (ws, req) => {
 
   ws.on('close', () => {
     clients.delete(ws);
+    if (type === 'projection') tellScreens();
     if (type === 'audio-bridge') {
       console.log('[Audio Bridge] Disconnected');
       alertOperator({ action: 'AUDIO_BRIDGE_STATUS', connected: false, inputLabel: ws.audioInputLabel || 'Windows audio input' });
@@ -516,6 +539,8 @@ function reloadVmixScreens(why) {
   }).catch(err => console.error('[vMix] reload failed:', err.message));
 }
 
+// The Operator page shows how many screens the audience can see
+function tellScreens() { alertOperator({ action: 'SCREENS', count: connectedScreens().length }); }
 function connectedScreens() {
   return [...clients].filter(c => c.clientType === 'projection' && c.info).map(c => ({ ...c.info, errors: c.errors || 0 }));
 }
@@ -638,6 +663,9 @@ app.get('/api/audio-bridge/connector.bat', (req, res) => {
   res.setHeader('Content-Disposition', 'attachment; filename="DiVerse-Windows-Audio-Bridge.bat"');
   res.send(script);
 });
+
+// The operator may have gone on before the check ended: they hear of a problem there
+startup.begin().then(s => { if (s.problem) alertOperator({ action: 'NOTICE', message: s.problem.message + ' Open Settings, then Setup and diagnostics, to check it or restore a backup.' }); });
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log('\n========================================');

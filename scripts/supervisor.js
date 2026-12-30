@@ -32,7 +32,7 @@ if (process.platform === 'win32') {
 
 function start(first) {
   // Only the first start opens Chrome; restarts reconnect the open pages
-  const env = { ...process.env, DIVERSE_SUPERVISED: '1', ...(first ? {} : { DIVERSE_NO_BROWSER: '1' }) };
+  const env = { ...process.env, DIVERSE_SUPERVISED: '1', ...(first ? {} : { DIVERSE_NO_BROWSER: '1', DIVERSE_RESTARTED: '1' }) };
   child = spawn(process.execPath, [SERVER], { stdio: 'inherit', env });
   child.on('exit', (code, signal) => {
     if (stopping || signal === 'SIGINT' || signal === 'SIGTERM' || code === 64) return process.exit(0); // 64: "Stop Di.Verse" from the app

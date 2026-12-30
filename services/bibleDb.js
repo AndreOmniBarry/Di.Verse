@@ -30,7 +30,7 @@ function getDb() {
 function closeDb() {
   if (!db) return;
   try { db.pragma('wal_checkpoint(TRUNCATE)'); } catch (e) { /* closing anyway */ }
-  db.close();
+  try { db.close(); } catch (e) { /* a damaged file: let go of it all the same */ }
   db = null;
   localCache = null;
   forgetCaches();
@@ -160,12 +160,15 @@ function invalidateTranslations() { localCache = null; forgetCaches(); }
 // the server free to answer in between, and the answer is kept until the
 // stored text changes.
 const nextTurn = () => new Promise(resolve => setImmediate(resolve));
-function localCounts() {
+let progress = null;   // { done, total } editions, while counting
+const countProgress = () => countsPending ? progress : null;
+async function localCounts() {
   const stamp = freshCaches();
-  if (countsCache) return Promise.resolve(countsCache);
+  if (countsCache) return countsCache;
   if (countsPending) return countsPending;
   const mine = countsPending = (async () => {
     const counts = {};
+    progress = null;
     const codes = getDb().prepare(`WITH RECURSIVE t(code) AS (
         SELECT MIN(translation) FROM verses
         UNION ALL
@@ -176,6 +179,7 @@ function localCounts() {
       const c = getDb().prepare(`SELECT COUNT(*) AS c FROM verses
         WHERE translation = ? AND COALESCE(substr(source, 1, 3), '') != 'ai_'`).get(code).c;
       if (c) counts[code] = c;
+      progress = { done: codes.indexOf(code) + 1, total: codes.length };
     }
     if (cacheStamp === stamp && dbStamp() === stamp) countsCache = counts;
     return counts;
@@ -453,4 +457,4 @@ async function getPassage(book, chapter, verse, verseEnd, translation = 'KJV', o
   };
 }
 
-module.exports = { dbStamp, localVerse, hasLocalText, closeDb, DB_PATH, invalidateTranslations, localTranslations, getDb, getVerse, getPassage, searchVerses, getBookNum, listTranslations, events };
+module.exports = { dbStamp, localCounts, countProgress, localVerse, hasLocalText, closeDb, DB_PATH, invalidateTranslations, localTranslations, getDb, getVerse, getPassage, searchVerses, getBookNum, listTranslations, events };

@@ -37,56 +37,63 @@
   .stat { flex: 1 1 140px; margin: 5px; background: var(--surface); border: 1px solid var(--surface2); border-radius: 8px; padding: 10px 12px; }
   .stat .v { font-size: 1.4rem; font-weight: bold; color: var(--white); }
   .stat .k { font-size: 0.7rem; color: #99a; margin-top: 2px; }
-  .advice li { font-size: 0.83rem; line-height: 1.5; margin: 0 0 6px 18px; color: #ccd; }
+  .advice li { font-size: 0.86rem; line-height: 1.5; margin: 0 0 6px 18px; }
   .ex { font-size: 0.78rem; color: #aab; line-height: 1.5; margin: 2px 0; }
   .ex b { color: #889; font-weight: normal; margin-right: 6px; }
   code { background: var(--surface2); padding: 1px 5px; border-radius: 3px; font-size: 0.8rem; }
 </style>
   <link rel="stylesheet" href="/assets/theme.css">
+  <link rel="stylesheet" href="/assets/ui.css">
+<script src="/assets/appearance.js"></script>
+<script src="/assets/ask.js"></script>
 </head>
-<body>
+<body class="page">
 <header>
-  <h1>Di<span>.</span>Verse <span style="color:var(--mid);font-size:0.7rem;font-weight:normal;">SETTINGS</span></h1>
-  <div><a href="/operator">Operator</a> &nbsp;·&nbsp; <a href="/admin/bibles.html">Bibles</a> &nbsp;·&nbsp; <a href="/admin">Songs</a></div>
+  <h1>Di<span>.</span>Verse <span class="where">Settings</span></h1>
+  <nav aria-label="Di.Verse pages"><a href="/operator">Operator</a><a href="/admin">Songs</a><a href="/admin/bibles.html">Bibles</a><a href="/setup/" aria-current="page">Settings</a></nav>
 </header>
 <main>
-  <h2 style="margin-top:4px;">System check <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:8px;letter-spacing:0;text-transform:none;" onclick="check()">Check again</button></h2>
+  <h2 style="margin-top:8px;">System check <button class="btn btn-dim first" onclick="check()">Check again</button></h2>
   <div id="health"><p>Checking…</p></div>
 
-  <h2>Session report <select id="repDay" onchange="loadReport()" style="margin-left:8px;background:var(--brand);color:var(--text);border:1px solid var(--mid);border-radius:4px;font-size:0.72rem;padding:2px 6px;letter-spacing:0;text-transform:none;"></select>
-    <a id="repExport" href="/api/diag/export" class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:6px;letter-spacing:0;text-transform:none;text-decoration:none;">Export</a></h2>
+  <h2>Session report <select id="repDay" onchange="loadReport()" class="first" aria-label="Day of the report"></select>
+    <a id="repExport" href="/api/diag/export" class="btn btn-dim">Export</a></h2>
   <div id="report"><p>Loading…</p></div>
   <div class="card" style="margin-top:10px;">
-    <label style="display:flex;align-items:flex-start;gap:9px;font-weight:600;">
-      <input id="storeTranscriptText" type="checkbox" onchange="updateTranscriptPrivacy()" style="margin-top:3px;">
-      Keep verbatim sermon wording in session diagnostics
+    <label class="switch">
+      <input id="storeTranscriptText" type="checkbox" onchange="updateTranscriptPrivacy()">
+      Keep the sermon’s exact words in the daily report
     </label>
-    <p style="margin:8px 0;color:#889;font-size:0.78rem;line-height:1.5;">
-      Off by default. When enabled, finished speech phrases can be stored in the local daily report and included in an export. Audio recordings are not stored by this setting.
+    <p style="margin:8px 0;line-height:1.5;">
+      Off unless you turn it on. The words stay on this computer and are included if you export the report. Sound is never recorded.
     </p>
-    <button class="btn btn-dim" onclick="redactTranscriptText()">Remove previously stored sermon wording</button>
-    <span id="privacyMsg" style="margin-left:8px;font-size:0.78rem;"></span>
+    <button class="btn btn-dim" onclick="redactTranscriptText()">Remove saved sermon wording</button>
+    <span id="privacyMsg" style="margin-left:8px;"></span>
   </div>
 
-  <h2>Bible database <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:8px;letter-spacing:0;text-transform:none;" onclick="loadDb(true)" title="Runs a full integrity check: a few seconds on a large library, during which Di.Verse pauses. Avoid during a live service.">Check again</button>
-    <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:6px;letter-spacing:0;text-transform:none;" onclick="backupNow()">Back up now</button></h2>
+  <h2 id="database">Bible database <button class="btn btn-dim first" id="dbCheckButton" onclick="loadDb(true)" title="Reads the whole library to check it for damage. Everything else goes on working meanwhile.">Check again</button>
+    <button class="btn btn-dim" onclick="backupNow()">Back up now</button></h2>
+  <div id="dbProgress" hidden style="margin:4px 0 14px;">
+    <p style="display:flex;justify-content:space-between;gap:12px;margin-bottom:8px;"><span role="status" id="dbDoing"></span><span id="dbElapsed" aria-hidden="true" style="font-variant-numeric:tabular-nums;"></span></p>
+    <div class="progress unknown" role="progressbar" aria-label="Full integrity check"><i></i></div>
+  </div>
   <div id="dbHealth"><p>Checking…</p></div>
   <div id="dbBackups"></div>
-  <div id="dbMsg" style="margin-top:8px;font-size:0.85rem;white-space:pre-line;"></div>
+  <div id="dbMsg" role="status" style="margin-top:8px;font-size:0.85rem;white-space:pre-line;"></div>
 
   <h2>Keys and links</h2>
-  <p>Keys are stored only on this computer and are never shown again here: only whether each one is set. Paste a new one to replace it. Several keys for the same service (backups) go on one line separated by commas.</p>
-  <div id="fields"></div>
+  <p>Keys are stored only on this computer and are never shown again here: only whether each one is set. Paste a new one to replace it. You only need Groq to start with; it is free. To add a spare key for the same service, put both on one line with a comma between.</p>
+  <div id="fields" style="margin-top:14px;"></div>
   <button class="btn btn-accent" onclick="save()">Save</button>
-  <div id="msg"></div>
+  <div id="msg" role="status"></div>
 
   <h2>Di.Verse on this computer</h2>
   <p id="where"></p>
-  <p style="margin-top:12px;"><button class="btn btn-dim" onclick="stopIt()">Stop Di.Verse</button> &nbsp; <span style="font-size:0.75rem;color:#889;">Screens show "Reconnecting" until it's started again.</span></p>
+  <p style="margin-top:12px;"><button class="btn btn-dim" onclick="stopIt()">Stop Di.Verse</button> &nbsp; <span style="">Screens show "Reconnecting" until it's started again.</span></p>
 </main>
 <script>
   var FIELDS = [
-    ['GROQ_API_KEY', 'Groq', 'Free. Listening backup (Whisper) when Chrome\'s live captions miss something, and finding verses that are quoted or paraphrased.', 'https://console.groq.com/keys'],
+    ['GROQ_API_KEY', 'Groq', 'Free. Start with this one. It listens again when the browser\'s captions miss something, and finds verses the preacher quotes loosely.', 'https://console.groq.com/keys'],
     ['GEMINI_API_KEY', 'Google Gemini', 'Free. Looks up translations that aren\'t stored on this computer.', 'https://aistudio.google.com/apikey'],
     ['APIBIBLE_KEY', 'API.Bible', 'Free for non-commercial use. Publisher-licensed translations — which ones depends on your plan.', 'https://scripture.api.bible/'],
     ['OPENAI_API_KEY', 'OpenAI', 'Optional, paid. Whisper listening instead of Groq.', 'https://platform.openai.com/api-keys'],
@@ -122,9 +129,10 @@
       var n = d.numbers, v = function(x, suffix) { return x == null ? '—' : x + (suffix || ''); };
       var stat = function(value, label) { return '<div class="stat"><div class="v">' + value + '</div><div class="k">' + label + '</div></div>'; };
       var time = function(t) { return new Date(t).toTimeString().slice(0, 5); };
-      var ex = function(title, list, show) { return list.length ? '<div style="margin-top:10px;font-size:0.72rem;color:var(--mid);letter-spacing:1px;text-transform:uppercase;">' + title + '</div>' +
+      var ex = function(title, list, show) { return list.length ? '<div class="sub">' + title + '</div>' +
         list.map(function(x) { return '<div class="ex"><b>' + time(x.t) + '</b>' + esc(show(x)) + '</div>'; }).join('') : ''; };
-      el.innerHTML = '<div class="stats">' +
+      var quiet = n.successRate == null && n.captionsWorking == null && n.micLevel == null && !(n.fromSpeech + n.typedWhileListening + n.missed + n.cues + n.falseAlarms);
+      el.innerHTML = '<div class="stats"' + (quiet ? ' hidden style="display:none"' : '') + '>' +
         stat(v(n.successRate, ' %'), 'from speech and stood (vs typed)') + stat(n.fromSpeech + ' / ' + n.typedWhileListening, 'verses from speech / typed') +
         stat(n.missed, 'references heard but missed') + stat(n.cues, 'voice cues acted on') +
         stat(n.falseAlarms + ' / ' + (n.replacedQuickly || 0), 'false alarms / disputed') +
@@ -135,7 +143,7 @@
         ex('False alarms (cleared within seconds, or corrected by the operator)', d.examples.falseAlarms, function(x) { return (x.ref || '?') + (x.correctedTo ? ' → corrected to ' + x.correctedTo : ' (cleared)') + (x.via ? ' · ' + x.via : ''); }) +
         ex('Replaced within seconds by another reading (check)', d.examples.replaced || [], function(x) { return x.replaced + ' → ' + x.ref + (x.via ? ' · ' + x.via : ''); }) +
         ex('Numbers that don\'t exist (misheard)', d.examples.nearest, function(x) { return '"' + x.said + '"'; }) +
-        '<p style="margin-top:10px;font-size:0.75rem;color:#889;">Session reports are kept on this computer, one file per day. Verbatim sermon wording is ' + (d.privacy && d.privacy.storeTranscriptText ? 'enabled and may appear in exports' : 'not stored') + '. <b>Export</b> saves the report as a text file.</p>';
+        '<p style="margin-top:10px;">Session reports are kept on this computer, one file per day. The sermon’s exact words are ' + (d.privacy && d.privacy.storeTranscriptText ? 'kept and may appear in exports' : 'not kept') + '. <b>Export</b> saves the report as a text file.</p>';
     } catch (err) { el.innerHTML = '<p class="err">Couldn\'t load the report: ' + esc(err.message) + '</p>'; }
   }
   loadReport();
@@ -144,7 +152,7 @@
     var checkbox = document.getElementById('storeTranscriptText');
     var msg = document.getElementById('privacyMsg');
     var enabled = checkbox.checked;
-    if (enabled && !confirm('Enable storage of verbatim sermon wording? Finished phrases may be saved in local daily logs and included in exported session reports.')) {
+    if (enabled && !await dvAsk({ title: 'Keep the sermon’s exact words?', text: 'Finished sentences would be saved in the daily report on this computer, and included when you export it.', ok: 'Keep the words' })) {
       checkbox.checked = false;
       return;
     }
@@ -156,7 +164,7 @@
       });
       var data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not save privacy setting');
-      msg.textContent = enabled ? 'Verbatim wording storage enabled.' : 'Verbatim wording storage disabled.';
+      msg.textContent = enabled ? 'On: the exact words are kept from now on.' : 'Off: no wording is kept.';
       msg.style.color = 'var(--live)';
       loadReport();
     } catch (err) {
@@ -169,7 +177,7 @@
   }
 
   async function redactTranscriptText() {
-    if (!confirm('Permanently remove verbatim sermon wording from all saved daily session reports on this computer? Counts, verse references and diagnostic timings will remain. This also turns future wording storage off.')) return;
+    if (!await dvAsk({ title: 'Remove all saved sermon wording?', text: 'It is removed from every daily report on this computer and can’t be brought back. Counts, verse references and timings stay. Saving words is also turned off.', ok: 'Remove wording', danger: true })) return;
     var msg = document.getElementById('privacyMsg');
     msg.textContent = 'Removing stored wording…';
     try {
@@ -189,32 +197,59 @@
   // Which Bible database is in use, whether it's healthy, what's in it, and its backups
   function mb(b) { return b == null ? '—' : (b / 1048576).toFixed(1) + ' MB'; }
   function dbSay(t, ok) { var m = document.getElementById('dbMsg'); m.className = ok ? 'ok' : 'err'; m.textContent = t; }
+  // The full check, while it runs. How far it has read can't be known, so there
+  // is a time and no percentage. Di.Verse runs one at a time: asking during a
+  // check (also one started at launch, or in another window) follows that one.
+  var dbTimer = null;
+  function dbBusy(since) {
+    var b = document.getElementById('dbCheckButton'), on = since != null;
+    clearInterval(dbTimer);
+    b.disabled = on; b.setAttribute('aria-busy', String(on)); b.textContent = on ? 'Checking…' : 'Check again';
+    document.getElementById('dbProgress').hidden = !on;
+    if (!on) { document.getElementById('dbDoing').textContent = ''; return; }
+    var tick = function() { var s = Math.floor((Date.now() - since) / 1000); document.getElementById('dbElapsed').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+    document.getElementById('dbDoing').textContent = 'Checking the whole library for damage. Please do not click again; you can go on working meanwhile.';
+    tick(); dbTimer = setInterval(tick, 1000);
+  }
   // full: run the full integrity check now (Check again); otherwise show the last result
   async function loadDb(full) {
-    var el = document.getElementById('dbHealth'), bl = document.getElementById('dbBackups');
+    if (full && document.getElementById('dbCheckButton').disabled) return;
+    if (full) dbBusy(Date.now());
     try {
-      var h = await (await fetch('/api/db/health' + (full ? '?integrity=1' : ''))).json();
-      if (h.error) throw new Error(h.error);
-      var good = h.exists && h.readable && h.integrity === 'ok';
-      var unchecked = h.exists && h.readable && h.integrity == null;
-      var row = function(icon, name, detail) { return '<div class="chk"><div class="dot">' + icon + '</div><div><b>' + esc(name) + '</b><span class="d">' + detail + '</span></div></div>'; };
-      el.innerHTML =
-        row(good ? ICON.ok : unchecked ? '<span class="sdot info"></span>' : ICON.fail, good ? 'Healthy' : unchecked ? 'Found and readable · integrity not checked yet' : (!h.exists ? 'Database file not found' : !h.readable ? 'Database file can\'t be read' : 'Integrity check failed'),
-          '<code>' + esc(h.database) + '</code><br>' + (h.mode === 'packaged' ? 'Installed app (data kept outside the app)' : 'Running from the code folder (development)') +
-          ' · ' + mb(h.bytes) + (h.walBytes ? ' + ' + mb(h.walBytes) + ' not yet written in' : '') + ' · engine ' + esc(h.engine) +
-          (h.integrity && h.integrity !== 'ok' ? '<br><span class="err">' + esc(h.integrity) + '</span>' : '') +
-          (h.integrityCheckedAt ? '<br>Integrity checked ' + esc(new Date(h.integrityCheckedAt).toLocaleString()) : unchecked ? '<br>Press <b style="display:inline">Check again</b> to run the full check (a few seconds on a large library; not during a live service).' : '')) +
-        row(h.lastBackup ? ICON.ok : ICON.warn, h.lastBackup ? 'Last backup ' + esc(new Date(h.lastBackup).toLocaleString()) : 'No backup yet',
-          h.backups + ' backup' + (h.backups === 1 ? '' : 's') + ' kept on this computer' + (h.lastBackup ? '' : '. Make one before importing or removing a translation.')) +
-        row('<span class="sdot info"></span>', h.translations.length + ' translation' + (h.translations.length === 1 ? '' : 's') + ' stored',
-          h.translations.map(function(t) { return '<b style="display:inline;color:var(--white)">' + esc(t.code) + '</b> ' + t.verses.toLocaleString() + ' verses' + (t.coverage && t.coverage !== 'Full Bible' ? ' (' + esc(t.coverage) + ')' : ''); }).join(' · ') || 'None');
-      var b = (await (await fetch('/api/db/backups')).json()).backups || [];
-      bl.innerHTML = '<div style="margin-top:10px;font-size:0.72rem;color:var(--mid);letter-spacing:1px;text-transform:uppercase;">Backups (' + b.length + ') in <code style="text-transform:none;letter-spacing:0">' + esc(h.backupsFolder) + '</code></div>' +
-        (b.length ? b.slice(0, 10).map(function(x) {
-          return '<div class="ex" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><span><b>' + esc(new Date(x.createdAt).toLocaleString()) + '</b>' + esc(x.label === 'before-restore' ? 'saved before a restore' : x.label || '') + ' · ' + mb(x.bytes) + '</span>' +
-            '<button class="btn btn-dim" style="padding:3px 10px;font-size:0.72rem;" onclick="restoreDb(\'' + esc(x.name) + '\', \'' + esc(new Date(x.createdAt).toLocaleString()) + '\')">Restore</button></div>';
-        }).join('') + (b.length > 10 ? '<p class="ex">…and ' + (b.length - 10) + ' older</p>' : '') : '<p class="ex">No backups yet. Make one before importing or removing a translation.</p>');
-    } catch (err) { el.innerHTML = '<p class="err">Couldn\'t check the database: ' + esc(err.message) + '</p>'; }
+      if (!full) {
+        var c = await (await fetch('/api/db/check')).json();
+        if (c.running) { full = true; dbBusy(Date.now() - c.elapsedMs); await loadDbNow(false); }
+      }
+      await loadDbNow(full);
+    } catch (err) { document.getElementById('dbHealth').innerHTML = '<p class="err">Couldn\'t check the database: ' + esc(err.message) + '</p>'; }
+    if (full) dbBusy(null);
+  }
+  async function loadDbNow(full) {
+    var el = document.getElementById('dbHealth'), bl = document.getElementById('dbBackups');
+    var r = await fetch('/api/db/health' + (full ? '?integrity=1' : ''));
+    var h = await r.json();
+    if (!r.ok || h.error) throw new Error(h.error || 'Di.Verse answered ' + r.status);
+    if (h.checkError) dbSay('The full check didn\'t finish: ' + h.checkError + '. The result below is from before.');
+    var good = h.exists && h.readable && h.integrity === 'ok';
+    var unchecked = h.exists && h.readable && h.integrity == null;
+    var row = function(icon, name, detail) { return '<div class="chk"><div class="dot">' + icon + '</div><div><b>' + esc(name) + '</b><span class="d">' + detail + '</span></div></div>'; };
+    el.innerHTML =
+      row(good ? ICON.ok : unchecked ? '<span class="sdot info"></span>' : ICON.fail, good ? 'Healthy' : unchecked ? 'Found and readable · integrity not checked yet' : (!h.exists ? 'Database file not found' : !h.readable ? 'Database file can\'t be read' : 'Integrity check failed'),
+        (h.integrity && h.integrity !== 'ok' ? '<span class="err">' + esc(h.integrity) + '</span><br>' : '') +
+        (h.integrityCheckedAt ? 'Integrity checked ' + esc(new Date(h.integrityCheckedAt).toLocaleString()) : unchecked ? 'Press <b style="display:inline">Check again</b> to read the whole library and look for damage.' : '') +
+        '<details' + (good || unchecked ? '' : ' open') + '><summary>Technical details</summary><code>' + esc(h.database) + '</code><br>' + (h.mode === 'packaged' ? 'Installed app (data kept outside the app)' : 'Running from the code folder (development)') +
+        ' · ' + mb(h.bytes) + (h.walBytes ? ' + ' + mb(h.walBytes) + ' not yet written in' : '') + ' · engine ' + esc(h.engine) + '</details>') +
+      row(h.lastBackup ? ICON.ok : ICON.warn, h.lastBackup ? 'Last backup ' + esc(new Date(h.lastBackup).toLocaleString()) : 'No backup yet',
+        h.backups + ' backup' + (h.backups === 1 ? '' : 's') + ' kept on this computer' + (h.lastBackup ? '' : '. Make one before importing or removing a translation.')) +
+      row('<span class="sdot info"></span>', h.translations.length + ' translation' + (h.translations.length === 1 ? '' : 's') + ' stored',
+        '<details><summary>Show the list</summary>' + (h.translations.map(function(t) { return '<b style="display:inline;color:var(--white)">' + esc(t.code) + '</b> ' + t.verses.toLocaleString() + ' verses' + (t.coverage && t.coverage !== 'Full Bible' ? ' (' + esc(t.coverage) + ')' : ''); }).join(' · ') || 'None') + '</details>');
+    var b = (await (await fetch('/api/db/backups')).json()).backups || [];
+    bl.innerHTML = '<div class="sub">Backups (' + b.length + ')</div>' +
+      (b.length ? b.slice(0, 10).map(function(x) {
+        return '<div class="ex" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><span><b>' + esc(new Date(x.createdAt).toLocaleString()) + '</b>' + esc(x.label === 'before-restore' ? 'saved before a restore' : x.label === 'before-restore-damaged' ? 'damaged library, kept as it was' : x.label || '') + ' · ' + mb(x.bytes) + '</span>' +
+          '<button class="btn btn-dim btn-small" onclick="restoreDb(\'' + esc(x.name) + '\', \'' + esc(new Date(x.createdAt).toLocaleString()) + '\')">Restore</button></div>';
+      }).join('') + (b.length > 10 ? '<p class="ex">…and ' + (b.length - 10) + ' older</p>' : '') : '<p class="ex">None yet. Press Back up now to make the first.</p>') +
+      '<details><summary>Where they are kept</summary><code>' + esc(h.backupsFolder) + '</code></details>';
   }
   async function backupNow() {
     dbSay('Backing up…', true);
@@ -224,7 +259,7 @@
     loadDb();
   }
   async function restoreDb(name, when) {
-    if (!confirm('Restore the Bible database from the backup of ' + when + '?\n\nEverything stored since then (imported or removed translations) will be undone. The current database is backed up first, so this can be reversed.')) return;
+    if (!await dvAsk({ title: 'Go back to the Bible library of ' + when + '?', text: 'Translations added or removed since then will be undone. Today’s library is backed up first, so you can change your mind.', ok: 'Restore' })) return;
     dbSay('Restoring…', true);
     var r = await fetch('/api/db/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name, confirm: name }) });
     var d = await r.json();
@@ -240,7 +275,7 @@
       var v = d.settings[f[0]];
       return '<div class="field"><div class="top"><b>' + f[1] + '</b><span class="state' + (v ? ' on' : '') + '">' + (v ? 'Set: ' + esc(v) : 'not set') + '</span></div>' +
         '<div class="why">' + f[2] + (f[3] ? ' <a class="get" href="' + f[3] + '" target="_blank" rel="noopener">Get a key →</a>' : '') + '</div>' +
-        '<input id="' + f[0] + '" autocomplete="off" spellcheck="false" placeholder="' + (v ? 'Leave empty to keep the current one' : (f[0] === 'VMIX_URL' ? 'http://192.168.0.120:8088' : 'Paste the key here')) + '"></div>';
+        '<input id="' + f[0] + '" aria-label="' + f[1] + (f[0] === 'VMIX_URL' ? ' address' : ' key') + '" autocomplete="off" spellcheck="false" placeholder="' + (v ? 'Leave empty to keep the current one' : (f[0] === 'VMIX_URL' ? 'http://192.168.0.120:8088' : 'Paste the key here')) + '"></div>';
     }).join('');
     document.getElementById('where').innerHTML = 'Your keys, Bibles and songs are kept in <code>' + esc(d.dataFolder) + '</code>' +
       (d.packaged ? ' — outside the app, so updating the app never touches them.' : '.');
@@ -258,9 +293,9 @@
   }
 
   async function stopIt() {
-    if (!confirm('Stop Di.Verse? The screens will go blank until you start it again.')) return;
+    if (!await dvAsk({ title: 'Stop Di.Verse?', text: 'The church’s screens stop updating until you open it again.', ok: 'Stop Di.Verse', danger: true })) return;
     await fetch('/api/shutdown', { method: 'POST' }).catch(function() {});
-    say('Di.Verse has stopped. Open the Di.Verse app (or run npm start) to start it again.', true);
+    say('Di.Verse has stopped. Open the Di.Verse app to start it again.', true);
   }
   load();
 </script>

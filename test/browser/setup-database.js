@@ -38,14 +38,31 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  �
     const p = await b.newPage({ viewport: { width: 900, height: 1400 } });
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     let dialogAnswer = true, dialogs = 0;
-    p.on('dialog', d => { dialogs++; dialogAnswer ? d.accept() : d.dismiss(); });
+    p.on('dialog', () => { throw new Error('a browser dialog opened'); });
+    const answer = async () => { await p.waitForSelector('dialog.ask'); dialogs++; await p.click(dialogAnswer ? 'dialog.ask [type=submit]' : 'dialog.ask [type=button]'); };
     await p.goto(base + '/setup/'); await p.waitForTimeout(1200);
     const text = id => p.textContent(id);
     const backups = async () => (await (await fetch(base + '/api/db/backups')).json()).backups;
 
     console.log('— Health —');
-    ok(/integrity not checked yet/.test(await text('#dbHealth')), 'opening Setup does not run the slow full check');
-    await p.click('h2:has-text("Bible database") >> text=Check again'); await p.waitForTimeout(1500);
+    // the full check ran by itself at this first launch; opening Setup only shows it
+    const checkedAt = async () => (await (await fetch(base + '/api/db/check')).json()).last.at;
+    const launchCheck = await checkedAt();
+    ok(/Healthy/.test(await text('#dbHealth')), 'the check made at launch is shown');
+    await p.reload(); await p.waitForTimeout(500);
+    ok(await checkedAt() === launchCheck, 'opening Setup does not run the slow full check');
+    // hold the answer back to see what the operator sees meanwhile
+    let asked = 0;
+    await p.route('**/api/db/health?integrity=1', async r => { asked++; await new Promise(x => setTimeout(x, 1300)); await r.continue(); });
+    await p.click('#dbCheckButton');
+    ok(await p.isDisabled('#dbCheckButton') && /Checking/.test(await text('#dbCheckButton')), 'Check again is off and says Checking… while it runs');
+    ok(await p.isVisible('#dbProgress') && /Checking the whole library/.test(await text('#dbDoing')) && !/%/.test(await text('#dbProgress')), 'progress is shown, with no invented percentage');
+    ok(/do not click again/i.test(await text('#dbProgress')), 'explains that the user should wait rather than click repeatedly');
+    await p.evaluate(() => { loadDb(true); loadDb(true); });
+    await p.waitForSelector('#dbCheckButton:not([disabled])');
+    ok(asked === 1 && !(await p.isVisible('#dbProgress')), 'pressing it again meanwhile starts nothing more');
+    ok(await checkedAt() !== launchCheck, 'and the check really ran');
+    await p.unroute('**/api/db/health?integrity=1');
     const h = await text('#dbHealth');
     ok(/Healthy/.test(h) && /Integrity checked/.test(h), 'Check again runs it: Healthy, with the time of the check');
     ok(h.includes(path.join(data, 'db', 'bible.db')), 'shows the active database (the throwaway copy)');
@@ -65,12 +82,12 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  �
     console.log('— Restore, cancelled —');
     dialogAnswer = false;
     const before = (await backups()).length;
-    await p.click('#dbBackups button >> nth=0'); await p.waitForTimeout(800);
+    await p.click('#dbBackups button >> nth=0'); await answer(); await p.waitForTimeout(800);
     ok(dialogs === 1 && (await backups()).length === before, 'cancelling the confirmation changes nothing');
 
     console.log('— Restore, confirmed —');
     dialogAnswer = true;
-    await p.click('#dbBackups button >> nth=0'); await p.waitForTimeout(3000);
+    await p.click('#dbBackups button >> nth=0'); await answer(); await p.waitForTimeout(3000);
     ok(/Restored\. .+ verses stored, integrity checked/.test(await text('#dbMsg')), 'reports the restore, integrity checked');
     ok((await backups()).some(x => x.label === 'before-restore'), 'safety backup of the replaced database listed');
     ok(/Healthy/.test(await text('#dbHealth')), 'still healthy after restore');
@@ -83,7 +100,7 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  �
     await p.click('h2:has-text("Bible database") >> text=Check again'); await p.waitForTimeout(1200);
     const badButton = `#dbBackups button[onclick*="${bad}"]`;
     ok(await p.$(badButton), 'damaged file appears in the list with its own Restore button');
-    await p.click(badButton); await p.waitForTimeout(1500);
+    await p.click(badButton); await answer(); await p.waitForTimeout(1500);
     const refusal = await text('#dbMsg'); if (!/can't be used/.test(refusal)) console.log('   message was: ' + refusal);
     ok(/can't be used/.test(refusal), 'damaged backup refused with the reason');
     const v2 = await (await fetch(base + '/api/verse?book=John&chapter=3&verse=16')).json();

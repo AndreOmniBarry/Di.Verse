@@ -1,5 +1,6 @@
 const { getDb } = require('./bibleDb');
 const { resolveBook } = require('./parser');
+const { BOOKS } = require('./books');
 
 // Normalise book name — handles lowercase, shorthand, common variations
 function normaliseBook(input) {
@@ -41,6 +42,29 @@ function normaliseBook(input) {
   return book ? book.name : null;
 }
 
+// Books a misspelt name may have meant ("jhon", "phillipians"), nearest first.
+// Only for a name typed by hand, and only ever offered for the person to choose.
+function closestBooks(raw) {
+  const typed = String(raw || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (typed.length < 3) return [];
+  if (typed.length > 20) return [];
+  const plain = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const ranked = BOOKS.map(b => ({ name: b.name, off: Math.min(distance(typed, plain(b.name)), distance(typed, plain(b.name).replace(/s$/, ''))) })).sort((a, b) => a.off - b.off);
+  const limit = typed.length < 6 ? 1 : 2, best = ranked[0].off;
+  const near = best <= limit ? ranked.filter(b => b.off === best) : [];
+  return near.length <= 3 ? near.map(b => b.name) : [];
+}
+// Letters added, dropped, changed, or two neighbours swapped
+function distance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+
 function validateReference(rawBook, chapter, verse) {
   const db = getDb();
 
@@ -50,7 +74,7 @@ function validateReference(rawBook, chapter, verse) {
   if (!book) return {
     valid: false,
     code: 'BOOK_NOT_FOUND',
-    message: `'${rawBook}' is not a recognised Bible book name.`,
+    message: `There is no Bible book called “${String(rawBook).slice(0, 40)}”.`,
     normalised: null
   };
 
@@ -80,4 +104,4 @@ function validateReference(rawBook, chapter, verse) {
   return { valid: true, normalised: book };
 }
 
-module.exports = { validateReference, normaliseBook };
+module.exports = { validateReference, normaliseBook, closestBooks };

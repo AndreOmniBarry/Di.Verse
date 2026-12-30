@@ -20,6 +20,7 @@ const OUT = path.join(ROOT, 'qa-output', 'browser');
 const SUITES = [
   { name: 'auto-screen-guard' },
   { name: 'edition-requests' },
+  { name: 'first-run', evidence: dir => [dir] },
   { name: 'late-edition-upgrade' },
   { name: 'listening' },
   { name: 'live-intelligence' },
@@ -35,7 +36,8 @@ const SUITES = [
   { name: 'sermon-virtualset', evidence: dir => [dir] },
   { name: 'setup-database' },
   { name: 'translation-switch' },
-  { name: 'translations' }
+  { name: 'translations' },
+  { name: 'ui-quality', evidence: dir => [dir] }
 ];
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 const requestedTimeout = Number.parseInt(process.env.BROWSER_SUITE_TIMEOUT_MS || '', 10);
@@ -91,7 +93,7 @@ function runSuite(suite) {
   return new Promise(resolve => {
     const child = spawn(process.execPath, args, {
       cwd: ROOT,
-      env: process.env,
+      env: { DIVERSE_SKIP_WELCOME: '1', ...process.env },   // the first-run suite sets its own
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: !IS_WINDOWS,
       windowsHide: true

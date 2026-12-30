@@ -268,7 +268,7 @@ const expect = [];
       card: (queue.find(q => q.reference === 'Isaiah 59:9') || {}).translation }));
     // "in the ASV" is about the verse on screen (59:19), not Whisper's queued
     // 59:9: the ASV wording of 59:19 is prepared; the screen keeps the KJV the
-    // operator put up until they choose Full passage.
+    // operator put up until they choose Show passage.
     cueCheck('after a disagreement, an edition request prepares the on-screen verse in ASV; screen unchanged', tr.screen === 'Isaiah 59:19' && tr.translation === 'KJV' && tr.prepared && tr.card === 'ASV',
       `screen ${tr.screen} ${tr.translation}, prepared ASV ${tr.prepared}, queued 59:9 in ${tr.card}`);
     await op.evaluate(() => setTranslation('KJV', false));

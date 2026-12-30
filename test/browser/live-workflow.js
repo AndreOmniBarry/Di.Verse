@@ -6,7 +6,7 @@
 //    forged-"eligible", implied, story, cue, edition-request, AI-window and
 //    stale results all only enter the review queue, observed at the HTTP
 //    push layer and on the projection page; only the operator's Reference ·
-//    10s / Full passage actions push;
+//    10s / Show passage actions push;
 //  · explicit, implied and story detections arrive as reviewable queue cards
 //    with their passage text in the selected edition;
 //  · reference-only display keeps the passage on the projection underneath;
@@ -93,12 +93,12 @@ async function check(name, fn) {
       return { lt: t('ltRef'), ltText: t('ltText'), note: t('refNote'), ltShown: document.getElementById('lowerThird').classList.contains('show'),
         noteShown: document.getElementById('refNote').classList.contains('show') };
     });
-    // operator puts a verse on air the review-first way: look it up, then Full passage on its card
+    // operator puts a verse on air the review-first way: look it up, then Show passage on its card
     const showVerse = async ref => {
       await op.evaluate(() => { queue.length = 0; recentlyQueued = {}; renderQueue(); });
       await op.fill('#quickRef', ref); await op.press('#quickRef', 'Enter');
       await op.waitForFunction(() => queue.length > 0, null, { timeout: 4000 });
-      await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")');
+      await op.click('#queueContainer .queue-item:first-child button:has-text("Show passage")');
       await op.waitForTimeout(250);
       await op.evaluate(() => { queue.length = 0; recentlyQueued = {}; renderQueue(); });
       pushes.length = 0;
@@ -184,7 +184,7 @@ async function check(name, fn) {
       assert.equal(await screen(), 'Psalms 23:1 KJV', 'Now Playing unchanged');
     });
 
-    await check('only explicit operator actions project: Reference · 10s pushes a reference, Full passage pushes the passage', async () => {
+    await check('only explicit operator actions project: Reference · 10s pushes a reference, Show passage pushes the passage', async () => {
       httpPushes.length = 0;
       // bring each card to the top (selecting it as the operator would), then use its own button
       const toTop = r => op.evaluate(x => { const i = queue.findIndex(q => q.reference === x); const [c] = queue.splice(i, 1); queue.unshift(c); selectedIndex = 0; renderQueue(); }, r);
@@ -193,7 +193,7 @@ async function check(name, fn) {
       await op.waitForTimeout(400);
       assert.deepEqual(httpPushes, ['SHOW_REFERENCE John 3:16'], JSON.stringify(httpPushes));
       await toTop('Romans 8:28');
-      await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")');
+      await op.click('#queueContainer .queue-item:first-child button:has-text("Show passage")');
       await op.waitForTimeout(400);
       assert.deepEqual(httpPushes, ['SHOW_REFERENCE John 3:16', 'SHOW_VERSE Romans 8:28'], JSON.stringify(httpPushes));
       assert.match((await projected()).lt, /Romans 8:28/);
@@ -285,7 +285,7 @@ async function check(name, fn) {
       await showVerse('John 3:16');
       await op.click('button:has-text("Next verse")');
       await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:17', null, { timeout: 3000 });
-      await op.click('button:has-text("Prev verse")');
+      await op.click('button:has-text("Previous verse")');
       await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16', null, { timeout: 3000 });
       assert.deepEqual(pushes, ['John 3:17 KJV', 'John 3:16 KJV']);
     });
@@ -338,7 +338,7 @@ async function check(name, fn) {
       await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16' && q.translation === 'YLT'), null, { timeout: 3000 });
       const card = await op.evaluate(() => queue.find(q => q.reference === 'John 3:16'));
       assert.doesNotMatch(card.text, /only begotten Son, that whosoever believeth in him should not perish, but have everlasting life/, 'text is YLT, not KJV');
-      await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")');
+      await op.click('#queueContainer .queue-item:first-child button:has-text("Show passage")');
       await op.waitForTimeout(300);
       assert.equal(await screen(), 'John 3:16 YLT');
     });
@@ -347,7 +347,7 @@ async function check(name, fn) {
       await reset();
       await op.fill('#quickRef', 'jn 3:17'); await op.press('#quickRef', 'Enter');
       await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:17'), null, { timeout: 4000 });
-      await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")');
+      await op.click('#queueContainer .queue-item:first-child button:has-text("Show passage")');
       await op.waitForTimeout(300);
       await op.evaluate(() => setTranslation('YLT', false));
       await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:17' && q.translation === 'YLT'), null, { timeout: 3000 });
