@@ -79,7 +79,7 @@ try {
     ['--test', '--test-concurrency=1', ...files],
     {
       cwd: root,
-      env: { ...process.env, DIVERSE_DATA: tempData },
+      env: { DIVERSE_SKIP_WELCOME: '1', ...process.env, DIVERSE_DATA: tempData },
       stdio: 'inherit'
     }
   );
