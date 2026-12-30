@@ -16,6 +16,7 @@ on:
       - fix/live-product-remediation-v1.12.1
       - claude/live-scripture-workflow-v1.12.2
       - claude/live-scripture-intelligence-v1.12.2
+      - feature/v1.12.3-premium-experience
 
 # A newer commit on the same PR, branch or tag supersedes an older run.
 # Avoid burning runners on duplicate/stale release candidates.
