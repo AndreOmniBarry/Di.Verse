@@ -53,11 +53,12 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  �
     // hold the answer back to see what the operator sees meanwhile
     let asked = 0;
     await p.route('**/api/db/health?integrity=1', async r => { asked++; await new Promise(x => setTimeout(x, 1300)); await r.continue(); });
-    await p.click('#dbCheckBtn');
-    ok(await p.isDisabled('#dbCheckBtn') && /Checking/.test(await text('#dbCheckBtn')), 'Check again is off and says Checking… while it runs');
+    await p.click('#dbCheckButton');
+    ok(await p.isDisabled('#dbCheckButton') && /Checking/.test(await text('#dbCheckButton')), 'Check again is off and says Checking… while it runs');
     ok(await p.isVisible('#dbProgress') && /Checking the whole library/.test(await text('#dbDoing')) && !/%/.test(await text('#dbProgress')), 'progress is shown, with no invented percentage');
+    ok(/do not click again/i.test(await text('#dbProgress')), 'explains that the user should wait rather than click repeatedly');
     await p.evaluate(() => { loadDb(true); loadDb(true); });
-    await p.waitForSelector('#dbCheckBtn:not([disabled])');
+    await p.waitForSelector('#dbCheckButton:not([disabled])');
     ok(asked === 1 && !(await p.isVisible('#dbProgress')), 'pressing it again meanwhile starts nothing more');
     ok(await checkedAt() !== launchCheck, 'and the check really ran');
     await p.unroute('**/api/db/health?integrity=1');

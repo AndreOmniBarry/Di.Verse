@@ -69,7 +69,7 @@
     <span id="privacyMsg" style="margin-left:8px;"></span>
   </div>
 
-  <h2 id="database">Bible database <button class="btn btn-dim first" id="dbCheckBtn" onclick="loadDb(true)" title="Reads the whole library to check it for damage. Everything else goes on working meanwhile.">Check again</button>
+  <h2 id="database">Bible database <button class="btn btn-dim first" id="dbCheckButton" onclick="loadDb(true)" title="Reads the whole library to check it for damage. Everything else goes on working meanwhile.">Check again</button>
     <button class="btn btn-dim" onclick="backupNow()">Back up now</button></h2>
   <div id="dbProgress" hidden style="margin:4px 0 14px;">
     <p style="display:flex;justify-content:space-between;gap:12px;margin-bottom:8px;"><span role="status" id="dbDoing"></span><span id="dbElapsed" aria-hidden="true" style="font-variant-numeric:tabular-nums;"></span></p>
@@ -199,18 +199,18 @@
   // check (also one started at launch, or in another window) follows that one.
   var dbTimer = null;
   function dbBusy(since) {
-    var b = document.getElementById('dbCheckBtn'), on = since != null;
+    var b = document.getElementById('dbCheckButton'), on = since != null;
     clearInterval(dbTimer);
     b.disabled = on; b.setAttribute('aria-busy', String(on)); b.textContent = on ? 'Checking…' : 'Check again';
     document.getElementById('dbProgress').hidden = !on;
     if (!on) { document.getElementById('dbDoing').textContent = ''; return; }
     var tick = function() { var s = Math.floor((Date.now() - since) / 1000); document.getElementById('dbElapsed').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-    document.getElementById('dbDoing').textContent = 'Checking the whole library for damage. No need to click again; you can go on working.';
+    document.getElementById('dbDoing').textContent = 'Checking the whole library for damage. Please do not click again; you can go on working meanwhile.';
     tick(); dbTimer = setInterval(tick, 1000);
   }
   // full: run the full integrity check now (Check again); otherwise show the last result
   async function loadDb(full) {
-    if (full && document.getElementById('dbCheckBtn').disabled) return;
+    if (full && document.getElementById('dbCheckButton').disabled) return;
     if (full) dbBusy(Date.now());
     try {
       if (!full) {
