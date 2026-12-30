@@ -126,6 +126,28 @@ async function check(name, fn) {
       assert.deepEqual(st, { state: 'undefined', gate: 'undefined', box: false, label: false, pref: null }, JSON.stringify(st));
     });
 
+    await check('automatic display on: a named verse and spoken edition change re-display on screen', async () => {
+      try {
+        await reset();
+        await showVerse('Psalms 23:1');
+        await op.evaluate(() => setAutoProject(true));
+        httpPushes.length = 0;
+        pushes.length = 0;
+
+        await say('please turn with me to John 3:16', utt++);
+        await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16', null, { timeout: 4000 });
+        assert.equal(await screen(), 'John 3:16 KJV', 'an explicit, verified named reference is shown');
+
+        httpPushes.length = 0;
+        await say('can we have that in the American Standard Version', utt++);
+        await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16' && currentVerse.translation === 'ASV', null, { timeout: 4000 });
+        assert.equal(await screen(), 'John 3:16 ASV', 'the spoken edition change re-displays the passage in ASV');
+        assert.ok(httpPushes.some(p => p === 'SHOW_VERSE John 3:16'), 'the edition change reaches the projection through the push API');
+      } finally {
+        await op.evaluate(() => setAutoProject(false));
+      }
+    });
+
     await check('automatic display off: voice never projects: named, forged-eligible, implied, story, cue, edition, AI window and stale results only queue', async () => {
       await reset();
       // with something on air (the case that matters during a service)
