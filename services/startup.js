@@ -99,7 +99,7 @@ async function stages(me) {
   await Promise.all([
     stage(me, 'integrity', async s => {
       if (!me.full) { s.state = 'skipped'; return 'Passed its last full check'; }
-      const { result, ms } = await require('./dbCheck').run();
+      const { result, ms } = await require('./dbCheck').run().catch(err => stop(me, 'unchecked', 'The full check of the Bible library did not finish: ' + err.message));
       if (result !== 'ok') stop(me, 'damaged', 'The full check of the Bible library found a problem: ' + result);
       return 'No problems found, in ' + seconds(ms);
     }),

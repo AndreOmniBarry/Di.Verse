@@ -25,7 +25,7 @@ function run() {
     let answer = null;
     child.on('message', m => { answer = m; });
     child.on('error', reject);
-    child.on('close', () => answer ? resolve(answer.result) : reject(new Error('the check stopped before it finished')));
+    child.on('close', () => answer && answer.result ? resolve(answer.result) : reject(new Error(answer ? answer.error : 'it stopped before the end')));
   }).then(result => {
     last = { result, at: new Date().toISOString(), ms: Date.now() - job.startedAt };
     require('./dbBackup').noteCheck(last);

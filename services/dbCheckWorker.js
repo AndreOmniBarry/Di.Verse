@@ -10,7 +10,9 @@ try {
   const lines = db.prepare('PRAGMA integrity_check').all().map(r => r.integrity_check != null ? r.integrity_check : Object.values(r)[0]);
   tell({ result: lines.length === 1 && lines[0] === 'ok' ? 'ok' : lines.slice(0, 5).join('; ') });
 } catch (err) {
-  tell({ result: 'could not be checked: ' + err.message });
+  // damage SQLite can't read past is a result; anything else (no memory, a
+  // locked file) says nothing about the library
+  tell(/malformed|not a database|corrupt/i.test(err.message) ? { result: err.message } : { error: err.message });
 } finally {
   try { db && db.close(); } catch (e) {}
 }

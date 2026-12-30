@@ -74,6 +74,15 @@ test('a stage is never shown as finished before it is', async () => {
   assert.ok(during.some(s => s.stages.find(x => x.id === 'integrity').state === 'running'));
 });
 
+test('a check that breaks off is not reported as damage, nor as passed', async () => {
+  const startup = require('../services/startup'), check = require('../services/dbCheck'), run = check.run;
+  check.run = () => Promise.reject(new Error('it stopped before the end'));
+  let s; try { s = await startup.retry(); } finally { check.run = run; }
+  assert.strictEqual(s.problem.kind, 'unchecked');
+  assert.strictEqual(s.stages.find(x => x.id === 'integrity').state, 'failed');
+  assert.strictEqual((await startup.retry()).phase, 'ready');
+});
+
 test('the server answers while the full check runs, and two askers share it', async () => {
   const s = await serve(folder(copy));
   await s.settled();
