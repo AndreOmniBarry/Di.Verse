@@ -17,6 +17,10 @@
 // file is integrity-checked once it is open. If that check fails, the previous
 // database is put back and the restore is reported as failed.
 //
+// A damaged database is what a restore is most needed for, and SQLite can't
+// copy one. It is then kept byte for byte instead (keepAsItIs), listed as
+// damaged, and never offered as a good backup.
+//
 // Everything here runs synchronously, so while a backup or restore is under
 // way no other request in this process can read or write the database. Another
 // program writing bible.db at the same moment (the `npm run bibles` command in
@@ -33,9 +37,9 @@ const NAME = /^bible-[0-9TZ-]+(?:-[a-z0-9-]{1,40})?(?:-\d+)?\.db$/;
 const quote = p => "'" + String(p).replace(/'/g, "''") + "'";
 
 // The last full integrity check of the live database: { result, at }.
-// A full check of a large library takes seconds and blocks the server, so
-// the Setup page shows this instead of re-checking on every load; it is
-// refreshed by "Check again", and after every restore.
+// A full check of a large library takes seconds, so the Setup page shows this
+// instead of re-checking on every load; it is refreshed by "Check again" and
+// at a first start (services/dbCheck.js), and after every restore.
 let lastCheck = null;
 
 // 'ok', or what SQLite found wrong (first few lines)
@@ -89,7 +93,8 @@ function createUnlocked(label) {
   const name = freeName(label);
   const file = path.join(DIR, name);
   const db = bibleDb.getDb();
-  db.exec('VACUUM INTO ' + quote(file)); // refuses to write over an existing file
+  try { db.exec('VACUUM INTO ' + quote(file)); } // refuses to write over an existing file
+  catch (e) { try { fs.unlinkSync(file); } catch (e2) {} throw e; }
   const check = checkFile(file);
   if (!check.ok) {
     try { fs.unlinkSync(file); } catch (e) {}
@@ -97,6 +102,17 @@ function createUnlocked(label) {
   }
   const info = { name, createdAt: new Date().toISOString(), bytes: fs.statSync(file).size, verses: check.verses,
     source: bibleDb.DB_PATH, engine: sqlite.engine, label, integrity: 'ok' };
+  fs.writeFileSync(file.replace(/\.db$/, '.json'), JSON.stringify(info, null, 2));
+  return info;
+}
+
+// The database file exactly as it is, readable or not. Closes the database.
+function keepAsItIs(label) {
+  bibleDb.closeDb();
+  fs.mkdirSync(DIR, { recursive: true });
+  const name = freeName(label), file = path.join(DIR, name);
+  for (const ext of ['', '-wal']) if (fs.existsSync(bibleDb.DB_PATH + ext)) fs.copyFileSync(bibleDb.DB_PATH + ext, file + ext, fs.constants.COPYFILE_EXCL);
+  const info = { name, createdAt: new Date().toISOString(), bytes: fs.statSync(file).size, verses: null, source: bibleDb.DB_PATH, engine: sqlite.engine, label, integrity: 'damaged' };
   fs.writeFileSync(file.replace(/\.db$/, '.json'), JSON.stringify(info, null, 2));
   return info;
 }
@@ -143,7 +159,9 @@ function restore(name, confirm) {
     const check = checkFile(file);
     if (!check.ok) throw new Error('That backup can\'t be used: ' + check.reason);
 
-    const safety = createUnlocked('before-restore');
+    let safety;
+    try { safety = createUnlocked('before-restore'); }
+    catch (err) { safety = keepAsItIs('before-restore-damaged'); }   // nothing is replaced unless one of them worked
     bibleDb.closeDb();
     try {
       swapIn(file);
@@ -154,7 +172,8 @@ function restore(name, confirm) {
       // put the previous database back
       try { bibleDb.closeDb(); } catch (e) {}
       swapIn(path.join(DIR, safety.name));
-      bibleDb.getDb();
+      if (fs.existsSync(path.join(DIR, safety.name + '-wal'))) fs.copyFileSync(path.join(DIR, safety.name + '-wal'), bibleDb.DB_PATH + '-wal');
+      try { bibleDb.getDb(); } catch (e) { /* it was already damaged */ }
       lastCheck = null;   // the failed check was of the file that was taken out again
       afterReopen();
       throw new Error('Restore failed (' + err.message + '). The previous database is back in place.');
@@ -167,7 +186,9 @@ function restore(name, confirm) {
 
 // What the operator sees under Setup → Bible database
 // options.integrity: run a full integrity check now (seconds on a large
-// library, and nothing else is served meanwhile); otherwise report the last one
+// library, and nothing else is served meanwhile: the pages use dbCheck.js
+// instead); otherwise report the last one. options.counts: verses per edition,
+// if already counted
 function health(options = {}) {
   const file = bibleDb.DB_PATH;
   const out = {
@@ -185,7 +206,7 @@ function health(options = {}) {
     if (options.integrity) lastCheck = { result: integrity(db), at: new Date().toISOString() };
     out.integrity = lastCheck ? lastCheck.result : null;          // null = not checked since Di.Verse started
     out.integrityCheckedAt = lastCheck ? lastCheck.at : null;
-    const counts = Object.fromEntries(db.prepare('SELECT translation, COUNT(*) AS c FROM verses WHERE substr(source, 1, 3) != \'ai_\' GROUP BY translation').all().map(r => [r.translation, r.c]));
+    const counts = options.counts || Object.fromEntries(db.prepare('SELECT translation, COUNT(*) AS c FROM verses WHERE substr(source, 1, 3) != \'ai_\' GROUP BY translation').all().map(r => [r.translation, r.c]));
     const meta = Object.fromEntries(db.prepare('SELECT code, name, coverage, source, installed_at FROM translation_meta').all().map(m => [m.code, m]));
     const local = bibleDb.localTranslations();
     for (const code of new Set([...Object.keys(counts), ...Object.keys(meta)])) {
@@ -203,4 +224,4 @@ function health(options = {}) {
   return out;
 }
 
-module.exports = { create, list, restore, health, checkFile, DIR, _resetLastCheck: () => { lastCheck = null; } };
+module.exports = { create, list, restore, health, checkFile, DIR, noteCheck: c => { lastCheck = c; }, lastCheck: () => lastCheck, _resetLastCheck: () => { lastCheck = null; } };
