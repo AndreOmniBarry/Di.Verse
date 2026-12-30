@@ -45,7 +45,12 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  �
 
     console.log('— Health —');
     ok(/integrity not checked yet/.test(await text('#dbHealth')), 'opening Setup does not run the slow full check');
-    await p.click('h2:has-text("Bible database") >> text=Check again'); await p.waitForTimeout(1500);
+    await p.click('h2:has-text("Bible database") >> text=Check again');
+    // Progress must appear immediately and the control must prevent repeat clicks.
+    ok(await p.isVisible('#dbProgress'), 'shows an animated progress panel while integrity is running');
+    ok(await p.isDisabled('#dbCheckButton'), 'disables Check again during the active integrity check');
+    ok(/do not click again/i.test(await text('#dbProgress')), 'explains that the user should wait rather than click repeatedly');
+    await p.waitForTimeout(1500);
     const h = await text('#dbHealth');
     ok(/Healthy/.test(h) && /Integrity checked/.test(h), 'Check again runs it: Healthy, with the time of the check');
     ok(h.includes(path.join(data, 'db', 'bible.db')), 'shows the active database (the throwaway copy)');
