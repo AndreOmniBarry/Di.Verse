@@ -41,6 +41,17 @@
   .ex { font-size: 0.78rem; color: #aab; line-height: 1.5; margin: 2px 0; }
   .ex b { color: #889; font-weight: normal; margin-right: 6px; }
   code { background: var(--surface2); padding: 1px 5px; border-radius: 3px; font-size: 0.8rem; }
+  .db-progress { margin:12px 0; padding:14px 16px; border:1px solid rgba(220,180,95,.28); border-radius:12px; background:linear-gradient(135deg,rgba(220,180,95,.09),rgba(34,34,58,.82)); box-shadow:0 10px 30px rgba(0,0,0,.16); }
+  .db-progress[hidden] { display:none; }
+  .db-progress-top { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--white); font-size:.84rem; font-weight:650; }
+  .db-progress-track { height:5px; margin-top:12px; overflow:hidden; border-radius:99px; background:rgba(255,255,255,.09); }
+  .db-progress-track span { display:block; width:38%; height:100%; border-radius:inherit; background:linear-gradient(90deg,#b98a3d,#f4d58b,#b98a3d); animation:db-sweep 1.45s ease-in-out infinite; }
+  .db-progress p { margin-top:9px; font-size:.76rem; }
+  .db-spinner { width:15px; height:15px; flex:0 0 15px; border:2px solid rgba(244,213,139,.25); border-top-color:#f4d58b; border-radius:50%; animation:db-spin .8s linear infinite; }
+  @keyframes db-sweep { 0% { transform:translateX(-110%); } 100% { transform:translateX(290%); } }
+  @keyframes db-spin { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion:reduce) { .db-progress-track span,.db-spinner { animation:none; } .db-progress-track span { width:100%; opacity:.75; } }
+  .btn:disabled { cursor:wait; opacity:.65; }
 </style>
   <link rel="stylesheet" href="/assets/theme.css">
 </head>
@@ -68,9 +79,9 @@
     <span id="privacyMsg" style="margin-left:8px;font-size:0.78rem;"></span>
   </div>
 
-  <h2>Bible database <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:8px;letter-spacing:0;text-transform:none;" onclick="loadDb(true)" title="Runs a full integrity check: a few seconds on a large library, during which Di.Verse pauses. Avoid during a live service.">Check again</button>
+  <h2>Bible database <button id="dbCheckButton" class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:8px;letter-spacing:0;text-transform:none;" onclick="loadDb(true)" title="Runs one full integrity check. Repeated clicks join the same check. Avoid during a live service.">Check again</button>
     <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:6px;letter-spacing:0;text-transform:none;" onclick="backupNow()">Back up now</button></h2>
-  <div id="dbHealth"><p>Checking…</p></div>
+  <div id="dbHealth"><p>Checking…</p></div><div id="dbProgress" class="db-progress" hidden role="status" aria-live="polite"><div class="db-progress-top"><span id="dbProgressLabel">Checking database integrity…</span><span class="db-spinner" aria-hidden="true"></span></div><div class="db-progress-track" aria-hidden="true"><span></span></div><p>Large Bible libraries can take a little while. Keep Di.Verse open; you do not need to click again.</p></div>
   <div id="dbBackups"></div>
   <div id="dbMsg" style="margin-top:8px;font-size:0.85rem;white-space:pre-line;"></div>
 
@@ -189,10 +200,31 @@
   // Which Bible database is in use, whether it's healthy, what's in it, and its backups
   function mb(b) { return b == null ? '—' : (b / 1048576).toFixed(1) + ' MB'; }
   function dbSay(t, ok) { var m = document.getElementById('dbMsg'); m.className = ok ? 'ok' : 'err'; m.textContent = t; }
+  // A single in-flight integrity scan per page: repeat clicks cannot queue scans.
+  var dbCheckPromise = null;
+  function dbProgress(active, label) {
+    var panel = document.getElementById('dbProgress');
+    var button = document.getElementById('dbCheckButton');
+    if (panel) {
+      panel.hidden = !active;
+      if (label) document.getElementById('dbProgressLabel').textContent = label;
+    }
+    if (button) {
+      button.disabled = !!active;
+      button.textContent = active ? 'Checking…' : 'Check again';
+      button.setAttribute('aria-busy', active ? 'true' : 'false');
+    }
+  }
   // full: run the full integrity check now (Check again); otherwise show the last result
   async function loadDb(full) {
-    var el = document.getElementById('dbHealth'), bl = document.getElementById('dbBackups');
-    try {
+    if (full && dbCheckPromise) return dbCheckPromise;
+    var task = async function() {
+      var el = document.getElementById('dbHealth'), bl = document.getElementById('dbBackups');
+      if (full) {
+        dbProgress(true, 'Checking database integrity…');
+        dbSay('Checking the full Bible database. Please wait — do not click again.', true);
+      }
+      try {
       var h = await (await fetch('/api/db/health' + (full ? '?integrity=1' : ''))).json();
       if (h.error) throw new Error(h.error);
       var good = h.exists && h.readable && h.integrity === 'ok';
@@ -214,7 +246,16 @@
           return '<div class="ex" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><span><b>' + esc(new Date(x.createdAt).toLocaleString()) + '</b>' + esc(x.label === 'before-restore' ? 'saved before a restore' : x.label || '') + ' · ' + mb(x.bytes) + '</span>' +
             '<button class="btn btn-dim" style="padding:3px 10px;font-size:0.72rem;" onclick="restoreDb(\'' + esc(x.name) + '\', \'' + esc(new Date(x.createdAt).toLocaleString()) + '\')">Restore</button></div>';
         }).join('') + (b.length > 10 ? '<p class="ex">…and ' + (b.length - 10) + ' older</p>' : '') : '<p class="ex">No backups yet. Make one before importing or removing a translation.</p>');
-    } catch (err) { el.innerHTML = '<p class="err">Couldn\'t check the database: ' + esc(err.message) + '</p>'; }
+    } catch (err) { el.innerHTML = '<p class="err">Couldn\'t check the database: ' + esc(err.message) + '</p>'; }      } catch (err) {
+        el.innerHTML = '<p class="err">Could not check the database: ' + esc(err.message) + '</p>';
+        if (full) dbSay('The database check did not finish: ' + err.message + '. You can retry once this message appears.', false);
+      } finally {
+        if (full) dbProgress(false, 'Database check finished');
+      }
+    };
+    if (!full) return task();
+    dbCheckPromise = task().finally(function() { dbCheckPromise = null; });
+    return dbCheckPromise;
   }
   async function backupNow() {
     dbSay('Backing up…', true);
