@@ -41,6 +41,13 @@
   .ex { font-size: 0.78rem; color: #aab; line-height: 1.5; margin: 2px 0; }
   .ex b { color: #889; font-weight: normal; margin-right: 6px; }
   code { background: var(--surface2); padding: 1px 5px; border-radius: 3px; font-size: 0.8rem; }
+  .db-progress { margin: 10px 0 12px; padding: 10px 12px; border: 1px solid var(--surface2); border-radius: 7px; background: var(--surface); }
+  .db-progress[hidden] { display: none; }
+  .db-progress-label { display: flex; justify-content: space-between; gap: 12px; font-size: 0.78rem; color: var(--text); margin-bottom: 8px; }
+  .db-progress-track { height: 7px; overflow: hidden; border-radius: 8px; background: var(--surface2); }
+  .db-progress-bar { width: 38%; height: 100%; border-radius: inherit; background: var(--green); animation: db-progress-move 1.35s ease-in-out infinite; }
+  @keyframes db-progress-move { 0% { transform: translateX(-110%); } 100% { transform: translateX(280%); } }
+  @media (prefers-reduced-motion: reduce) { .db-progress-bar { animation-duration: 3s; } }
 </style>
   <link rel="stylesheet" href="/assets/theme.css">
 </head>
@@ -71,6 +78,10 @@
   <h2>Bible database <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:8px;letter-spacing:0;text-transform:none;" onclick="loadDb(true)" title="Runs a full integrity check: a few seconds on a large library, during which Di.Verse pauses. Avoid during a live service.">Check again</button>
     <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:6px;letter-spacing:0;text-transform:none;" onclick="backupNow()">Back up now</button></h2>
   <div id="dbHealth"><p>Checking…</p></div>
+  <div id="dbProgress" class="db-progress" role="status" aria-live="polite" hidden>
+    <div class="db-progress-label"><span id="dbProgressText">Checking database integrity…</span><span>Please wait</span></div>
+    <div class="db-progress-track" role="progressbar" aria-label="Database integrity check in progress" aria-valuetext="Progress is indeterminate"><div class="db-progress-bar"></div></div>
+  </div>
   <div id="dbBackups"></div>
   <div id="dbMsg" style="margin-top:8px;font-size:0.85rem;white-space:pre-line;"></div>
 
@@ -192,8 +203,17 @@
   // full: run the full integrity check now (Check again); otherwise show the last result
   async function loadDb(full) {
     var el = document.getElementById('dbHealth'), bl = document.getElementById('dbBackups');
+    var progress = document.getElementById('dbProgress');
+    var checkButton = document.querySelector('button[onclick="loadDb(true)"]');
+    if (full && progress) {
+      progress.hidden = false;
+      document.getElementById('dbProgressText').textContent = 'Checking database integrity… Di.Verse may pause briefly while SQLite scans all 57 translations.';
+      if (checkButton) { checkButton.disabled = true; checkButton.textContent = 'Checking…'; }
+    }
     try {
-      var h = await (await fetch('/api/db/health' + (full ? '?integrity=1' : ''))).json();
+      var response = await fetch('/api/db/health' + (full ? '?integrity=1' : ''));
+      if (!response.ok) throw new Error('Database check failed (HTTP ' + response.status + ')');
+      var h = await response.json();
       if (h.error) throw new Error(h.error);
       var good = h.exists && h.readable && h.integrity === 'ok';
       var unchecked = h.exists && h.readable && h.integrity == null;
@@ -215,6 +235,10 @@
             '<button class="btn btn-dim" style="padding:3px 10px;font-size:0.72rem;" onclick="restoreDb(\'' + esc(x.name) + '\', \'' + esc(new Date(x.createdAt).toLocaleString()) + '\')">Restore</button></div>';
         }).join('') + (b.length > 10 ? '<p class="ex">…and ' + (b.length - 10) + ' older</p>' : '') : '<p class="ex">No backups yet. Make one before importing or removing a translation.</p>');
     } catch (err) { el.innerHTML = '<p class="err">Couldn\'t check the database: ' + esc(err.message) + '</p>'; }
+    finally {
+      if (full && progress) progress.hidden = true;
+      if (full && checkButton) { checkButton.disabled = false; checkButton.textContent = 'Check again'; }
+    }
   }
   async function backupNow() {
     dbSay('Backing up…', true);
