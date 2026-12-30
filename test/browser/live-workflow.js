@@ -126,6 +126,11 @@ async function check(name, fn) {
       assert.deepEqual(st, { state: 'undefined', gate: 'undefined', box: false, label: false, pref: null }, JSON.stringify(st));
     });
 
+    await check('automatic display defaults on for a fresh Operator', async () => {
+      const st = await op.evaluate(() => ({ enabled: autoProject, checked: document.getElementById('autoProjectToggle').checked }));
+      assert.deepEqual(st, { enabled: true, checked: true }, JSON.stringify(st));
+    });
+
     await check('automatic display on: a named verse and spoken edition change re-display on screen', async () => {
       try {
         await reset();
@@ -136,12 +141,14 @@ async function check(name, fn) {
 
         await say('please turn with me to John 3:16', utt++);
         await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16', null, { timeout: 4000 });
+        await scr.waitForFunction(() => /John 3:16/.test(document.getElementById('ltRef').textContent), null, { timeout: 4000 });
         assert.equal(await screen(), 'John 3:16 KJV', 'an explicit, verified named reference is shown');
         assert.match((await projected()).lt, /John 3:16/, 'the audience projection receives the named verse');
 
         httpPushes.length = 0;
         await say('can we have that in the American Standard Version', utt++);
         await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16' && currentVerse.translation === 'ASV', null, { timeout: 4000 });
+        await scr.waitForFunction(() => /John 3:16/.test(document.getElementById('ltRef').textContent), null, { timeout: 4000 });
         assert.equal(await screen(), 'John 3:16 ASV', 'the spoken edition change re-displays the passage in ASV');
         assert.match((await projected()).lt, /John 3:16/, 'the audience projection retains the same reference');
         assert.ok(httpPushes.some(p => p === 'SHOW_VERSE John 3:16'), 'the edition change reaches the projection through the push API');
