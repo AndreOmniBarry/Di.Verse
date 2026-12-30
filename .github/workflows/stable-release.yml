@@ -325,11 +325,21 @@ jobs:
               $response = Invoke-WebRequest -Uri "http://127.0.0.1:$port/$route" -UseBasicParsing -TimeoutSec 5
               if ($response.StatusCode -ne 200) { throw "Packaged Windows route failed: /$route ($($response.StatusCode))" }
             }
-            Write-Host "Packaged Windows supervisor smoke test passed: API, Operator, Projection and Preacher routes responded."
+            # The first launch checks the Bible library in a process of its own: it has to finish, and pass
+            $startup = $null
+            for ($attempt = 0; $attempt -lt 120; $attempt++) {
+              $startup = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/startup" -TimeoutSec 5
+              if ($startup.phase -ne 'running') { break }
+              Start-Sleep -Milliseconds 500
+            }
+            if ($startup.phase -ne 'ready' -or $startup.lastCheck.result -ne 'ok') { throw "First-launch check did not pass: $($startup | ConvertTo-Json -Depth 5 -Compress)" }
+            Write-Host "Packaged Windows supervisor smoke test passed: API, Operator, Projection and Preacher routes responded, and the first-launch check passed."
           } finally {
             if ($process -and -not $process.HasExited) {
+              # A child that ends by itself meanwhile makes taskkill report an error. What counts is that the app is gone.
               & taskkill.exe /PID $process.Id /T /F | Out-Null
-              $process.WaitForExit(5000) | Out-Null
+              if (-not $process.WaitForExit(5000)) { throw 'Packaged Windows supervisor could not be stopped.' }
+              $global:LASTEXITCODE = 0
             }
             if (Test-Path $temp) { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
           }
