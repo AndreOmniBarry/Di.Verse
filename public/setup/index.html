@@ -246,7 +246,7 @@
           return '<div class="ex" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><span><b>' + esc(new Date(x.createdAt).toLocaleString()) + '</b>' + esc(x.label === 'before-restore' ? 'saved before a restore' : x.label || '') + ' · ' + mb(x.bytes) + '</span>' +
             '<button class="btn btn-dim" style="padding:3px 10px;font-size:0.72rem;" onclick="restoreDb(\'' + esc(x.name) + '\', \'' + esc(new Date(x.createdAt).toLocaleString()) + '\')">Restore</button></div>';
         }).join('') + (b.length > 10 ? '<p class="ex">…and ' + (b.length - 10) + ' older</p>' : '') : '<p class="ex">No backups yet. Make one before importing or removing a translation.</p>');
-    } catch (err) { el.innerHTML = '<p class="err">Couldn\'t check the database: ' + esc(err.message) + '</p>'; }      } catch (err) {
+      } catch (err) {
         el.innerHTML = '<p class="err">Could not check the database: ' + esc(err.message) + '</p>';
         if (full) dbSay('The database check did not finish: ' + err.message + '. You can retry once this message appears.', false);
       } finally {
