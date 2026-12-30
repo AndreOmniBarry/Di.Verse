@@ -53,6 +53,10 @@ async function check(name, fn) {
     await op.goto(BASE + '/operator');
     await op.evaluate(() => localStorage.setItem('diverse.autoPush', '1'));
     await op.reload(); await op.waitForTimeout(900);
+    await check('automatic display defaults on for a fresh Operator', async () => {
+      const st = await op.evaluate(() => ({ enabled: autoProject, checked: document.getElementById('autoProjectToggle').checked }));
+      assert.deepEqual(st, { enabled: true, checked: true }, JSON.stringify(st));
+    });
     await op.evaluate(() => setAutoProject(false));   // the operator's override: everything waits in the queue
     await op.evaluate(async () => { await loadTranslations(); });
 
@@ -124,11 +128,6 @@ async function check(name, fn) {
       const st = await op.evaluate(() => ({ state: typeof autoPush, gate: typeof mayAutoPush, box: !!document.getElementById('autoPushToggle'),
         label: /auto-push/i.test(document.body.innerText), pref: localStorage.getItem('diverse.autoPush') }));
       assert.deepEqual(st, { state: 'undefined', gate: 'undefined', box: false, label: false, pref: null }, JSON.stringify(st));
-    });
-
-    await check('automatic display defaults on for a fresh Operator', async () => {
-      const st = await op.evaluate(() => ({ enabled: autoProject, checked: document.getElementById('autoProjectToggle').checked }));
-      assert.deepEqual(st, { enabled: true, checked: true }, JSON.stringify(st));
     });
 
     await check('automatic display on: a named verse and spoken edition change re-display on screen', async () => {
