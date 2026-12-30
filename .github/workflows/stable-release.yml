@@ -236,10 +236,25 @@ jobs:
             echo "Packaged Intel Di.Verse server did not become ready."
             exit 1
           fi
-          curl -fsS --max-time 3 "http://127.0.0.1:$PORT/operator" > /dev/null
+          # Operator leads to the welcome page on a first launch: follow it, and check the page and its emblem arrive
+          curl -fsSL --max-time 5 "http://127.0.0.1:$PORT/operator" | grep -c "Choose your look" > /dev/null
+          curl -fsS --max-time 3 "http://127.0.0.1:$PORT/assets/brand/editors-choice.svg" | grep -c "<svg" > /dev/null
           curl -fsS --max-time 3 "http://127.0.0.1:$PORT/projection" > /dev/null
           curl -fsS --max-time 3 "http://127.0.0.1:$PORT/preacher" > /dev/null
-          echo "Packaged Intel supervisor smoke test passed."
+          # The first launch checks the Bible library in a process of its own: it has to finish, and pass
+          PHASE=running
+          for attempt in $(seq 1 120); do
+            curl -fsS --max-time 5 "http://127.0.0.1:$PORT/api/startup" > "$TMP/startup.json"
+            PHASE="$(node -p "require('$TMP/startup.json').phase")"
+            [[ "$PHASE" == "running" ]] || break
+            sleep 0.5
+          done
+          if [[ "$PHASE" != "ready" || "$(node -p "require('$TMP/startup.json').lastCheck.result")" != "ok" ]]; then
+            cat "$TMP/startup.json" "$TMP/server.log"
+            echo "First-launch check did not pass."
+            exit 1
+          fi
+          echo "Packaged Intel supervisor smoke test passed, with its first-launch check."
           kill "$SERVER_PID"
           wait "$SERVER_PID" || true
           SERVER_PID=""
