@@ -614,7 +614,9 @@ function setAutoProject(on) {
   autoProject = !!on;
   savePref('autoProject', autoProject ? '1' : '0');
   document.getElementById('autoProjectToggle').checked = autoProject;
-  appendTranscription(autoProject ? '[ Named verses now go on screen automatically ]' : '[ Automatic display off: everything waits in the queue ]', false, true);
+  appendTranscription(autoProject
+    ? '[ Automatic display on: verified named verses, spoken navigation and spoken edition changes can update the screen ]'
+    : '[ Automatic display off: speech-detected verses, navigation targets and spoken edition changes wait for your review ]', false, true);
 }
 var whisperAlways = false; // see "Whisper double-check"
 var activeUsesCustomAudioInput = false;
