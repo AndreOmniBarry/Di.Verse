@@ -103,6 +103,20 @@ const data = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-ui-'));
     ok(await onScreen(p) === null, 'a song opens from the keyboard without showing anything');
     await p.close();
 
+    console.log('— Narrow and short windows —');
+    for (const [width, height] of [[768, 1024], [720, 450], [390, 844]]) {
+      const w = await open('/operator', { viewport: { width, height } }), at = width + 'x' + height;
+      await w.evaluate(() => { queue.length = 0; renderQueue(); }); await w.click('.rail-btn[data-view=live]');
+      const inside = sel => w.$eval(sel, el => { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && el.contains(hit); });
+      ok(await inside('#quickRef'), at + ': finding a verse is in view');
+      if (height > 560) ok(await inside('.push'), at + ': Push is in reach');
+      await w.fill('#quickRef', 'jhon 3 16'); await w.press('#quickRef', 'Enter'); await w.waitForSelector('.a-do button'); await sleep(100);
+      ok(await inside('.a-do button'), at + ': the offered book can be seen and pressed');
+      await w.click('.a-do button'); await w.waitForSelector('.queue-item'); await sleep(100);
+      ok(await inside('.queue-item button'), at + ': the verse that was found is in view');
+      ok(await w.evaluate(() => getComputedStyle(document.querySelector('.bottom')).backgroundColor !== 'rgba(0, 0, 0, 0)'), at + ': nothing shows through the Push bar');
+      await w.close();
+    }
     console.log('— A first-time user —');
     const n = await open('/operator', { viewport: { width: 1440, height: 860 } });
     await n.evaluate(() => { queue.length = 0; renderQueue(); }); await n.click('.rail-btn[data-view=live]');

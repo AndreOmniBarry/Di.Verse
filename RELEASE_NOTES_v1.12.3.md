@@ -56,7 +56,9 @@ v1.12.2. Groq stays the primary provider and Whisper the backup.
   is shown as advice, not as a fault.
 - One set of buttons, selectors, switches, type and spacing on every page the
   operator works in, in plain words.
-- Layouts for narrower windows and for 200% zoom.
+- Layouts for narrower windows and for 200% zoom: finding a verse comes first,
+  Push stays in reach, and the answer to a search is brought into view.
+- "Bibles" in Operator's Settings opens the Bibles page. It led to an error.
 - Every control can be reached and named by keyboard and screen reader, with a
   clear focus ring. Text meets WCAG AA contrast. Reduced motion is respected.
 - Space on a button reached with Tab now presses that button. It used to put

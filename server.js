@@ -173,14 +173,14 @@ app.get('/api/health', async (req, res) => {
 
   const ai = aiVerse.status();
   const gem = keyState('GEMINI_API_KEY', 'Gemini');
-  add('Online translation lookups', gem ? gem[1] : (ai.available ? 'ok' : 'off'), gem ? gem[0] + (ai.errors.gemini ? ' — last problem: ' + ai.errors.gemini : '') : (ai.available ? 'Using ' + ai.providers.join(', ') : 'Not set (optional) — local Bibles are unaffected'));
+  add('Online translation lookups', gem ? gem[1] : (ai.available ? 'ok' : 'off'), gem ? gem[0] + (ai.errors.gemini ? ' — last problem: ' + ai.errors.gemini : '') : (ai.available ? 'Using ' + ai.providers.join(', ') : 'Not set up (optional). The Bibles on this computer don\'t need it'));
 
   if (apiBible.status().configured) {
     try {
       const codes = await within(apiBible.availableCodes(), 5000);
       add('API.Bible', codes.length ? 'ok' : 'warn', codes.length ? `${codes.length} licensed translations: ${codes.slice(0, 12).join(', ')}${codes.length > 12 ? '…' : ''}` : (apiBible.status().error || 'Key accepted but no translations in the plan'));
     } catch (err) { add('API.Bible', 'fail', apiBible.status().error || err.message); }
-  } else add('API.Bible', 'off', 'Not set (optional) — for licensed translations');
+  } else add('API.Bible', 'off', 'Not set up (optional). Only needed for translations that are licensed online');
 
   if (vmix.configured()) {
     try {
@@ -188,7 +188,7 @@ app.get('/api/health', async (req, res) => {
       const live = st.inputs.find(i => i.number === st.active);
       add('vMix link', 'ok', `Reachable — live: ${live ? live.number + ' ' + live.title : 'input ' + st.active}${vmix.sceneMode() ? ' (scene mode)' : ' (automatic squeeze)'}`);
     } catch (err) { add('vMix link', 'fail', `Not reachable (${err.message}) — check the vMix PC is on, its Web Controller is enabled, and VMIX_URL`); }
-  } else add('vMix link', 'off', 'Not set (optional) — Squeeze still draws; the camera won\'t shrink by itself');
+  } else add('vMix link', 'off', 'Not set up (optional). Verses still show in vMix; the camera picture won\'t shrink by itself to make room');
 
   const screens = connectedScreens(), stale = [...clients].filter(c => c.stale).length;
   add('Screens', stale ? 'fail' : screens.length ? (screens.some(s => s.errors) ? 'warn' : 'ok') : 'warn',
@@ -263,6 +263,7 @@ app.post('/api/startup/enter', (req, res) => { startup.enter(); res.json(startup
 app.get('/projection', (req, res) => page(res, 'projection'));
 app.get('/preacher', (req, res) => page(res, 'preacher'));
 app.get('/admin', (req, res) => page(res, 'admin'));
+app.get('/admin/bibles', (req, res) => res.redirect('/admin/bibles.html'));   // as Operator linked to it before 1.12.3
 app.get('/about', (req, res) => page(res, 'about'));
 
 // ── Screen state ──

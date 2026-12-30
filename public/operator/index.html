@@ -249,7 +249,13 @@
       .rail-btn { flex: 1 0 72px; }
       aside.program { display: block; border-left: 0; border-bottom: 1px solid var(--line-700); } .queue-panel { max-height: 44vh; }
       .view { height: auto; overflow: visible; } .songs-row { grid-template-columns: minmax(0, 1fr); } .song-list, .slide-list { max-height: 50vh; }
-      nav.rail { order: 1; } header { order: 0; } aside.program { order: 2; } main.work { order: 3; overflow: visible; }
+      nav.rail { order: 1; } header { order: 0; } aside.program { order: 3; overflow: visible; } main.work { order: 4; overflow: visible; }
+      /* Finding a verse comes first, then the screen and the queue, then the rest; Push stays in reach while the queue scrolls */
+      main.work:has(> #view-live.active), #view-live.active { display: contents; }
+      #view-live > * { order: 4; margin: 0 16px 16px; } #view-live > .quick-row { order: 2; margin: 14px 16px 8px; } #view-live > .quick-hint { order: 2; margin: 0 18px 14px; }
+      aside.program { border-top: 1px solid var(--line-700); margin-bottom: 16px; } .queue-panel { max-height: none; } .bottom { position: sticky; bottom: 0; z-index: 5; background: var(--tone-950); } html { scroll-padding-bottom: 130px; }
+    }
+    @media (max-width: 900px) and (max-height: 560px) { .bottom { position: static; } html { scroll-padding-bottom: 0; }
     }
     @media (max-width: 620px) { .quick-row, .search-row, .push-row { flex-wrap: wrap; } .quick-row input { flex: 1 0 100%; } .mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .add-note { grid-template-columns: minmax(0, 1fr); } .top-controls { width: 100%; } }
   </style>
@@ -505,7 +511,7 @@
         <div class="label">System</div>
         <div class="links">
           <a href="/setup"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-settings"/></svg>Setup and diagnostics</a>
-          <a href="/admin/bibles"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-book"/></svg>Bibles</a>
+          <a href="/admin/bibles.html"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-book"/></svg>Bibles</a>
           <a href="/admin"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-music"/></svg>Songs library</a>
           <a href="/preacher" target="_blank"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-live"/></svg>Preacher monitor</a>
           <a href="/projection" target="_blank"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-live"/></svg>Projection</a>
@@ -538,7 +544,7 @@
     <div id="nowPlaying"><div class="empty-state">Nothing displayed. The logo is showing.</div></div>
     <div class="no-screen" id="noScreen" hidden><span>No audience screen is open yet, so nobody else can see this.</span><button class="btn btn-dim" onclick="openScreen()">Open screen</button></div>
     <div class="nav-row" title="Move through the passage on screen. Keys: Left / Right verse, Shift chapter, a clicker's Page Up / Page Down. The preacher can also say &quot;next verse&quot;, &quot;take it back&quot;, &quot;verse 17&quot;, &quot;next chapter&quot;.">
-      <button class="btn btn-dim nav-main" onclick="stepVerse('prev','verse')"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-prev"/></svg>Prev verse</button>
+      <button class="btn btn-dim nav-main" onclick="stepVerse('prev','verse')"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-prev"/></svg>Previous verse</button>
       <button class="btn btn-dim nav-main" onclick="stepVerse('next','verse')">Next verse<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-next"/></svg></button>
       <button class="btn btn-quiet" onclick="stepVerse('prev','chapter')"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-first"/></svg>Previous chapter</button>
       <button class="btn btn-quiet" onclick="stepVerse('next','chapter')">Next chapter<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-last"/></svg></button>
@@ -1337,6 +1343,11 @@ function storyCard(st, note) {
   return { type: 'story', reference: st.reference, translation: '', text: st.title, story: st, confidence: 0.6, note: note || '' };
 }
 async function quickGo() {
+  await findTyped();
+  // in a narrow window the answer can be below the edge: a warning, or else the verse
+  if (innerWidth <= 900) { var a = document.querySelector('#alertContainer > *, #queueContainer .queue-item'); if (a) a.scrollIntoView({ block: 'nearest' }); }
+}
+async function findTyped() {
   var box = document.getElementById('quickRef');
   var text = box.value.trim();
   if (!text) { showAlert('Type a reference (rom 8 28) or a few words of the verse.'); return; }

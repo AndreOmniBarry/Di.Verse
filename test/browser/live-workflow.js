@@ -285,7 +285,7 @@ async function check(name, fn) {
       await showVerse('John 3:16');
       await op.click('button:has-text("Next verse")');
       await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:17', null, { timeout: 3000 });
-      await op.click('button:has-text("Prev verse")');
+      await op.click('button:has-text("Previous verse")');
       await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16', null, { timeout: 3000 });
       assert.deepEqual(pushes, ['John 3:17 KJV', 'John 3:16 KJV']);
     });

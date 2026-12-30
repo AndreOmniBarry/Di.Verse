@@ -528,6 +528,18 @@ test('packaged app: data lives in its own folder; settings save keys without eve
   } finally { await stopTestServer(srv); fs.rmSync(data, { recursive: true, force: true }); }
 });
 
+test('every link and page address in the interface leads somewhere', async () => {
+  const fs = require('fs'), pages = ['operator/index.html', 'welcome/index.html', 'setup/index.html', 'admin/index.html', 'admin/bibles.html', 'about/index.html'];
+  const wanted = new Map();
+  for (const file of pages) {
+    const html = fs.readFileSync(path.join(__dirname, '../public', file), 'utf8');
+    for (const [, url] of html.matchAll(/(?:href=|src=|location(?:\.href)?\s*=\s*|,\s*)["'](\/(?!api\/|\/)[\w./-]*)/g)) wanted.set(url, file);
+  }
+  assert.ok(wanted.has('/admin/bibles.html') && wanted.has('/setup/') && wanted.has('/assets/ui.css'), [...wanted.keys()].join(' '));
+  for (const [url, file] of wanted) assert.strictEqual((await fetch(base + url)).status, 200, `${url}, used in ${file}`);
+  assert.strictEqual((await fetch(base + '/admin/bibles')).status, 200, 'the address used before 1.12.3');
+});
+
 test('the Operator page is told how many audience screens are open; previews and the preacher page do not count', async () => {
   const port = await freePort(), at = `://127.0.0.1:${port}`;
   const os = require('os'), fs = require('fs'), data = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-screens-'));
