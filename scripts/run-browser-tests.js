@@ -36,7 +36,8 @@ const SUITES = [
   { name: 'sermon-virtualset', evidence: dir => [dir] },
   { name: 'setup-database' },
   { name: 'translation-switch' },
-  { name: 'translations' }
+  { name: 'translations' },
+  { name: 'ui-quality', evidence: dir => [dir] }
 ];
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 const requestedTimeout = Number.parseInt(process.env.BROWSER_SUITE_TIMEOUT_MS || '', 10);

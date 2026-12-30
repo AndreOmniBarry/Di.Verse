@@ -1,0 +1,94 @@
+// Browser check: what every page the operator works in must hold to, measured
+// in the real pages: names, contrast, sizes, no sideways scrolling, at three
+// window widths; the keyboard; reduced motion; and that none of it can put
+// scripture on screen by accident.
+//
+//   node test/browser/ui-quality.js [folder for screenshots]
+const { spawn, execFileSync, execSync } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path'), net = require('net'), assert = require('assert');
+let chromium; try { chromium = require('playwright').chromium; } catch (e) { chromium = require(execSync('npm root -g').toString().trim() + '/playwright').chromium; }
+const audit = require('../helpers/pageAudit');
+const ROOT = path.join(__dirname, '..', '..'), shots = process.argv[2];
+let passed = 0; const failed = [];
+const ok = (c, label) => { if (c) { passed++; console.log('  ✓ ' + label); } else { failed.push(label); console.log('  ✗ ' + label); } };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const data = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-ui-'));
+
+(async () => {
+  fs.mkdirSync(path.join(data, 'db'));
+  execFileSync('sqlite3', [path.join(ROOT, 'db', 'bible.db'), `.backup '${path.join(data, 'db', 'bible.db')}'`]);
+  const port = await new Promise(done => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => done(p)); }); });
+  const base = 'http://localhost:' + port;
+  const server = spawn(process.execPath, [path.join(ROOT, 'server.js')], { stdio: 'ignore', env: { ...process.env, PORT: String(port), DIVERSE_DATA: data, DIVERSE_NO_BROWSER: '1', DIVERSE_SKIP_WELCOME: '1',
+    NODE_NO_WARNINGS: '1', GROQ_API_KEY: '', OPENAI_API_KEY: '', GEMINI_API_KEY: '', ANTHROPIC_API_KEY: '', APIBIBLE_KEY: '' } });
+  let b;
+  try {
+    for (let i = 0; i < 100; i++) { try { await fetch(base + '/api/version'); break; } catch (e) { await sleep(100); } }
+    const send = (method, url, body) => fetch(base + url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+    const song = { title: 'Amazing Grace', artist: 'John Newton', language: 'English', slides: [{ section: 'Verse 1', content: 'Amazing grace, how sweet the sound' }, { section: 'Verse 2', content: 'Twas grace that taught my heart to fear' }] };
+    await send('PUT', '/api/songs/' + (await send('POST', '/api/songs', song)).id, song);
+    await send('POST', '/api/sermon/notes', { kind: 'point', number: 1, text: 'Faith comes by hearing', original: 'Faith comes by hearing' }).catch(() => {});
+    b = await chromium.launch();
+    const errors = [];
+    const open = async (url, options) => { const p = await b.newPage(options); p.on('pageerror', e => errors.push(e.message)); await p.goto(base + url); await sleep(500); return p; };
+    const clean = async (p, where) => { const bad = await audit(p); ok(!bad.length, where + (bad.length ? '\n      ' + bad.join('\n      ') : '')); };
+    const onScreen = p => p.evaluate(() => onScreen && onScreen.type || null);
+    if (shots) fs.mkdirSync(shots, { recursive: true });
+
+    for (const [width, height] of [[1440, 860], [1024, 700], [640, 800]]) {
+      console.log('— ' + width + ' wide —');
+      const p = await open('/operator', { viewport: { width, height } });
+      await p.fill('#quickRef', 'romans 8 28'); await p.press('#quickRef', 'Enter'); await p.waitForSelector('.queue-item');
+      await p.evaluate(() => { showAlert('Example of a problem'); showAlert('Example of a note', 'Note'); });
+      for (const v of ['live', 'scripture', 'sermon', 'songs', 'vset', 'history', 'settings']) {
+        await p.click(`.rail-btn[data-view=${v}]`); await sleep(260);
+        await clean(p, 'Operator, ' + v);
+        if (shots) await p.screenshot({ path: path.join(shots, v + '-' + width + '.png') });
+      }
+      for (const [name, url] of [['Settings', '/setup/'], ['Bibles', '/admin/bibles.html'], ['Songs', '/admin']]) {
+        await p.goto(base + url); await sleep(700);
+        if (name === 'Songs') { await p.click('.song-item'); await p.waitForSelector('.slide-card', { timeout: 5000 }); }
+        await clean(p, name);
+        if (shots) await p.screenshot({ path: path.join(shots, 'page-' + name + '-' + width + '.png') });
+      }
+      await p.close();
+    }
+
+    console.log('— Keyboard —');
+    const p = await open('/operator', { viewport: { width: 1440, height: 860 } });
+    await p.fill('#quickRef', 'john 3 16'); await p.press('#quickRef', 'Enter'); await p.waitForSelector('.queue-item');
+    await p.evaluate(() => document.activeElement.blur());
+    let reached = false;
+    for (let i = 0; i < 60 && !reached; i++) { await p.keyboard.press('Tab'); reached = await p.evaluate(() => document.activeElement.closest('.queue-item') && /Review/.test(document.activeElement.textContent)); }
+    ok(reached, 'every card button can be reached with Tab');
+    ok(await p.evaluate(() => parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2), 'and shows a clear focus ring');
+    await p.keyboard.press('Space'); await sleep(300);
+    ok(await onScreen(p) === null && await p.evaluate(() => /Hide review/.test(document.querySelector('.queue-item').textContent)), 'Space presses the button in focus and puts nothing on screen');
+    ok(await p.evaluate(() => Boolean(document.activeElement.closest('.queue-item'))), 'the place is kept when the list is redrawn');
+    await p.click('.queue-item .q-ref'); await p.click('.quick-row .btn-accent'); await sleep(400);
+    await p.evaluate(() => document.activeElement.blur()); await p.keyboard.press('Space'); await p.waitForFunction(() => onScreen && onScreen.type === 'verse');
+    ok(true, 'Space still pushes the selected verse');
+    await p.keyboard.press('ArrowRight'); await p.waitForFunction(() => /3:17/.test(document.getElementById('nowPlaying').textContent));
+    ok(true, 'the arrow keys still move through the passage');
+    await p.click('.nav-row .nav-main >> nth=0'); await p.waitForFunction(() => /3:16/.test(document.getElementById('nowPlaying').textContent));
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => !onScreen);
+    await p.keyboard.press('Space'); await p.waitForFunction(() => onScreen && onScreen.type === 'verse');
+    ok(true, 'after a mouse click Space still means push, as before');
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => !onScreen);
+    await p.click('.rail-btn[data-view=songs]'); await p.focus('#songSearch'); await p.waitForSelector('#songList [role=button]', { timeout: 3000 }).catch(() => {});
+    await p.keyboard.press('Tab'); await p.keyboard.press('Tab');
+    await p.keyboard.press('Enter'); await p.waitForSelector('#slideList [role=button]');
+    ok(await onScreen(p) === null, 'a song opens from the keyboard without showing anything');
+    await p.close();
+
+    console.log('— Reduced motion —');
+    for (const url of ['/operator', '/setup/']) {
+      const r = await open(url, { reducedMotion: 'reduce' });
+      const moving = await r.evaluate(() => { if (window.showView) showView('scripture'); return document.getAnimations().length; });
+      ok(moving === 0, url + ' has nothing moving'); await r.close();
+    }
+    ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
+    console.log(`\n${passed} checks passed`);
+    if (failed.length) throw new Error(failed.length + ' failed');
+  } finally { if (b) await b.close(); server.kill(); await sleep(200); fs.rmSync(data, { recursive: true, force: true }); }
+})().catch(e => { console.error('FAILED:', e.message); process.exit(1); });

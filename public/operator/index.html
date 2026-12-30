@@ -10,35 +10,27 @@
     /* Di.Verse operator, v1.12 design language.
        Dark navy and graphite surfaces, champagne gold for what is live or
        selected, ivory text. Serif for scripture and titles, a system sans
-       for controls. No web fonts: it all works offline. */
+       for controls. No web fonts: it all works offline. Colours, buttons,
+       fields and motion come from /assets/ui.css. */
     * { margin: 0; padding: 0; box-sizing: border-box; }
     :root {
-      --navy-950: #070D18; --navy-900: #0B1424; --navy-850: #0F1A2D; --navy-800: #142036; --navy-700: #1C2A44;
-      --graphite-700: #2A3242; --graphite-600: #3A4357; --graphite-500: #566074; --graphite-400: #7C8698;
-      --gold: #C9A961; --gold-strong: #D9BC78; --gold-soft: rgba(201,169,97,0.14); --gold-line: rgba(201,169,97,0.38);
-      --ivory: #F4EFE4; --ivory-dim: #D6D1C6; --muted: #A3ABB9;
-      --live: #4FBF8A; --warn: #E0A84A; --danger: #E06464; --danger-soft: rgba(224,100,100,0.12);
-      --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-      --radius: 8px; --radius-sm: 5px;
       /* legacy names still used by inline styles and script-built markup */
       --brand: var(--navy-900); --accent: var(--gold); --mid: var(--graphite-500); --surface: var(--navy-850); --surface2: var(--navy-800); --text: var(--ivory-dim); --white: var(--ivory);
     }
     html, body { height: 100%; }
     body { background: var(--navy-900); color: var(--ivory-dim); font-family: var(--sans); font-size: 14px; height: 100vh; overflow: hidden;
-      display: grid; grid-template-columns: 76px minmax(0, 1fr) 372px; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "top top top" "rail work program"; }
+      display: grid; grid-template-columns: 84px minmax(0, 1fr) 372px; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "top top top" "rail work program"; }
     .icon { width: 16px; height: 16px; flex: 0 0 auto; vertical-align: -3px; }
     button { font-family: inherit; }
-    :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
     /* ── top bar ── */
     header { grid-area: top; display: flex; align-items: center; gap: 18px; padding: 10px 18px; background: linear-gradient(180deg, var(--navy-850), var(--navy-900)); border-bottom: 1px solid var(--gold-line); min-width: 0; }
-    header h1 { font-family: var(--serif); font-weight: 600; font-size: 1.35rem; letter-spacing: 0.04em; color: var(--ivory); white-space: nowrap; }
+    header h1 { font-family: var(--serif); font-weight: 600; font-size: 1.35rem; color: var(--ivory); white-space: nowrap; }
     header h1 span { color: var(--gold); }
-    header h1 small { font-family: var(--sans); font-size: 0.6rem; font-weight: 600; letter-spacing: 0.28em; text-transform: uppercase; color: var(--graphite-400); margin-left: 10px; vertical-align: 3px; }
+    header h1 small { font-family: var(--sans); font-size: 0.8rem; font-weight: 500; color: var(--graphite-400); margin-left: 10px; }
     .top-status { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--graphite-700); border-radius: 999px; background: var(--navy-950); }
     .top-controls { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
-    .group-label { font-size: 0.62rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--graphite-400); }
+    .group-label { font-size: 0.78rem; font-weight: 600; color: var(--graphite-400); }
     #translationSelect { border-color: var(--gold-line); color: var(--ivory); font-weight: 600; }
     .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--graphite-500); display: inline-block; transition: all 0.3s; }
     .status-dot.active { background: var(--live); box-shadow: 0 0 0 3px rgba(79,191,138,0.18); }
@@ -47,76 +39,62 @@
     @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.35} }
     .listening-label { font-size: 0.74rem; color: var(--muted); }
     .listening-label.active { color: var(--live); } .listening-label.warn { color: var(--warn); } .listening-label.error { color: var(--danger); }
-    .ws-badge { font-size: 0.62rem; letter-spacing: 0.06em; color: var(--muted); padding: 2px 7px; border-radius: 999px; background: var(--navy-800); }
+    .ws-badge { font-size: 0.7rem; color: var(--muted); padding: 2px 7px; border-radius: 999px; background: var(--navy-800); }
     .ws-badge.bad { color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
-    .api-status { font-size: 0.62rem; letter-spacing: 0.06em; padding: 2px 7px; border-radius: 999px; }
+    .api-status { font-size: 0.7rem; padding: 2px 7px; border-radius: 999px; }
     .api-status.ok { background: rgba(79,191,138,0.12); color: var(--live); }
     .api-status.fail { background: var(--danger-soft); color: var(--danger); animation: pulse 1s infinite; }
     .api-status.offline { background: rgba(224,168,74,0.14); color: var(--warn); }
 
     /* ── controls ── */
-    select, .toggle-btn { background: var(--navy-800); border: 1px solid var(--graphite-700); color: var(--ivory-dim); padding: 6px 9px; border-radius: var(--radius-sm); font-size: 0.78rem; font-family: inherit; cursor: pointer; outline: none; }
-    select:hover, .toggle-btn:hover { border-color: var(--gold-line); color: var(--ivory); }
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 13px; border: 1px solid transparent; border-radius: var(--radius-sm); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.01em; cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
-    .btn-accent { background: var(--gold); color: var(--navy-950); }
-    .btn-accent:hover { background: var(--gold-strong); }
-    .btn-ghost { background: transparent; color: var(--muted); border-color: var(--graphite-600); }
-    .btn-ghost:hover { border-color: var(--danger); color: var(--danger); }
-    .btn-dim { background: var(--navy-800); color: var(--ivory-dim); border-color: var(--graphite-700); }
-    .btn-dim:hover { border-color: var(--gold-line); color: var(--ivory); }
-    .btn-quiet { background: transparent; color: var(--muted); border-color: transparent; padding: 5px 8px; }
-    .btn-quiet:hover { color: var(--ivory); background: var(--navy-800); }
-    .btn[disabled] { opacity: 0.45; cursor: default; }
-    input[type="text"], input[type="number"], textarea { background: var(--navy-950); border: 1px solid var(--graphite-700); color: var(--ivory); padding: 8px 10px; border-radius: var(--radius-sm); font-size: 0.85rem; font-family: inherit; outline: none; transition: border-color 0.15s; }
-    input:focus, textarea:focus, select:focus { border-color: var(--gold); }
-    input::placeholder, textarea::placeholder { color: var(--graphite-500); }
-    input[type="checkbox"] { accent-color: var(--gold); }
-    input[type="range"] { accent-color: var(--gold); width: 100%; }
     input[type="color"] { width: 34px; height: 26px; border: 1px solid var(--graphite-700); border-radius: 4px; background: var(--navy-950); padding: 1px; cursor: pointer; }
     .font-btn { background: var(--navy-800); border: 1px solid var(--graphite-700); color: var(--ivory); width: 30px; height: 30px; border-radius: var(--radius-sm); font-size: 1rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-weight: 600; }
     .font-btn:hover { border-color: var(--gold); color: var(--gold); }
-    .switch { display: inline-flex; align-items: center; gap: 7px; font-size: 0.78rem; color: var(--ivory-dim); cursor: pointer; }
 
     /* ── navigation rail ── */
     nav.rail { grid-area: rail; display: flex; flex-direction: column; gap: 4px; padding: 12px 8px; background: var(--navy-950); border-right: 1px solid var(--graphite-700); overflow-y: auto; }
-    .rail-btn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 2px 8px; border: 0; border-radius: var(--radius); background: transparent; color: var(--graphite-400); font-size: 0.6rem; font-weight: 600; letter-spacing: 0.02em; line-height: 1.15; text-align: center; cursor: pointer; }
+    .rail-btn { position: relative; min-height: 60px; justify-content: center; transition: color var(--quick), background-color var(--quick); display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 2px 8px; border: 0; border-radius: var(--radius); background: transparent; color: var(--graphite-400); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.02em; line-height: 1.15; text-align: center; cursor: pointer; }
     .rail-btn .icon { width: 21px; height: 21px; }
     .rail-btn:hover { color: var(--ivory); background: var(--navy-850); }
     .rail-btn.active { color: var(--gold); background: var(--gold-soft); }
     .rail-btn.active::before { content: ''; position: absolute; left: -8px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--gold); }
-    .rail-btn .rail-count { position: absolute; top: 5px; right: 9px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--gold); color: var(--navy-950); font-size: 0.58rem; line-height: 16px; }
+    .rail-btn .rail-count { position: absolute; top: 5px; right: 9px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--gold); color: var(--navy-950); font-size: 0.7rem; line-height: 16px; }
     .rail-btn .rail-count:empty { display: none; }
 
     /* ── workspace ── */
     main.work { grid-area: work; min-width: 0; min-height: 0; overflow: hidden; background: radial-gradient(120% 80% at 0% 0%, var(--navy-850), var(--navy-900) 60%); }
-    .view { display: none; height: 100%; min-height: 0; overflow-y: auto; padding: 18px 22px 24px; }
-    .view.active { display: flex; flex-direction: column; gap: 16px; }
+    .view { display: none; height: 100%; min-height: 0; overflow-y: auto; padding: 20px 24px 26px; }
+    .view.active { display: flex; flex-direction: column; gap: 16px; animation: ui-arrive 160ms ease-out; }
     .view-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    .view-head h2 { font-family: var(--serif); font-weight: 600; font-size: 1.45rem; color: var(--ivory); letter-spacing: 0.01em; }
-    .view-head p { font-size: 0.78rem; color: var(--muted); }
-    .card { background: var(--navy-850); border: 1px solid var(--graphite-700); border-radius: var(--radius); padding: 14px 16px; }
-    .label { font-size: 0.64rem; font-weight: 600; letter-spacing: 0.2em; color: var(--graphite-400); text-transform: uppercase; margin-bottom: 10px; }
-    .label .soft { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--graphite-400); }
-    .hint { font-size: 0.7rem; color: var(--graphite-400); margin-top: 8px; line-height: 1.5; }
+    .view-head h2 { font-family: var(--serif); font-weight: 600; font-size: 1.6rem; color: var(--ivory); letter-spacing: 0.01em; }
+    .view-head p { font-size: 0.82rem; color: var(--muted); }
+    .card { background: var(--navy-850); border: 1px solid var(--graphite-700); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--edge); }
+    .label { font-size: 0.86rem; font-weight: 600; color: var(--ivory); margin-bottom: 12px; }
+    .label .soft { font-size: 0.76rem; font-weight: 400; color: var(--graphite-400); }
+    .hint { font-size: 0.76rem; color: var(--graphite-400); margin-top: 8px; line-height: 1.5; }
     .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-    kbd { font-family: var(--sans); font-size: 0.66rem; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--graphite-600); color: var(--ivory-dim); background: var(--navy-900); }
+    kbd { font-family: var(--sans); font-size: 0.7rem; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--graphite-600); color: var(--ivory-dim); background: var(--navy-900); }
+
+    .shortcuts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; }
 
     /* Live control */
     #view-live { gap: 14px; }
     .quick-row { display: flex; gap: 8px; }
-    .quick-row input { flex: 1; font-size: 1rem; padding: 11px 12px; }
+    .quick-row input { flex: 1; min-width: 0; font-size: 1.02rem; padding: 11px 14px; min-height: 46px; }
+    .quick-row .btn { min-height: 46px; padding: 8px 18px; white-space: nowrap; }
+    .quick-hint { margin: -6px 2px 0; }
     .transcription-panel { flex: 1; min-height: 260px; display: flex; flex-direction: column; }
     #transcriptionFeed { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; font-family: var(--serif); font-size: 1.02rem; line-height: 1.85; color: var(--muted); }
     #transcriptionFeed .hit { color: var(--gold); font-weight: 600; background: var(--gold-soft); padding: 1px 5px; border-radius: 4px; }
-    #transcriptionFeed .sys { font-family: var(--sans); font-size: 0.8rem; color: var(--graphite-400); font-style: italic; }
+    #transcriptionFeed .sys { font-family: var(--sans); font-size: 0.82rem; color: var(--graphite-400); }
     #transcriptionFeed .err { font-family: var(--sans); font-size: 0.8rem; color: var(--danger); }
     #transcriptionFeed .interim { color: var(--ivory); opacity: 0.55; font-style: italic; }
     .feed-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; text-transform: none; letter-spacing: 0; font-weight: 400; }
-    .feed-tools select { max-width: 230px; font-size: 0.72rem; padding: 4px 7px; }
+    .feed-tools select { max-width: 230px; min-height: 30px; font-size: 0.76rem; padding: 4px 28px 4px 10px; }
     .feed-tools a { display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; color: var(--gold); text-decoration: none; border: 1px solid var(--graphite-700); border-radius: var(--radius-sm); padding: 4px 8px; }
     .feed-tools a:hover { border-color: var(--gold-line); }
-    .engine { font-size: 0.68rem; color: var(--graphite-400); }
+    .engine { font-size: 0.7rem; color: var(--graphite-400); }
     .vad-bar { height: 3px; background: var(--navy-800); border-radius: 2px; overflow: hidden; margin: 2px 0 10px; }
     .vad-fill { height: 100%; background: var(--live); width: 0%; transition: width 0.1s; border-radius: 2px; }
     .live-notes { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
@@ -124,10 +102,10 @@
 
     /* Scripture */
     .search-row { display: flex; gap: 8px; }
-    .mode-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-    .mode-tile { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--graphite-700); border-radius: var(--radius); background: var(--navy-900); color: var(--ivory-dim); font-size: 0.76rem; font-weight: 600; text-align: left; cursor: pointer; }
-    .mode-tile:hover { border-color: var(--gold-line); }
-    .mode-tile.active { border-color: var(--gold); background: var(--gold-soft); color: var(--ivory); }
+    .mode-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+    .mode-tile { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--graphite-700); border-radius: var(--radius); background: var(--navy-900); color: var(--ivory-dim); font-size: 0.76rem; font-weight: 600; text-align: left; line-height: 1.3; cursor: pointer; transition: border-color var(--quick), background-color var(--quick), color var(--quick); }
+    .mode-tile:hover { border-color: var(--gold-line); background: var(--navy-800); color: var(--ivory); }
+    .mode-tile.active { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); background: var(--gold-soft); color: var(--ivory); }
     .mode-tile .thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 4px; background: #24324C; overflow: hidden; }
     .mode-tile .thumb i { position: absolute; display: block; background: var(--gold); opacity: 0.85; border-radius: 2px; }
     .mode-tile .thumb b { position: absolute; display: block; background: #5D6E8C; border-radius: 2px; }
@@ -135,46 +113,48 @@
     /* Songs */
     .songs-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 14px; flex: 1; min-height: 320px; }
     .song-list, .slide-list { overflow-y: auto; background: var(--navy-950); border: 1px solid var(--graphite-700); border-radius: var(--radius); padding: 6px; }
-    .song-list div, .slide-list div { font-size: 0.84rem; padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer; color: var(--ivory-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .song-list div, .slide-list div { font-size: 0.88rem; padding: 10px 12px; border-radius: var(--radius-sm); cursor: pointer; color: var(--ivory-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .slide-list div { white-space: normal; font-family: var(--serif); line-height: 1.45; }
-    .song-list div:hover, .slide-list div:hover { background: var(--navy-800); color: var(--ivory); }
+    .song-list div:not(.none):hover, .slide-list div:not(.none):hover { background: var(--navy-800); color: var(--ivory); }
     .song-list div.active, .slide-list div.active { background: var(--gold-soft); color: var(--ivory); box-shadow: inset 3px 0 0 var(--gold); }
+
+    .song-list .none, .slide-list .none { color: var(--graphite-400); font-family: var(--sans); white-space: normal; cursor: default; }
 
     /* Sermon notes */
     .note { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 12px 14px; background: var(--navy-850); border: 1px solid var(--graphite-700); border-radius: var(--radius); }
     .note.suggested { border-style: dashed; border-color: var(--gold-line); }
     .note.onair { box-shadow: inset 3px 0 0 var(--gold); }
-    .note-kind { font-size: 0.62rem; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold); }
-    .note-kind .st { margin-left: 8px; padding: 1px 6px; border-radius: 999px; letter-spacing: 0.08em; font-size: 0.58rem; color: var(--navy-950); background: var(--gold); }
+    .note-kind { font-size: 0.7rem; font-weight: 700; color: var(--gold); }
+    .note-kind .st { margin-left: 8px; padding: 1px 6px; border-radius: 999px; font-size: 0.7rem; color: var(--navy-950); background: var(--gold); }
     .note-kind .st.approved { background: var(--live); }
     .note-text { font-family: var(--serif); font-size: 1.08rem; color: var(--ivory); line-height: 1.35; }
     .note-text[contenteditable="true"] { outline: 1px solid var(--gold-line); border-radius: 4px; padding: 2px 4px; }
     .note-heard { font-size: 0.74rem; color: var(--graphite-400); font-style: italic; }
     .note-refs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px; border-radius: 999px; border: 1px solid var(--graphite-600); font-size: 0.72rem; color: var(--ivory-dim); }
-    .chip button { border: 0; background: transparent; color: var(--graphite-400); cursor: pointer; display: inline-flex; padding: 2px; border-radius: 50%; }
+    .chip button { min-width: 24px; min-height: 24px; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--graphite-400); cursor: pointer; display: inline-flex; padding: 2px; border-radius: 50%; }
     .chip button:hover { color: var(--danger); }
-    .chip small { color: var(--graphite-400); font-size: 0.62rem; }
+    .chip small { color: var(--graphite-400); font-size: 0.7rem; }
     .note-refs input { width: 150px; padding: 3px 8px; font-size: 0.74rem; }
     .note-actions { grid-row: 1 / span 4; grid-column: 2; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
     .note-actions .btn { padding: 6px 10px; font-size: 0.74rem; justify-content: flex-start; }
     .mini-note { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; max-width: 360px; padding: 6px 6px 6px 10px; border: 1px dashed var(--gold-line); border-radius: var(--radius); background: var(--navy-850); }
     .mini-note .t { font-family: var(--serif); font-size: 0.86rem; color: var(--ivory); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mini-note .k { font-size: 0.58rem; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--gold); white-space: nowrap; }
+    .mini-note .k { font-size: 0.7rem; font-weight: 700; color: var(--gold); white-space: nowrap; }
     .mini-note .btn { padding: 4px 7px; }
     .add-note { display: grid; grid-template-columns: 130px 70px minmax(0, 1fr) 170px auto; gap: 8px; }
 
     /* Virtual set */
-    .vset { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; min-height: 0; }
+    .vset { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; min-height: 0; }
     .profile-list { display: flex; flex-direction: column; gap: 6px; }
-    .profile { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; border: 1px solid var(--graphite-700); border-radius: var(--radius); background: var(--navy-850); cursor: pointer; font-size: 0.82rem; color: var(--ivory-dim); text-align: left; }
-    .profile:hover { border-color: var(--gold-line); }
-    .profile.selected { border-color: var(--gold); color: var(--ivory); }
-    .profile .live-tag { font-size: 0.56rem; font-weight: 700; letter-spacing: 0.16em; color: var(--navy-950); background: var(--live); padding: 2px 6px; border-radius: 999px; }
+    .profile { transition: border-color var(--quick), background-color var(--quick); display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; border: 1px solid var(--graphite-700); border-radius: var(--radius); background: var(--navy-850); cursor: pointer; font-size: 0.82rem; color: var(--ivory-dim); text-align: left; }
+    .profile:hover { border-color: var(--gold-line); background: var(--navy-800); }
+    .profile.selected { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); color: var(--ivory); }
+    .profile .live-tag { font-size: 0.7rem; font-weight: 700; color: var(--navy-950); background: var(--live); padding: 2px 6px; border-radius: 999px; }
     .preview-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--gold-line);
       background-color: #1b2131; background-image: linear-gradient(45deg, #232a3b 25%, transparent 25%, transparent 75%, #232a3b 75%), linear-gradient(45deg, #232a3b 25%, transparent 25%, transparent 75%, #232a3b 75%); background-size: 22px 22px; background-position: 0 0, 11px 11px; }
     .preview-frame iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: transparent; }
-    .preview-frame .tag { position: absolute; top: 8px; left: 8px; z-index: 2; font-size: 0.58rem; font-weight: 700; letter-spacing: 0.2em; padding: 3px 8px; border-radius: 999px; background: rgba(7,13,24,0.8); color: var(--gold); }
+    .preview-frame .tag { position: absolute; top: 8px; left: 8px; z-index: 2; font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(7,13,24,0.8); color: var(--gold); }
     .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 16px; }
     .field { display: flex; flex-direction: column; gap: 5px; font-size: 0.72rem; color: var(--muted); }
     .field select, .field input[type="text"] { width: 100%; }
@@ -183,63 +163,80 @@
 
     /* History */
     .history { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-    .history th { text-align: left; font-size: 0.62rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--graphite-400); padding: 6px 10px; border-bottom: 1px solid var(--graphite-700); position: sticky; top: 0; background: var(--navy-900); }
+    .history th { text-align: left; font-size: 0.7rem; font-weight: 600; color: var(--graphite-400); padding: 6px 10px; border-bottom: 1px solid var(--graphite-700); position: sticky; top: 0; background: var(--navy-900); }
     .history td { padding: 8px 10px; border-bottom: 1px solid rgba(58,67,87,0.5); color: var(--ivory-dim); vertical-align: top; }
     .history td.when { color: var(--graphite-400); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .history td.what { font-family: var(--serif); color: var(--ivory); }
-    .history .kind { font-size: 0.6rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); }
+    .history .kind { font-size: 0.7rem; font-weight: 700; color: var(--gold); }
 
     /* Settings */
     .links { display: flex; flex-wrap: wrap; gap: 8px; }
-    .links a { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--graphite-700); border-radius: var(--radius-sm); color: var(--ivory-dim); text-decoration: none; font-size: 0.8rem; }
-    .links a:hover { border-color: var(--gold-line); color: var(--ivory); }
+    .links a { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 8px 13px; border: 1px solid var(--graphite-600); border-radius: var(--radius-sm); background: var(--navy-700); color: var(--ivory-dim); text-decoration: none; font-size: 0.82rem; font-weight: 500; transition: background-color var(--quick), border-color var(--quick), color var(--quick); }
+    .links a:hover { background: var(--navy-650); border-color: var(--gold-line); color: var(--ivory); }
     .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 0.78rem; align-items: center; }
 
     /* ── program column: always visible ── */
     aside.program { grid-area: program; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; min-height: 0; min-width: 0; overflow: hidden; background: var(--navy-950); border-left: 1px solid var(--graphite-700); }
     .now-playing { padding: 14px 16px; border-bottom: 1px solid var(--graphite-700); min-height: 120px; }
     .onair-head { display: flex; align-items: center; justify-content: space-between; }
-    .onair-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.22em; color: var(--graphite-400); }
+    .onair-tag { display: inline-flex; align-items: center; gap: 8px; font-size: 0.86rem; font-weight: 600; color: var(--ivory); }
     .onair-tag::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--graphite-500); }
     .onair-tag.on { color: var(--danger); } .onair-tag.on::before { background: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
     .verse-card { margin-top: 10px; padding: 12px 14px; background: var(--navy-850); border-radius: var(--radius); border: 1px solid var(--gold-line); }
-    .verse-card .ref { font-size: 0.74rem; color: var(--gold); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
+    .verse-card .ref { font-size: 0.86rem; color: var(--gold); font-weight: 700; margin-bottom: 6px; }
     .verse-card .ref .trans { color: var(--graphite-400); font-weight: 600; margin-left: 6px; }
     .verse-card .txt { font-family: var(--serif); font-size: 0.98rem; line-height: 1.5; color: var(--ivory); }
     .empty-state { color: var(--graphite-400); font-size: 0.8rem; font-style: italic; margin-top: 10px; }
     .nav-row { display: flex; gap: 6px; margin-top: 10px; min-width: 0; }
-    .nav-row .btn { padding: 8px 8px; font-size: 0.76rem; white-space: nowrap; flex: 0 0 auto; min-width: 0; }
+    .nav-row .btn { padding: 8px 9px; font-size: 0.78rem; white-space: nowrap; flex: 0 0 auto; min-width: 0; }
     .nav-row .nav-main { flex: 1 1 0; }
     .note-onair { padding: 10px 16px; border-bottom: 1px solid var(--graphite-700); display: none; align-items: center; gap: 10px; background: var(--gold-soft); }
     .note-onair.show { display: flex; }
     .note-onair .t { flex: 1; min-width: 0; font-family: var(--serif); font-size: 0.88rem; color: var(--ivory); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .note-onair .k { font-size: 0.56rem; font-weight: 700; letter-spacing: 0.2em; color: var(--gold); text-transform: uppercase; }
+    .note-onair .k { font-size: 0.7rem; font-weight: 700; color: var(--gold); }
     .queue-panel { padding: 12px 16px; overflow-y: auto; min-height: 0; }
-    .queue-item { background: var(--navy-850); border: 1px solid var(--graphite-700); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; cursor: pointer; transition: border-color 0.15s; }
+    .queue-item { background: var(--navy-850); border: 1px solid var(--graphite-700); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; cursor: pointer; transition: border-color var(--quick), background-color var(--quick); }
     .queue-item:hover { border-color: var(--gold-line); }
-    .queue-item.selected { border-color: var(--gold); background: rgba(201,169,97,0.08); }
+    .queue-item.selected { border-color: var(--gold); background: #1A2130; }
     .queue-item.implicit { box-shadow: inset 3px 0 0 var(--warn); }
     .queue-item.unverified { box-shadow: inset 3px 0 0 var(--danger); }
     .queue-item.story { box-shadow: inset 3px 0 0 #8FA9D9; }
-    .queue-item .q-ref { font-size: 0.74rem; color: var(--gold); font-weight: 700; letter-spacing: 0.04em; }
-    .queue-item .q-trans { font-size: 0.64rem; color: var(--graphite-400); margin-left: 6px; }
-    .queue-item .q-text { font-family: var(--serif); font-size: 0.88rem; color: var(--ivory-dim); margin-top: 4px; line-height: 1.42; }
-    .queue-item .q-meta { font-size: 0.64rem; color: var(--graphite-400); margin-top: 5px; }
-    .q-actions { display: flex; gap: 6px; margin: 6px 0 2px; }
-    .q-actions .btn { padding: 5px 10px; font-size: 0.74rem; }
-    .q-ref-btn { float: right; background: none; border: 1px solid var(--graphite-600); color: var(--ivory-dim); border-radius: 4px; font-size: 0.62rem; padding: 0 7px; cursor: pointer; }
-    .q-ref-btn:hover { border-color: var(--gold); color: var(--gold); }
+    .queue-item .q-ref { font-size: 0.86rem; color: var(--gold); font-weight: 700; }
+    .queue-item .q-trans { font-size: 0.7rem; color: var(--graphite-400); margin-left: 6px; }
+    .queue-item .q-text { font-family: var(--serif); font-size: 0.92rem; color: var(--ivory-dim); margin-top: 4px; line-height: 1.42; }
+    .queue-item .q-meta { font-size: 0.7rem; color: var(--graphite-400); margin-top: 5px; }
+    .q-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 2px; }
+    .q-actions .btn { flex: 1 0 auto; min-height: 30px; padding: 5px 6px; font-size: 0.72rem; white-space: nowrap; }
     #alertContainer { padding: 0 16px; max-height: 140px; overflow-y: auto; }
-    .alert-box { background: var(--danger-soft); border: 1px solid rgba(224,100,100,0.55); border-radius: var(--radius); padding: 10px 12px; margin: 8px 0; }
-    .alert-box .a-title { font-size: 0.62rem; font-weight: 700; color: var(--danger); letter-spacing: 0.18em; }
-    .alert-box .a-msg { font-size: 0.8rem; color: #F2C4C4; margin-top: 4px; line-height: 1.4; }
-    .alert-box .a-btn { font-size: 0.68rem; padding: 3px 8px; margin-top: 6px; background: transparent; border: 1px solid rgba(224,100,100,0.6); color: var(--danger); border-radius: 4px; cursor: pointer; }
+    .alert-box { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: start; background: #2A1B26; border: 1px solid rgba(240,128,128,0.55); border-radius: var(--radius); padding: 10px 12px; margin: 8px 0; animation: ui-arrive 180ms ease-out; }
+    .alert-box .a-title { font-size: 0.8rem; font-weight: 600; color: var(--danger); }
+    .alert-box .a-msg { grid-column: 1; font-size: 0.82rem; color: var(--ivory-dim); line-height: 1.45; overflow-wrap: anywhere; }
+    .alert-box .btn { grid-column: 2; grid-row: 1 / span 2; }
+    .alert-box.note { background: var(--navy-800); border-color: var(--gold-line); } .alert-box.note .a-title { color: var(--gold-strong); }
     .bottom { padding: 12px 16px 14px; border-top: 1px solid var(--graphite-700); display: flex; flex-direction: column; gap: 10px; }
     .push-row { display: flex; gap: 8px; }
-    .push-row .push { flex: 1; padding: 12px 0; font-size: 0.86rem; letter-spacing: 0.14em; }
-    .push-row #listenBtn { min-width: 92px; }
+    .push-row .push { flex: 1; min-height: 48px; font-size: 0.98rem; }
+    .push-row #listenBtn { min-width: 96px; font-size: 0.92rem; }
 
-    @media (max-width: 1180px) { body { grid-template-columns: 64px minmax(0, 1fr) 320px; } .rail-btn span { font-size: 0.55rem; } .add-note { grid-template-columns: 1fr 1fr; } .vset { grid-template-columns: 1fr; } }
+    /* Narrower windows: first tighter, then two columns, then one that scrolls
+       (also what 200% zoom gives) with the screen and the queue at the top */
+    @media (max-width: 1360px) { .mode-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 1180px) {
+      body { grid-template-columns: 76px minmax(0, 1fr) 320px; }
+      header h1 small, .top-controls .group-label { display: none; } #translationSelect { max-width: 200px; }
+      .nav-row .nav-main .icon { display: none; }
+      .add-note { grid-template-columns: 1fr 1fr; } .vset { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 900px) {
+      html, body { height: auto; } body { display: flex; flex-direction: column; min-height: 100vh; overflow: visible; }
+      header { flex-wrap: wrap; } .top-controls { margin-left: 0; justify-content: flex-start; }
+      nav.rail { flex-direction: row; overflow-x: auto; padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--graphite-700); }
+      .rail-btn { flex: 1 0 72px; } .rail-btn.active::before { left: 14px; right: 14px; top: auto; bottom: -6px; width: auto; height: 3px; border-radius: 3px 3px 0 0; }
+      aside.program { display: block; border-left: 0; border-bottom: 1px solid var(--graphite-700); } .queue-panel { max-height: 44vh; }
+      .view { height: auto; overflow: visible; } .songs-row { grid-template-columns: minmax(0, 1fr); } .song-list, .slide-list { max-height: 50vh; }
+      nav.rail { order: 1; } header { order: 0; } aside.program { order: 2; } main.work { order: 3; overflow: visible; }
+    }
+    @media (max-width: 620px) { .quick-row, .search-row, .push-row { flex-wrap: wrap; } .quick-row input { flex: 1 0 100%; } .mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .add-note { grid-template-columns: minmax(0, 1fr); } .top-controls { width: 100%; } }
   </style>
 </head>
 <body>
@@ -248,56 +245,57 @@
 <header>
   <h1>Di<span>.</span>Verse<small>Operator</small></h1>
   <div class="top-status" title="Connection, speech engine and listening state">
-    <span class="ws-badge" id="wsStatus">WS</span>
-    <span class="api-status ok" id="apiStatus">API: ok</span>
+    <span class="ws-badge" id="wsStatus" role="status">Connecting…</span>
+    <span class="api-status ok" id="apiStatus" role="status">Ready</span>
     <div class="status-dot" id="dot"></div>
     <span class="listening-label" id="listenLabel">Not listening</span>
   </div>
   <div class="top-controls">
     <span class="group-label">Bible</span>
-    <select id="translationSelect" title="Translations you have. Greyed ones need a licence: hover for why.">
+    <select id="translationSelect" aria-label="Bible translation" title="Translations you have. Greyed ones need a licence: hover for why.">
       <option value="KJV">KJV</option>
     </select>
-    <span id="translationStatus" role="status" aria-live="polite" style="font-size:12px;opacity:.85;min-width:0;white-space:nowrap;"></span>
+    <span id="translationStatus" role="status" aria-live="polite" style="font-size:12px;min-width:0;white-space:nowrap;"></span>
     <span class="group-label">Display</span>
     <button class="toggle-btn" id="modeBtn" onclick="toggleMode()" title="Display mode (M). All modes: Scripture section.">Lower third</button>
-    <button class="btn btn-ghost" onclick="clearScreen()" title="Clear the screens (Esc)"><svg class="icon"><use href="/assets/icons.svg#i-x"/></svg>Clear</button>
+    <button class="btn btn-ghost" onclick="clearScreen()" title="Clear the screens (Esc)"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-x"/></svg>Clear</button>
     <span id="versionBadge" class="ws-badge" title="Di.Verse version running on this laptop">v…</span>
   </div>
 </header>
 
 <nav class="rail" aria-label="Sections">
-  <button class="rail-btn" data-view="live" title="Live Control (Alt+1)"><svg class="icon"><use href="/assets/icons.svg#i-live"/></svg><span>Live Control</span></button>
-  <button class="rail-btn" data-view="scripture" title="Scripture (Alt+2)"><svg class="icon"><use href="/assets/icons.svg#i-book"/></svg><span>Scripture</span></button>
-  <button class="rail-btn" data-view="sermon" title="Sermon Notes (Alt+3)"><svg class="icon"><use href="/assets/icons.svg#i-notes"/></svg><span>Sermon Notes</span><b class="rail-count" id="sermonCount"></b></button>
-  <button class="rail-btn" data-view="songs" title="Songs (Alt+4)"><svg class="icon"><use href="/assets/icons.svg#i-music"/></svg><span>Songs</span></button>
-  <button class="rail-btn" data-view="vset" title="Virtual Set (Alt+5)"><svg class="icon"><use href="/assets/icons.svg#i-layers"/></svg><span>Virtual Set</span></button>
-  <button class="rail-btn" data-view="history" title="Presentation History (Alt+6)"><svg class="icon"><use href="/assets/icons.svg#i-history"/></svg><span>History</span></button>
-  <button class="rail-btn" data-view="settings" title="Settings (Alt+7)"><svg class="icon"><use href="/assets/icons.svg#i-settings"/></svg><span>Settings</span></button>
+  <button class="rail-btn" data-view="live" title="Live Control (Alt+1)"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-live"/></svg><span>Live Control</span></button>
+  <button class="rail-btn" data-view="scripture" title="Scripture (Alt+2)"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-book"/></svg><span>Scripture</span></button>
+  <button class="rail-btn" data-view="sermon" title="Sermon Notes (Alt+3)"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-notes"/></svg><span>Sermon Notes</span><b class="rail-count" id="sermonCount"></b></button>
+  <button class="rail-btn" data-view="songs" title="Songs (Alt+4)"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-music"/></svg><span>Songs</span></button>
+  <button class="rail-btn" data-view="vset" title="Virtual Set (Alt+5)"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-layers"/></svg><span>Virtual Set</span></button>
+  <button class="rail-btn" data-view="history" title="Presentation History (Alt+6)"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-history"/></svg><span>History</span></button>
+  <button class="rail-btn" data-view="settings" title="Settings (Alt+7)"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-settings"/></svg><span>Settings</span></button>
 </nav>
 
 <main class="work">
   <!-- Live Control: listening, quick search, sermon suggestions -->
   <section class="view" id="view-live" aria-label="Live Control">
     <div class="quick-row">
-      <input type="text" id="quickRef" placeholder="A reference or the words of a verse, then Enter: rom 8 28 · jn 3:16-18 · i wish above all things that thou mayest prosper   ( / jumps here )" autocomplete="off" spellcheck="false">
+      <input type="text" id="quickRef" aria-label="Find a verse by its reference or its words" aria-describedby="quickHint" placeholder="Type a reference or the words of a verse" autocomplete="off" spellcheck="false">
       <button class="btn btn-dim" onclick="quickReference()" title="Show only the scripture reference for 10 seconds">Ref · 10s</button>
-      <button class="btn btn-accent" onclick="quickGo()"><svg class="icon"><use href="/assets/icons.svg#i-play"/></svg>Find &amp; review</button>
+      <button class="btn btn-accent" onclick="quickGo()"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-play"/></svg>Find &amp; review</button>
     </div>
+    <div class="hint quick-hint" id="quickHint">For example <kbd>rom 8 28</kbd> <kbd>jn 3:16-18</kbd> <kbd>i wish above all things</kbd>, then Enter. Press <kbd>/</kbd> to come back here.</div>
     <div class="card transcription-panel">
       <div class="label row" style="justify-content:space-between;">
-        <span>Live Transcription</span>
+        <span>Live transcription</span>
         <span class="feed-tools">
-          <select id="audioInputSelect" title="Choose the microphone or virtual audio input (e.g. BlackHole for direct Mac audio)" onchange="savePref('audioInput', this.value); if (isListening) showAlert('Audio input changed. Stop and start listening to apply it.');">
+          <select id="audioInputSelect" aria-label="Audio input" title="Choose the microphone or virtual audio input (e.g. BlackHole for direct Mac audio)" onchange="savePref('audioInput', this.value); if (isListening) showAlert('Audio input changed. Stop and start listening to apply it.');">
             <option value="">Audio input: System default</option>
           </select>
-          <button type="button" class="btn btn-quiet" onclick="refreshAudioInputs()" title="Refresh available audio inputs"><svg class="icon"><use href="/assets/icons.svg#i-refresh"/></svg></button>
-          <a href="/api/audio-bridge/connector.bat" title="Download the built-in Windows browser connector. No VB-CABLE, SonoBus or third-party audio driver required."><svg class="icon"><use href="/assets/icons.svg#i-link"/></svg>Link Windows audio</a>
-          <span id="engineLabel" class="engine" title="Which speech engines are actively writing or checking the transcript"></span><span id="vadLabel" class="engine">VAD: ready</span>
+          <button type="button" class="btn btn-quiet" onclick="refreshAudioInputs()" aria-label="Refresh audio inputs" title="Refresh available audio inputs"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-refresh"/></svg></button>
+          <a href="/api/audio-bridge/connector.bat" title="Download the built-in Windows browser connector. No VB-CABLE, SonoBus or third-party audio driver required."><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-link"/></svg>Link Windows audio</a>
+          <span id="engineLabel" class="engine" title="Which speech engines are actively writing or checking the transcript"></span><span id="vadLabel" class="engine"></span>
         </span>
       </div>
       <div class="vad-bar"><div class="vad-fill" id="vadFill"></div></div>
-      <div id="transcriptionFeed"><span class="sys">Transcription appears here when listening is active...</span></div>
+      <div id="transcriptionFeed"><span class="sys">What the preacher says appears here. Press Start to listen. Verses that are recognised go to the queue on the right, ready to show. You can also type a verse above at any time.</span></div>
     </div>
     <div class="card">
       <div class="label row" style="justify-content:space-between;margin-bottom:8px;"><span>Sermon suggestions <span class="soft">· approve, or show straight away</span></span><button class="btn btn-quiet" onclick="showView('sermon')">All notes</button></div>
@@ -311,18 +309,18 @@
     <div class="card search-panel">
       <div class="label">Find a passage</div>
       <div class="search-row">
-        <input type="text" id="bookInput" placeholder="Book, e.g. John" style="flex:2;">
-        <input type="number" id="chapterInput" placeholder="Ch" style="flex:0.7;min-width:60px;">
-        <input type="text" id="verseInput" placeholder="Vs (16 or 16-18)" inputmode="numeric" style="flex:1;min-width:80px;">
-        <button class="btn btn-dim" onclick="manualSearch()"><svg class="icon"><use href="/assets/icons.svg#i-search"/></svg>Find</button>
+        <input type="text" id="bookInput" aria-label="Book" placeholder="Book, e.g. John" style="flex:2;min-width:120px;">
+        <input type="number" id="chapterInput" aria-label="Chapter" placeholder="Chapter" style="flex:0.7;min-width:92px;">
+        <input type="text" id="verseInput" aria-label="Verse or range" placeholder="Verse or 16-18" inputmode="numeric" style="flex:0.9;min-width:128px;">
+        <button class="btn btn-dim" onclick="manualSearch()"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-search"/></svg>Find</button>
       </div>
-      <div class="hint">Left / Right: previous or next verse (Shift: chapter; a clicker works too) · Up / Down: queue · Space: push · R: reference only · O: open a story's passage · Esc: clear · M: mode · + / -: font</div>
+      <div class="hint shortcuts"><span><kbd>←</kbd> <kbd>→</kbd> verse</span><span><kbd>Shift</kbd> with them, chapter</span><span><kbd>↑</kbd> <kbd>↓</kbd> queue</span><span><kbd>Space</kbd> push</span><span><kbd>R</kbd> reference only</span><span><kbd>O</kbd> open a story</span><span><kbd>Esc</kbd> clear</span><span><kbd>M</kbd> display mode</span><span><kbd>+</kbd> <kbd>-</kbd> text size</span></div>
     </div>
     <div class="card">
       <div class="label">Display mode <span class="soft">· M cycles · Squeeze and Split resize the vMix camera automatically</span></div>
       <div class="mode-grid" id="modeGrid"></div>
       <div class="row" style="margin-top:12px;">
-        <select id="cameraSelect" title="Squeeze mode: how big the preacher's camera window is. Smaller = bigger scripture. Set the vMix camera layer to the same size." onchange="applyBackground()">
+        <select id="cameraSelect" aria-label="Squeeze camera size" title="Squeeze mode: how big the preacher's camera window is. Smaller = bigger scripture. Set the vMix camera layer to the same size." onchange="applyBackground()">
           <option value="20" selected>Squeeze camera: 20% (preacher top left)</option>
           <option value="25">Squeeze camera: 25%</option>
           <option value="33">Squeeze camera: 33%</option>
@@ -333,7 +331,7 @@
     <div class="card">
       <div class="label">Caption look</div>
       <div class="row">
-        <select id="themeSelect" onchange="applyTheme(this.value)">
+        <select id="themeSelect" aria-label="Caption colours" onchange="applyTheme(this.value)">
           <option value="dark-navy">Dark Navy</option>
           <option value="pure-black">Pure Black</option>
           <option value="church-white">Church White</option>
@@ -342,22 +340,22 @@
           <option value="forest-green">Forest Green</option>
           <option value="cinematic">Cinematic</option>
         </select>
-        <select id="bgSelect" title="Caption background: still colours and gradients, or live effects" onchange="applyBackground()">
+        <select id="bgSelect" aria-label="Caption background" title="Caption background: still colours and gradients, or live effects" onchange="applyBackground()">
           <option value="theme">Background: theme colour</option>
         </select>
-        <select id="frameSelect" title="Caption style" onchange="applyBackground()">
+        <select id="frameSelect" aria-label="Caption style" title="Caption style" onchange="applyBackground()">
           <option value="bar">Style: full bar</option>
           <option value="glass">Style: liquid glass card</option>
           <option value="minimal">Style: text only</option>
         </select>
-        <select id="sizeSelect" title="Caption text size. Large or Extra large for big rooms; long verses split into pages instead of shrinking" onchange="applyBackground()">
+        <select id="sizeSelect" aria-label="Caption text size" title="Caption text size. Large or Extra large for big rooms; long verses split into pages instead of shrinking" onchange="applyBackground()">
           <option value="normal">Text: normal</option>
           <option value="large" selected>Text: large</option>
           <option value="xl">Text: extra large (big room)</option>
         </select>
         <span class="group-label" style="margin-left:6px;">Font</span>
-        <button class="font-btn" onclick="adjustFont(-2)" title="Font smaller (-)">-</button>
-        <button class="font-btn" onclick="adjustFont(2)" title="Font larger (+)">+</button>
+        <button class="font-btn" onclick="adjustFont(-2)" aria-label="Smaller text" title="Smaller text (-)">−</button>
+        <button class="font-btn" onclick="adjustFont(2)" aria-label="Larger text" title="Larger text (+)">+</button>
       </div>
       <div class="hint">A virtual-set profile with its own background replaces these colours while it is live. Choose "Di.Verse Classic" in Virtual Set to use them again.</div>
     </div>
@@ -369,21 +367,21 @@
     <div class="card">
       <div class="row">
         <span class="group-label">Sermon</span>
-        <input type="text" id="sermonTitle" placeholder="Untitled sermon" style="flex:1;min-width:200px;" readonly title="Set by an approved title note">
-        <button class="btn btn-dim" onclick="newSermon()" title="Start a new sermon: earlier notes stay in the history"><svg class="icon"><use href="/assets/icons.svg#i-plus"/></svg>New sermon</button>
+        <input type="text" id="sermonTitle" aria-label="Sermon title" placeholder="Untitled sermon" style="flex:1;min-width:200px;" readonly title="Set by an approved title note">
+        <button class="btn btn-dim" onclick="newSermon()" title="Start a new sermon: earlier notes stay in the history"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-plus"/></svg>New sermon</button>
         <label class="switch" title="Suggest titles, points and highlights from what the preacher says"><input type="checkbox" id="sermonDetect" checked onchange="savePref('sermonDetect', this.checked ? '1' : '0')"> Suggest from speech</label>
       </div>
     </div>
     <div class="card">
       <div class="label">Add a note</div>
       <div class="add-note">
-        <select id="noteKind" onchange="document.getElementById('noteNumber').disabled = this.value !== 'point'">
+        <select id="noteKind" aria-label="Kind of note" onchange="document.getElementById('noteNumber').disabled = this.value !== 'point'">
           <option value="point">Point</option><option value="title">Sermon title</option><option value="highlight">Highlight</option>
         </select>
-        <input type="number" id="noteNumber" placeholder="No." min="1" max="99">
-        <input type="text" id="noteText" placeholder="Wording, e.g. Faith comes by hearing">
-        <input type="text" id="noteRef" placeholder="Reference (optional)">
-        <button class="btn btn-accent" onclick="addManualNote()"><svg class="icon"><use href="/assets/icons.svg#i-plus"/></svg>Add</button>
+        <input type="number" id="noteNumber" aria-label="Point number" placeholder="No." min="1" max="99">
+        <input type="text" id="noteText" aria-label="Wording" placeholder="Wording, e.g. Faith comes by hearing">
+        <input type="text" id="noteRef" aria-label="Scripture reference, optional" placeholder="Reference (optional)">
+        <button class="btn btn-accent" onclick="addManualNote()"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-plus"/></svg>Add</button>
       </div>
       <div class="hint">A reference must exist in the Bible (e.g. Romans 10:17). Di.Verse never guesses one: only references the preacher says, the one on screen, or one you type are attached.</div>
     </div>
@@ -392,14 +390,14 @@
 
   <!-- Songs -->
   <section class="view" id="view-songs" aria-label="Songs">
-    <div class="view-head"><h2>Songs</h2><p>Click a slide · Up / Down or a clicker to move · <a href="/admin" style="color:var(--gold);">manage songs</a></p></div>
+    <div class="view-head"><h2>Songs</h2><p>Click a slide · Up / Down or a clicker to move · <a href="/admin" style="color:var(--gold);">Manage songs</a></p></div>
     <div class="row">
-      <input type="text" id="songSearch" placeholder="Search songs..." oninput="searchSongs(this.value)" style="flex:1;max-width:420px;">
+      <input type="text" id="songSearch" aria-label="Search songs" placeholder="Search songs" oninput="searchSongs(this.value)" style="flex:1;max-width:420px;">
       <label class="switch" title="Listen to the worship leader and move to the right slide automatically"><input type="checkbox" id="followToggle" onchange="setFollow(this.checked)"> Follow the singer</label>
     </div>
     <div class="songs-row">
       <div class="song-list" id="songList"></div>
-      <div class="slide-list" id="slideList"><div style="color:var(--graphite-400);cursor:default;">Pick a song</div></div>
+      <div class="slide-list" id="slideList"><div class="none">Choose a song to see its slides.</div></div>
     </div>
   </section>
 
@@ -410,9 +408,9 @@
       <div>
         <div class="profile-list" id="profileList"></div>
         <div class="row" style="margin-top:10px;">
-          <button class="btn btn-dim" onclick="vsNew()"><svg class="icon"><use href="/assets/icons.svg#i-plus"/></svg>New</button>
+          <button class="btn btn-dim" onclick="vsNew()"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-plus"/></svg>New</button>
           <button class="btn btn-dim" onclick="vsDuplicate()">Duplicate</button>
-          <button class="btn btn-quiet" onclick="vsDelete()" title="Delete this profile"><svg class="icon"><use href="/assets/icons.svg#i-trash"/></svg></button>
+          <button class="btn btn-quiet" onclick="vsDelete()" aria-label="Delete this profile" title="Delete this profile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-trash"/></svg></button>
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:14px;min-width:0;">
@@ -422,8 +420,8 @@
           <button class="btn btn-dim" onclick="vsSample(true)">Sample verse and point</button>
           <span style="flex:1;"></span>
           <span id="vsStatus" class="hint" style="margin:0;"></span>
-          <button class="btn btn-dim" onclick="vsSave(false)"><svg class="icon"><use href="/assets/icons.svg#i-check"/></svg>Save</button>
-          <button class="btn btn-accent" onclick="vsSave(true)" title="Save, then apply this profile to every screen and set the display mode"><svg class="icon"><use href="/assets/icons.svg#i-play"/></svg>Take live</button>
+          <button class="btn btn-dim" onclick="vsSave(false)"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-check"/></svg>Save</button>
+          <button class="btn btn-accent" onclick="vsSave(true)" title="Save, then apply this profile to every screen and set the display mode"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-play"/></svg>Take live</button>
         </div>
         <div class="card">
           <div class="form-grid" id="vsForm">
@@ -431,20 +429,20 @@
             <label class="field">Layout<select id="vsLayout"></select></label>
             <label class="field">Background<select id="vsBackground"></select></label>
             <label class="field">Typeface<select id="vsTypeface"><option value="serif">Serif (teaching)</option><option value="sans">Sans</option></select></label>
-            <label class="field">Text scale <output id="vsScaleOut"></output><input type="range" id="vsScale" min="0.7" max="1.6" step="0.05"></label>
-            <label class="field">Safe area margin <output id="vsSafeOut"></output><input type="range" id="vsSafe" min="0" max="10" step="0.5"></label>
-            <label class="field">Lower third width <output id="vsWidthOut"></output><input type="range" id="vsWidth" min="40" max="100" step="1"></label>
-            <label class="field">Horizontal offset <output id="vsXOut"></output><input type="range" id="vsX" min="-20" max="20" step="1"></label>
-            <label class="field">Vertical offset <output id="vsYOut"></output><input type="range" id="vsY" min="-20" max="20" step="1"></label>
-            <label class="field">Split ratio (scripture side) <output id="vsSplitOut"></output><input type="range" id="vsSplit" min="35" max="65" step="1"></label>
+            <label class="field" for="vsScale">Text scale <output id="vsScaleOut"></output><input type="range" id="vsScale" min="0.7" max="1.6" step="0.05"></label>
+            <label class="field" for="vsSafe">Safe area margin <output id="vsSafeOut"></output><input type="range" id="vsSafe" min="0" max="10" step="0.5"></label>
+            <label class="field" for="vsWidth">Lower third width <output id="vsWidthOut"></output><input type="range" id="vsWidth" min="40" max="100" step="1"></label>
+            <label class="field" for="vsX">Horizontal offset <output id="vsXOut"></output><input type="range" id="vsX" min="-20" max="20" step="1"></label>
+            <label class="field" for="vsY">Vertical offset <output id="vsYOut"></output><input type="range" id="vsY" min="-20" max="20" step="1"></label>
+            <label class="field" for="vsSplit">Split ratio (scripture side) <output id="vsSplitOut"></output><input type="range" id="vsSplit" min="35" max="65" step="1"></label>
             <label class="field">Transition<select id="vsTransition"></select></label>
-            <label class="field">Transition time <output id="vsMsOut"></output><input type="range" id="vsMs" min="0" max="2000" step="50"></label>
+            <label class="field" for="vsMs">Transition time <output id="vsMsOut"></output><input type="range" id="vsMs" min="0" max="2000" step="50"></label>
             <label class="field">Ministry name<input type="text" id="vsMinistry" maxlength="60" placeholder="Shown top right when enabled"></label>
             <label class="field">Tagline<input type="text" id="vsTagline" maxlength="80"></label>
             <label class="field" style="justify-content:flex-end;"><span class="switch"><input type="checkbox" id="vsBrand"> Show ministry name on screen</span></label>
             <div class="field">Palette
               <div class="palette">
-                <input type="color" id="vsBase" title="Base"><input type="color" id="vsPanel" title="Panel"><input type="color" id="vsAccent" title="Accent"><input type="color" id="vsText" title="Text"><input type="color" id="vsMuted" title="Secondary text">
+                <input type="color" id="vsBase" aria-label="Base colour" title="Base"><input type="color" id="vsPanel" aria-label="Panel colour" title="Panel"><input type="color" id="vsAccent" aria-label="Accent colour" title="Accent"><input type="color" id="vsText" aria-label="Text colour" title="Text"><input type="color" id="vsMuted" aria-label="Secondary text colour" title="Secondary text">
               </div>
             </div>
           </div>
@@ -457,7 +455,7 @@
   <!-- Presentation history -->
   <section class="view" id="view-history" aria-label="Presentation History">
     <div class="view-head"><h2>Presentation History</h2>
-      <div class="row"><input type="text" id="historyFilter" placeholder="Filter" oninput="renderHistory()" style="width:200px;"><button class="btn btn-dim" onclick="loadHistory()"><svg class="icon"><use href="/assets/icons.svg#i-refresh"/></svg>Refresh</button></div>
+      <div class="row"><input type="text" id="historyFilter" aria-label="Filter the history" placeholder="Filter" oninput="renderHistory()" style="width:200px;"><button class="btn btn-dim" onclick="loadHistory()"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-refresh"/></svg>Refresh</button></div>
     </div>
     <div class="card" style="padding:0;overflow:auto;flex:1;min-height:200px;">
       <table class="history"><thead><tr><th>Time</th><th>Type</th><th>On screen</th><th>Detail</th></tr></thead><tbody id="historyBody"></tbody></table>
@@ -478,12 +476,12 @@
       <div class="card">
         <div class="label">System</div>
         <div class="links">
-          <a href="/setup"><svg class="icon"><use href="/assets/icons.svg#i-settings"/></svg>Setup and diagnostics</a>
-          <a href="/admin/bibles"><svg class="icon"><use href="/assets/icons.svg#i-book"/></svg>Bibles</a>
-          <a href="/admin"><svg class="icon"><use href="/assets/icons.svg#i-music"/></svg>Songs library</a>
-          <a href="/preacher" target="_blank"><svg class="icon"><use href="/assets/icons.svg#i-live"/></svg>Preacher monitor</a>
-          <a href="/projection" target="_blank"><svg class="icon"><use href="/assets/icons.svg#i-live"/></svg>Projection</a>
-          <a href="/about"><svg class="icon"><use href="/assets/icons.svg#i-circle"/></svg>About</a>
+          <a href="/setup"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-settings"/></svg>Setup and diagnostics</a>
+          <a href="/admin/bibles"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-book"/></svg>Bibles</a>
+          <a href="/admin"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-music"/></svg>Songs library</a>
+          <a href="/preacher" target="_blank"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-live"/></svg>Preacher monitor</a>
+          <a href="/projection" target="_blank"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-live"/></svg>Projection</a>
+          <a href="/about"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-circle"/></svg>About</a>
         </div>
       </div>
       <div class="card">
@@ -508,30 +506,30 @@
 <!-- Program column: what is on screen, the queue and Push, visible in every section -->
 <aside class="program" aria-label="Program">
   <div class="now-playing">
-    <div class="onair-head"><span class="onair-tag" id="onAirTag">ON SCREEN NOW</span></div>
-    <div id="nowPlaying"><div class="empty-state">Nothing displayed: logo showing</div></div>
+    <div class="onair-head"><span class="onair-tag" id="onAirTag">On screen now</span></div>
+    <div id="nowPlaying"><div class="empty-state">Nothing displayed. The logo is showing.</div></div>
     <div class="nav-row" title="Move through the passage on screen. Keys: Left / Right verse, Shift chapter, a clicker's Page Up / Page Down. The preacher can also say &quot;next verse&quot;, &quot;take it back&quot;, &quot;verse 17&quot;, &quot;next chapter&quot;.">
-      <button class="btn btn-dim" onclick="stepVerse('prev','chapter')" title="Previous chapter"><svg class="icon"><use href="/assets/icons.svg#i-first"/></svg>Ch</button>
-      <button class="btn btn-dim nav-main" onclick="stepVerse('prev','verse')"><svg class="icon"><use href="/assets/icons.svg#i-prev"/></svg>Prev verse</button>
-      <button class="btn btn-dim nav-main" onclick="stepVerse('next','verse')">Next verse<svg class="icon"><use href="/assets/icons.svg#i-next"/></svg></button>
-      <button class="btn btn-dim" onclick="stepVerse('next','chapter')" title="Next chapter">Ch<svg class="icon"><use href="/assets/icons.svg#i-last"/></svg></button>
+      <button class="btn btn-dim" onclick="stepVerse('prev','chapter')" title="Previous chapter"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-first"/></svg>Ch</button>
+      <button class="btn btn-dim nav-main" onclick="stepVerse('prev','verse')"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-prev"/></svg>Prev verse</button>
+      <button class="btn btn-dim nav-main" onclick="stepVerse('next','verse')">Next verse<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-next"/></svg></button>
+      <button class="btn btn-dim" onclick="stepVerse('next','chapter')" title="Next chapter">Ch<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-last"/></svg></button>
     </div>
   </div>
   <div class="note-onair" id="noteOnAir">
     <div style="min-width:0;flex:1;"><div class="k" id="noteOnAirKind">Sermon note</div><div class="t" id="noteOnAirText"></div></div>
-    <button class="btn btn-dim" onclick="hideNote()" title="Hide the note (H). Scripture or lyrics stay."><svg class="icon"><use href="/assets/icons.svg#i-hide"/></svg>Hide</button>
+    <button class="btn btn-dim" onclick="hideNote()" title="Hide the note (H). Scripture or lyrics stay."><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-hide"/></svg>Hide</button>
   </div>
   <div class="queue-panel">
     <div class="label" style="margin-bottom:10px;">Queue <span id="queueCount" class="soft"></span></div>
-    <div id="queueContainer"><div class="empty-state">Detected verses appear here...</div></div>
+    <div id="queueContainer"><div class="empty-state">No verses waiting. Type one, or press Start to listen.</div></div>
   </div>
-  <div id="alertContainer"></div>
+  <div id="alertContainer" aria-live="assertive"></div>
   <div class="bottom">
     <label class="switch" style="margin-bottom:8px;" title="On: a verse the preacher names outright, and spoken commands such as next verse or verse 8, go on screen by themselves. Quotations, stories and suggestions always wait in the queue. Off: everything waits for you.">
       <input type="checkbox" id="autoProjectToggle" checked onchange="setAutoProject(this.checked)"> Show named verses automatically
     </label>
     <div class="push-row">
-      <button class="btn btn-accent push" onclick="pushSelected()">PUSH TO SCREEN</button>
+      <button class="btn btn-accent push" onclick="pushSelected()">Push to screen</button>
       <button class="btn btn-dim" id="listenBtn" onclick="toggleListening()">Start</button>
     </div>
   </div>
@@ -640,7 +638,7 @@ function connectWS() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '?type=operator');
   ws.onopen = function() {
     checkVersion();
-    document.getElementById('wsStatus').textContent = 'WS: ok';
+    document.getElementById('wsStatus').textContent = 'Connected';
     document.getElementById('wsStatus').className = 'ws-badge';
     clearTimeout(wsReconnectTimer);
   };
@@ -706,7 +704,7 @@ function connectWS() {
     }
   };
   ws.onclose = function() {
-    document.getElementById('wsStatus').textContent = 'WS: down';
+    document.getElementById('wsStatus').textContent = 'Reconnecting…';
     document.getElementById('wsStatus').className = 'ws-badge bad';
     wsReconnectTimer = setTimeout(connectWS, 1500);
   };
@@ -1525,12 +1523,12 @@ function searchSongs(q) {
       var songs = await res.json();
       var el = document.getElementById('songList');
       el.innerHTML = '';
-      if (!songs.length) { el.innerHTML = '<div style="color:var(--graphite-400);cursor:default;">No songs yet: add them in Admin</div>'; return; }
+      if (!songs.length) { el.innerHTML = '<div class="none">' + (q ? 'No song matches that.' : 'No songs yet. Add them under Manage songs.') + '</div>'; return; }
       songs.forEach(function(song) {
         var d = document.createElement('div');
         d.textContent = song.title + (song.artist ? ' — ' + song.artist : '');
         if (activeSong && activeSong.id === song.id) d.className = 'active';
-        d.onclick = function() { openSong(song); };
+        d.onclick = function() { openSong(song); }; d.tabIndex = 0; d.setAttribute('role', 'button');
         el.appendChild(d);
       });
     } catch (e) { showAlert('Could not load songs.'); }
@@ -1615,12 +1613,12 @@ function followLyrics(heard) {
 function renderSlides() {
   var el = document.getElementById('slideList');
   el.innerHTML = '';
-  if (!activeSlides.length) { el.innerHTML = '<div style="color:var(--graphite-400);cursor:default;">This song has no slides</div>'; return; }
+  if (!activeSlides.length) { el.innerHTML = '<div class="none">This song has no slides yet.</div>'; return; }
   activeSlides.forEach(function(slide, i) {
     var d = document.createElement('div');
     d.textContent = (i + 1) + '. ' + (slide.section ? '[' + slide.section + '] ' : '') + slide.content.replace(/\s+/g, ' ');
     if (i === activeSlideIdx) d.className = 'active';
-    d.onclick = function() { pushSlide(i); };
+    d.onclick = function() { pushSlide(i); }; d.tabIndex = 0; d.setAttribute('role', 'button');
     el.appendChild(d);
   });
 }
@@ -1708,9 +1706,12 @@ function renderQueue() {
   var count = document.getElementById('queueCount');
   count.textContent = queue.length > 0 ? '(' + queue.length + ')' : '';
   if (queue.length === 0) {
-    el.innerHTML = '<div class="empty-state">Detected verses appear here...</div>';
+    el.innerHTML = '<div class="empty-state">No verses waiting. Type one, or press Start to listen.</div>';
     return;
   }
+  // the list is redrawn as verses arrive: someone moving through it by keyboard keeps their place
+  var held = el.contains(document.activeElement) && document.activeElement.matches(':focus-visible') ? [].indexOf.call(el.querySelectorAll('button'), document.activeElement) : -1;
+  setTimeout(function() { var b = held >= 0 && document.activeElement === document.body && el.querySelectorAll('button')[held]; if (b) b.focus(); }, 0);
   el.innerHTML = queue.slice(0, 8).map(function(item, i) {
     var busy = busyCards.has(item) ? ' disabled aria-busy="true"' : '';
     if (item.type === 'story') {
@@ -1729,7 +1730,7 @@ function renderQueue() {
         '<button class="btn btn-dim" title="Read the whole passage here. The screen does not change" onclick="event.stopPropagation();toggleQueueReview(' + i + ')">' + (storyExpanded ? 'Hide review' : 'Review story') + '</button></div></div>';
     }
     var meta = item.type === 'manual' ? 'Manual' :
-      item.type === 'implicit' ? 'Implicit — confirm before pushing' :
+      item.type === 'implicit' ? 'Suggested. Check it before showing' :
       ({ parser: 'Said', quote: 'Quoted' }[item.source] || 'AI') + ' · ' + Math.round((item.confidence||0)*100) + '%';
     if (item.fallback) meta += ' · ' + item.requestedTranslation + ' unavailable (' + (item.fallbackReason || 'no text') + '), showing KJV';
     if (item.copyright) meta += ' · ' + item.copyright;
@@ -2259,7 +2260,7 @@ function renderNowPlaying() {
   var overlay = refOverlay ? '<div class="verse-card ref-overlay" id="refOverlayNow"><div class="ref">Reference overlay</div><div class="txt" style="font-style:italic;">' +
     escapeHTML(refOverlay.reference) + ' <span style="opacity:0.6;font-style:normal;">(on air ~' + Math.max(1, Math.round((refOverlay.until - Date.now()) / 1000)) + ' s, over the screen below)</span></div></div>' : '';
   if (!currentVerse && refOnScreen) { el.innerHTML = overlay + '<div class="verse-card"><div class="ref">Scriptural Reference</div><div class="txt" style="font-style:italic;">' + escapeHTML(refOnScreen) + ' <span style="opacity:0.6;font-style:normal;">(reference only)</span></div></div>'; return; }
-  if (!currentVerse) { el.innerHTML = overlay + '<div class="empty-state">' + (onScreen && onScreen.type === 'lyrics' ? 'Lyrics on screen' : onScreen && onScreen.type === 'slide' ? 'Song slide on screen' : 'Nothing displayed: logo showing') + '</div>'; return; }
+  if (!currentVerse) { el.innerHTML = overlay + '<div class="empty-state">' + (onScreen && onScreen.type === 'lyrics' ? 'Lyrics on screen' : onScreen && onScreen.type === 'slide' ? 'Song slide on screen' : 'Nothing displayed. The logo is showing.') + '</div>'; return; }
   el.innerHTML = overlay + '<div class="verse-card"><div class="ref">' + escapeHTML(currentVerse.reference) +
     ' <span class="trans">' + escapeHTML(currentVerse.translation) + '</span></div>' +
     '<div class="txt">' + escapeHTML(DiVerseScriptureText.display(currentVerse.text)) + '</div>' +
@@ -2610,7 +2611,7 @@ var lastNote = '', lastNoteAt = 0;
 function noteOnce(message) {
   if (message === lastNote && Date.now() - lastNoteAt < 60000) return;
   lastNote = message; lastNoteAt = Date.now();
-  showAlert(message);
+  showAlert(message, 'Note');
 }
 
 function escapeHTML(str) {
@@ -2620,13 +2621,13 @@ function escapeHTML(str) {
 }
 
 // ===== Alerts =====
-function showAlert(message) {
+function showAlert(message, kind) {   // kind 'Note': worth knowing; otherwise something needs attention
   var container = document.getElementById('alertContainer');
   var el = document.createElement('div');
-  el.className = 'alert-box';
-  var title = document.createElement('div'); title.className = 'a-title'; title.textContent = 'ALERT';
+  el.className = 'alert-box' + (kind === 'Note' ? ' note' : '');
+  var title = document.createElement('div'); title.className = 'a-title'; title.textContent = kind || 'Needs attention';
   var msg = document.createElement('div'); msg.className = 'a-msg'; msg.textContent = message;
-  var btn = document.createElement('button'); btn.className = 'a-btn'; btn.textContent = 'Dismiss';
+  var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn btn-quiet btn-small'; btn.textContent = 'Dismiss';
   btn.onclick = function() { el.remove(); };
   el.appendChild(title); el.appendChild(msg); el.appendChild(btn);
   container.prepend(el);
@@ -2637,13 +2638,13 @@ function showAlert(message) {
 function setApiStatus(state, message) {
   var el = document.getElementById('apiStatus');
   el.title = message || '';
-  if (state === 'ok') { apiFailCount = 0; el.className = 'api-status ok'; el.textContent = 'API: ok'; }
+  if (state === 'ok') { apiFailCount = 0; el.className = 'api-status ok'; el.textContent = 'Ready'; }
   else if (state === 'fail') {
     apiFailCount++;
     el.className = 'api-status fail';
-    el.textContent = 'API: error (' + apiFailCount + ')';
-    if (message) el.textContent = 'API: ' + (message.length > 48 ? message.slice(0, 48) + '…' : message);
-    else if (apiFailCount >= 3) el.textContent = 'API: unreachable — check internet';
+    el.textContent = 'Service problem (' + apiFailCount + ')';
+    if (message) el.textContent = 'Problem: ' + (message.length > 48 ? message.slice(0, 48) + '…' : message);
+    else if (apiFailCount >= 3) el.textContent = 'Service unreachable. Check the internet';
   } else if (state === 'offline') {
     el.className = 'api-status offline';
     el.textContent = 'OFFLINE — manual only';
@@ -3045,7 +3046,7 @@ var configRequests = {};
         if (e.data.level !== undefined) {
           var pct = Math.min(100, Math.round(e.data.level / 0.1 * 100));
           document.getElementById('vadFill').style.width = pct + '%';
-          document.getElementById('vadLabel').textContent = 'VAD: ' + (e.data.speech ? 'SPEECH' : 'silence');
+          document.getElementById('vadLabel').textContent = e.data.speech ? 'Hearing speech' : 'Quiet';
           watchCaptions(e.data.speech, mySession, e.data.level);
           return;
         }
@@ -3189,7 +3190,7 @@ var configRequests = {};
     updateListeningUI('off');
     activeUsesCustomAudioInput = false;
     document.getElementById('vadFill').style.width = '0%';
-    document.getElementById('vadLabel').textContent = 'VAD: ready';
+    document.getElementById('vadLabel').textContent = '';
   }
 
   // primary: the captions missed this sentence, so Whisper's text is the transcript
@@ -3726,11 +3727,23 @@ var base64 = btoa(binary);
     while (feed.children.length > 400) feed.removeChild(feed.firstChild);
   }
 
+  // Moving about with Tab, or with the mouse? (:focus-visible can't tell: any
+  // key pressed after a click turns it on.)
+  var byTab = false;
+  document.addEventListener('keydown', function(e) { if (e.key === 'Tab') byTab = true; }, true);
+  document.addEventListener('pointerdown', function() { byTab = false; }, true);
   document.addEventListener('keydown', function(e) {
     var tag = e.target.tagName;
     // Typing in a box: leave keys alone. Checkboxes keep focus after a click,
     // so they must not swallow the clicker / arrow keys.
     if ((tag === 'INPUT' && e.target.type !== 'checkbox') || tag === 'SELECT' || tag === 'TEXTAREA' || e.target.isContentEditable) return;
+    // A control reached with Tab answers to Space and Enter itself: they must not
+    // also put something on screen. After a mouse click Space still pushes.
+    var onControl = byTab && e.target.matches('button, a, [role="button"], input');
+    if (onControl && (e.code === 'Space' || e.code === 'Enter')) {
+      if (e.target.getAttribute('role') === 'button') { e.preventDefault(); e.target.click(); }
+      return;
+    }
     if (e.key === '/')           { e.preventDefault(); document.getElementById('quickRef').focus(); return; }
     if (e.code === 'Space')      { e.preventDefault(); pushSelected(); }
     if (e.code === 'KeyR')       { pushReference(selectedIndex); }
@@ -3793,7 +3806,7 @@ var base64 = btoa(binary);
     return fetch(url, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
       .then(function(r) { return r.json().catch(function() { return {}; }).then(function(j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
   }
-  function icon(name) { return '<svg class="icon"><use href="/assets/icons.svg#i-' + name + '"/></svg>'; }
+  function icon(name) { return '<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-' + name + '"/></svg>'; }
 
   // ── sections ──
   var VIEWS = ['live', 'scripture', 'sermon', 'songs', 'vset', 'history', 'settings'];
@@ -3827,7 +3840,7 @@ var base64 = btoa(binary);
   window.renderModeTiles = function() {
     var grid = $('modeGrid'); if (!grid) return;
     grid.innerHTML = MODES.map(function(m) {
-      return '<button class="mode-tile' + (m[0] === displayMode ? ' active' : '') + '" onclick="setMode(\'' + m[0] + '\', true)"><span class="thumb">' + (THUMBS[m[0]] || '') + '</span>' + escapeHTML(m[1]) + '</button>';
+      return '<button class="mode-tile' + (m[0] === displayMode ? ' active' : '') + '" aria-pressed="' + (m[0] === displayMode) + '" onclick="setMode(\'' + m[0] + '\', true)"><span class="thumb">' + (THUMBS[m[0]] || '') + '</span>' + escapeHTML(m[1]) + '</button>';
     }).join('');
   };
   renderModeTiles();
@@ -3862,22 +3875,22 @@ var base64 = btoa(binary);
     // Live Control strip: the newest suggestions
     $('liveNotes').innerHTML = pending.slice(-6).reverse().map(function(n) {
       return '<div class="mini-note"><span class="k">' + escapeHTML(kindLabel(n)) + '</span><span class="t" title="' + escapeHTML(n.original) + '">' + escapeHTML(textOf(n)) + '</span>' +
-        '<button class="btn btn-dim" title="Approve" onclick="noteApprove(' + n.id + ')">' + icon('check') + '</button>' +
-        '<button class="btn btn-dim" title="Show now" onclick="noteShow(' + n.id + ')">' + icon('play') + '</button>' +
-        '<button class="btn btn-quiet" title="Dismiss" onclick="noteDismiss(' + n.id + ')">' + icon('x') + '</button></div>';
+        '<button class="btn btn-dim" aria-label="Approve" title="Approve" onclick="noteApprove(' + n.id + ')">' + icon('check') + '</button>' +
+        '<button class="btn btn-dim" aria-label="Show now" title="Show now" onclick="noteShow(' + n.id + ')">' + icon('play') + '</button>' +
+        '<button class="btn btn-quiet" aria-label="Dismiss" title="Dismiss" onclick="noteDismiss(' + n.id + ')">' + icon('x') + '</button></div>';
     }).join('');
     var list = $('noteList');
     if (!notes.length) { list.innerHTML = '<div class="empty-state">No notes yet. They appear as the preacher announces a title, a point or a key thought, or add one above.</div>'; return; }
     list.innerHTML = notes.map(function(n) {
       var heard = n.display && n.display !== n.original ? '<div class="note-heard">Heard: "' + escapeHTML(n.original) + '"</div>' : '';
       var refs = n.refs.map(function(r, i) {
-        return '<span class="chip" title="' + escapeHTML({ spoken: 'Said by the preacher', 'on-screen': 'On screen when this was said', manual: 'Added by the operator' }[r.kind] || '') + '">' + escapeHTML(r.reference) + ' <small>' + escapeHTML(r.kind === 'on-screen' ? 'on screen' : r.kind) + '</small><button title="Remove" onclick="noteRemoveRef(' + n.id + ',' + i + ')">' + icon('x') + '</button></span>';
+        return '<span class="chip" title="' + escapeHTML({ spoken: 'Said by the preacher', 'on-screen': 'On screen when this was said', manual: 'Added by the operator' }[r.kind] || '') + '">' + escapeHTML(r.reference) + ' <small>' + escapeHTML(r.kind === 'on-screen' ? 'on screen' : r.kind) + '</small><button aria-label="Remove this reference" title="Remove" onclick="noteRemoveRef(' + n.id + ',' + i + ')">' + icon('x') + '</button></span>';
       }).join('');
       return '<div class="note ' + n.status + (noteOnAir === n.id ? ' onair' : '') + '" id="note-' + n.id + '">' +
         '<div class="note-kind">' + escapeHTML(kindLabel(n)) + '<span class="st ' + n.status + '">' + (n.status === 'approved' ? 'Approved' : 'Suggested') + '</span>' +
           (n.shown_count ? ' <span class="soft" style="letter-spacing:0;text-transform:none;font-weight:400;color:var(--graphite-400);">· shown ' + n.shown_count + 'x</span>' : '') + '</div>' +
         '<div class="note-text" id="noteText-' + n.id + '"' + (editing === n.id ? ' contenteditable="true"' : '') + '>' + escapeHTML(textOf(n)) + '</div>' + heard +
-        '<div class="note-refs">' + refs + '<input type="text" placeholder="Add reference" onkeydown="if(event.key===\'Enter\')noteAddRef(' + n.id + ',this)"></div>' +
+        '<div class="note-refs">' + refs + '<input type="text" aria-label="Add a scripture reference" placeholder="Add reference" onkeydown="if(event.key===\'Enter\')noteAddRef(' + n.id + ',this)"></div>' +
         '<div class="note-actions">' +
           (n.status !== 'approved' ? '<button class="btn btn-accent" onclick="noteApprove(' + n.id + ')">' + icon('check') + 'Approve</button>' : '') +
           '<button class="btn btn-dim" onclick="noteShow(' + n.id + ')">' + icon('play') + (n.kind === 'title' ? 'Show 10 s' : 'Show') + '</button>' +
@@ -3983,7 +3996,7 @@ var base64 = btoa(binary);
   };
   function vsRenderList() {
     $('profileList').innerHTML = vs.profiles.map(function(p) {
-      return '<button class="profile' + (p.id === vs.selected ? ' selected' : '') + '" onclick="vsSelect(' + p.id + ')"><span>' + escapeHTML(p.name) + '<br><span class="hint" style="margin:0;">' + escapeHTML(LAYOUT_NAMES[p.settings.layout] || p.settings.layout) + '</span></span>' + (p.id === vs.liveId ? '<span class="live-tag">LIVE</span>' : '') + '</button>';
+      return '<button class="profile' + (p.id === vs.selected ? ' selected' : '') + '" aria-pressed="' + (p.id === vs.selected) + '" onclick="vsSelect(' + p.id + ')"><span>' + escapeHTML(p.name) + '<br><span class="hint" style="margin:0;">' + escapeHTML(LAYOUT_NAMES[p.settings.layout] || p.settings.layout) + '</span></span>' + (p.id === vs.liveId ? '<span class="live-tag">LIVE</span>' : '') + '</button>';
     }).join('');
   }
   window.vsSelect = function(id) { vs.selected = id; vsRenderList(); vsFillForm(); };

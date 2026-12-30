@@ -74,9 +74,10 @@ input[type="text"]:focus, input[type="number"]:focus, input:not([type]):focus, t
 }
 input::placeholder, textarea::placeholder { color: var(--graphite-400) !important; opacity: 1; }
 input[type="range"], input[type="checkbox"] { accent-color: var(--gold); }
+input[type="range"] { width: 100%; height: 24px; cursor: pointer; }
 
 /* A setting that is on or off */
-.switch { display: inline-flex; align-items: center; gap: 10px; font-size: 0.82rem; color: var(--ivory-dim); cursor: pointer; }
+.switch { display: inline-flex; align-items: center; min-height: 28px; gap: 10px; font-size: 0.82rem; color: var(--ivory-dim); cursor: pointer; }
 .switch input[type="checkbox"] {
   -webkit-appearance: none; appearance: none; position: relative; flex: 0 0 auto; width: 34px; height: 20px; min-height: 0; margin: 0; padding: 0;
   border: 1px solid var(--graphite-500); border-radius: 999px; background: var(--navy-950); cursor: pointer; transition: background-color var(--quick), border-color var(--quick);
@@ -109,3 +110,43 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--gold); }
 }
 /* Windows high contrast draws its own colours: keep the edges */
 @media (forced-colors: active) { .btn, .switch input[type="checkbox"], .progress { border: 1px solid; } .progress i { background: Highlight; } }
+
+/* ── Settings, Bibles and Songs (body.page): the same type and surfaces as Operator ── */
+.page { --mid: var(--graphite-400); --surface: var(--navy-850); --surface2: var(--navy-700); --text: var(--ivory-dim); --white: var(--ivory); --green: var(--live); font-size: 15px; line-height: 1.5; }
+.page header { padding: 13px 28px; gap: 16px; }
+.page header h1 { font-size: 1.35rem; letter-spacing: 0.02em !important; }
+.page header h1 .where { margin-left: 8px; font-family: var(--sans); font-size: 0.84rem; font-weight: 500; letter-spacing: 0; color: var(--graphite-400); }
+.page nav { display: flex; align-items: center; gap: 4px; }
+.page nav a { padding: 7px 12px; border-radius: var(--radius-sm); font-size: 0.86rem; font-weight: 500; color: var(--ivory-dim); text-decoration: none; transition: background-color var(--quick), color var(--quick); }
+.page nav a:hover { background: var(--navy-700); color: var(--ivory); }
+.page nav a[aria-current] { background: var(--gold-soft); color: var(--gold-strong); }
+.page h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 40px 0 12px; font-family: var(--serif); font-size: 1.35rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ivory); }
+.page h2 .btn, .page h2 select { font-family: var(--sans); font-size: 0.78rem; min-height: 30px; padding-top: 4px; padding-bottom: 4px; }
+.page h2 .first { margin-left: auto; } .page .editor-panel h2 { margin-top: 0; }
+.page p, .page p.lead { font-size: 0.9rem; color: var(--muted); }
+.page .small, .page .hint, .page .ex, .page .chk span.d, .page .field .why, .page label { font-size: 0.82rem; color: var(--muted); }
+.page .chk { padding: 11px 0; font-size: 0.9rem; border-color: var(--graphite-700); }
+.page .label, .page .form-label, .page th { font-size: 0.8rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.page .card, .page .field, .page .stat, .page .slide-card { background: var(--navy-850); border: 1px solid var(--graphite-700); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--edge); }
+.page .stat .k { font-size: 0.78rem; color: var(--muted); } .page .stat .v { font-family: var(--serif); font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
+.page .state, .page .tag, .page .s-lang { font-size: 0.74rem; padding: 2px 9px; border-radius: 999px; background: var(--navy-700); color: var(--ivory-dim); }
+.page .state.on, .page .tag.full { background: rgba(92,199,151,0.13); color: var(--live); }
+.page td, .page th { border-color: var(--graphite-700); }
+.page a.get { color: var(--gold-strong); font-size: 0.82rem; }
+.page code { background: var(--navy-700); overflow-wrap: anywhere; }
+.page .ok { color: var(--live); } .page .err { color: var(--danger); }
+.page .sub { margin: 16px 0 6px; font-size: 0.84rem; font-weight: 600; color: var(--ivory-dim); }
+.page input[type="file"] { width: 100%; padding: 7px; border: 1px dashed var(--graphite-600); border-radius: var(--radius-sm); background: var(--navy-950); color: var(--muted); font-family: var(--sans); font-size: 0.84rem; }
+.page input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 12px; border: 1px solid var(--graphite-600); border-radius: 6px; background: var(--navy-700); color: var(--ivory-dim); font: 600 0.8rem var(--sans); cursor: pointer; }
+.page .song-item { padding: 11px 13px; border-color: transparent; border-radius: var(--radius-sm); transition: background-color var(--quick), border-color var(--quick); }
+.page .song-item:hover { background: var(--navy-800); border-color: transparent; } .page .song-item.active { border-color: var(--gold); background: var(--gold-soft); }
+.page .song-item .s-title { font-size: 0.92rem; font-weight: 600; } .page .song-item .s-meta, .page .header-sub { font-size: 0.8rem; letter-spacing: 0; color: var(--muted); }
+.page .slide-card .slide-num { font-size: 0.82rem; letter-spacing: 0; }
+.page .add-slide-btn { min-height: 44px; border-radius: var(--radius-sm); color: var(--muted); font: 600 0.84rem var(--sans); } .page .add-slide-btn:hover { border-color: var(--gold); color: var(--ivory); background: var(--navy-800); }
+.page .empty-editor .icon { width: auto; height: auto; font-size: 1rem; line-height: 0; opacity: 0.6; } .page .empty-editor p { font-size: 0.95rem; }
+.page .toast { border-radius: var(--radius); background: #17563F; color: #fff; }
+@media (max-width: 760px) {
+  .page header { flex-wrap: wrap; padding: 12px 16px; } .page main { grid-template-columns: minmax(0, 1fr); }
+  .page .row, .page .form-row { flex-wrap: wrap; } .page .row > div, .page .form-group { flex: 1 1 200px !important; }
+  .page table { display: block; overflow-x: auto; }
+}

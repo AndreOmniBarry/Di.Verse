@@ -36,17 +36,18 @@
   .small { font-size: 0.75rem; color: #889; line-height: 1.5; }
 </style>
   <link rel="stylesheet" href="/assets/theme.css">
+  <link rel="stylesheet" href="/assets/ui.css">
 </head>
-<body>
+<body class="page">
 <header>
-  <h1>Di<span>.</span>Verse <span style="color:var(--mid);font-size:0.7rem;font-weight:normal;">BIBLES</span></h1>
-  <div><a href="/admin">← Songs</a> &nbsp; · &nbsp; <a href="/operator">Operator</a></div>
+  <h1>Di<span>.</span>Verse <span class="where">Bibles</span></h1>
+  <nav aria-label="Di.Verse pages"><a href="/operator">Operator</a><a href="/admin">Songs</a><a href="/admin/bibles.html" aria-current="page">Bibles</a><a href="/setup/">Settings</a></nav>
 </header>
 <main>
   <p class="lead">Translations stored on this computer show instantly and work without internet. Add free translations or import Bible files and chapter-based ZIP archives.</p>
 
   <h2>On this computer</h2>
-  <table><thead><tr><th>Code</th><th>Translation</th><th>Covers</th><th>From</th><th></th></tr></thead><tbody id="installed"></tbody></table>
+  <table><thead><tr><th>Code</th><th>Translation</th><th>Covers</th><th>From</th><th><span class="sr-only">Action</span></th></tr></thead><tbody id="installed"></tbody></table>
 
   <h2>Free to add</h2>
   <table><tbody id="free"></tbody></table>
@@ -55,9 +56,9 @@
   <h2>Import a ZIP archive</h2>
   <div class="card">
     <div class="small">Select a ZIP with chapter files. Preview detected translations before importing. Di.Verse records your attestation; it cannot verify publisher permissions for you.</div>
-    <label>ZIP archive</label><input type="file" id="archiveFile" accept=".zip,application/zip">
-    <label>Source / permission basis</label><textarea id="archiveSourceNote" rows="2" placeholder="e.g. Authorized copy supplied under my publisher licence"></textarea>
-    <div class="small" style="margin-top:8px;"><label style="display:flex;align-items:flex-start;gap:8px;color:var(--text);"><input id="archiveAuthorization" type="checkbox" style="width:auto;margin-top:2px;"> I confirm that I have the legal right or permission to import and use every selected translation in this archive.</label></div>
+    <label for="archiveFile">ZIP archive</label><input type="file" id="archiveFile" accept=".zip,application/zip">
+    <label for="archiveSourceNote">Source / permission basis</label><textarea id="archiveSourceNote" rows="2" placeholder="e.g. Authorized copy supplied under my publisher licence"></textarea>
+    <div class="small" style="margin-top:8px;"><label style="display:flex;align-items:flex-start;gap:10px;padding:4px 0;color:var(--text);"><input id="archiveAuthorization" type="checkbox" style="flex:0 0 18px;width:18px;height:18px;margin-top:1px;"> I confirm that I have the legal right or permission to import and use every selected translation in this archive.</label></div>
     <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn btn-dim" id="archivePreviewBtn" onclick="previewArchiveZip()">Preview archive</button>
       <button class="btn btn-accent" id="archiveImportBtn" onclick="importArchiveZip()" disabled>Import selected translations</button>
@@ -68,17 +69,17 @@
   <h2>Import a Bible file</h2>
   <div class="card">
     <div class="small">JSON, USFM (one file per book is fine — select them all), OSIS XML or Zefania XML. Di.Verse records your attestation; it cannot verify publisher permissions for you.</div>
-    <label>File(s)</label><input type="file" id="file" multiple accept=".json,.usfm,.sfm,.xml,.osis,.txt">
+    <label for="file">File(s)</label><input type="file" id="file" multiple accept=".json,.usfm,.sfm,.xml,.osis,.txt">
     <div class="row">
-      <div><label>Code</label><input id="code" placeholder="NKJV" maxlength="12"></div>
-      <div style="flex:3"><label>Full name</label><input id="name" placeholder="New King James Version"></div>
+      <div><label for="code">Code</label><input id="code" placeholder="NKJV" maxlength="12"></div>
+      <div style="flex:3"><label for="name">Full name</label><input id="name" placeholder="New King James Version"></div>
     </div>
-    <label>Source / permission basis</label>
+    <label for="obtained">Source / permission basis</label>
     <textarea id="obtained" rows="2" placeholder="e.g. Authorized copy supplied under my publisher licence"></textarea>
-    <div class="small" style="margin-top:8px;"><label style="display:flex;align-items:flex-start;gap:8px;color:var(--text);"><input id="fileAuthorization" type="checkbox" style="width:auto;margin-top:2px;"> I confirm that I have the legal right or permission to import and use this translation.</label></div>
+    <div class="small" style="margin-top:8px;"><label style="display:flex;align-items:flex-start;gap:10px;padding:4px 0;color:var(--text);"><input id="fileAuthorization" type="checkbox" style="flex:0 0 18px;width:18px;height:18px;margin-top:1px;"> I confirm that I have the legal right or permission to import and use this translation.</label></div>
     <div style="margin-top:12px;"><button class="btn btn-accent" id="importBtn" onclick="doImport()">Import</button></div>
   </div>
-  <div id="msg"></div>
+  <div id="msg" role="status"></div>
 </main>
 <script>
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -95,16 +96,16 @@
         return '<tr><td class="code">' + esc(m.code) + '</td><td>' + esc(m.name) + (m.licence && (/^import:/.test(m.source) || m.source === 'zip-import') ? '<div class="small">Source / permission basis: ' + esc(m.licence) + '</div>' : '') + '</td>' +
           '<td><span class="tag' + (m.coverage === 'Full Bible' ? ' full' : '') + '">' + esc(m.coverage) + '</span>' + (m.missing && m.coverage === 'Full Bible' ? ' <span class="small">' + m.missing + ' verses not in this text</span>' : '') + '</td>' +
           '<td class="small">' + esc(from(m.source)) + '</td>' +
-          '<td style="text-align:right"><button class="btn btn-dim" onclick="removeT(\'' + esc(m.code) + '\')">Remove</button></td></tr>';
+          '<td style="text-align:right"><button class="btn btn-danger btn-small" aria-label="Remove ' + esc(m.code) + '" onclick="removeT(\'' + esc(m.code) + '\')">Remove</button></td></tr>';
       }).join('');
     var free = d.free.filter(function(f) { return !f.installed; });
     document.getElementById('free').innerHTML = free.length ? free.map(function(f) {
-      return '<tr><td class="code">' + f.code + '</td><td>' + esc(f.name) + '<div class="small">' + esc(f.note) + '</div></td><td style="text-align:right"><button class="btn btn-accent" onclick="install(this,\'' + f.code + '\')">Add</button></td></tr>';
+      return '<tr><td class="code">' + f.code + '</td><td>' + esc(f.name) + '<div class="small">' + esc(f.note) + '</div></td><td style="text-align:right"><button class="btn btn-dim btn-small" aria-label="Add ' + esc(f.name) + '" onclick="install(this,\'' + f.code + '\')">Add</button></td></tr>';
     }).join('') : '<tr><td class="small">All free translations are installed.</td></tr>';
   }
 
   async function install(btn, code) {
-    btn.disabled = true; btn.textContent = 'Downloading…';
+    btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Downloading…';
     try {
       var r = await fetch('/api/library/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: code }) });
       var d = await r.json();
@@ -197,7 +198,7 @@
         if (t.testamentInferredFiles) flags.push('OT/NT folders are absent in ' + t.testamentInferredFiles + ' file(s); book names used to infer testament');
         if (t.code === 'KJV') flags.push('built-in KJV is protected');
         if (!t.verses) flags.push('no valid verses found');
-        html += '<tr><td><input type="checkbox" style="width:auto" data-archive-code="' + esc(t.code) + '" ' + (t.canImport ? 'checked' : 'disabled') + '></td>';
+        html += '<tr><td><input type="checkbox" style="width:auto" aria-label="Import ' + esc(t.code) + '" data-archive-code="' + esc(t.code) + '" ' + (t.canImport ? 'checked' : 'disabled') + '></td>';
         var bookNames = Array.isArray(t.bookNames) ? t.bookNames : [];
         html += '<td><strong>' + esc(t.code) + '</strong><div class="small">' + esc(t.name) + '</div></td><td>' + t.books +
           (bookNames.length ? '<div class="small">' + esc(bookNames.join(', ')) + '</div>' : '') +

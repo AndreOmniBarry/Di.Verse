@@ -37,7 +37,7 @@
   .stat { flex: 1 1 140px; margin: 5px; background: var(--surface); border: 1px solid var(--surface2); border-radius: 8px; padding: 10px 12px; }
   .stat .v { font-size: 1.4rem; font-weight: bold; color: var(--white); }
   .stat .k { font-size: 0.7rem; color: #99a; margin-top: 2px; }
-  .advice li { font-size: 0.83rem; line-height: 1.5; margin: 0 0 6px 18px; color: #ccd; }
+  .advice li { font-size: 0.86rem; line-height: 1.5; margin: 0 0 6px 18px; }
   .ex { font-size: 0.78rem; color: #aab; line-height: 1.5; margin: 2px 0; }
   .ex b { color: #889; font-weight: normal; margin-right: 6px; }
   code { background: var(--surface2); padding: 1px 5px; border-radius: 3px; font-size: 0.8rem; }
@@ -45,49 +45,49 @@
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/assets/ui.css">
 </head>
-<body>
+<body class="page">
 <header>
-  <h1>Di<span>.</span>Verse <span style="color:var(--mid);font-size:0.7rem;font-weight:normal;">SETTINGS</span></h1>
-  <div><a href="/operator">Operator</a> &nbsp;·&nbsp; <a href="/admin/bibles.html">Bibles</a> &nbsp;·&nbsp; <a href="/admin">Songs</a></div>
+  <h1>Di<span>.</span>Verse <span class="where">Settings</span></h1>
+  <nav aria-label="Di.Verse pages"><a href="/operator">Operator</a><a href="/admin">Songs</a><a href="/admin/bibles.html">Bibles</a><a href="/setup/" aria-current="page">Settings</a></nav>
 </header>
 <main>
-  <h2 style="margin-top:4px;">System check <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:8px;letter-spacing:0;text-transform:none;" onclick="check()">Check again</button></h2>
+  <h2 style="margin-top:8px;">System check <button class="btn btn-dim first" onclick="check()">Check again</button></h2>
   <div id="health"><p>Checking…</p></div>
 
-  <h2>Session report <select id="repDay" onchange="loadReport()" style="margin-left:8px;background:var(--brand);color:var(--text);border:1px solid var(--mid);border-radius:4px;font-size:0.72rem;padding:2px 6px;letter-spacing:0;text-transform:none;"></select>
-    <a id="repExport" href="/api/diag/export" class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:6px;letter-spacing:0;text-transform:none;text-decoration:none;">Export</a></h2>
+  <h2>Session report <select id="repDay" onchange="loadReport()" class="first" aria-label="Day of the report"></select>
+    <a id="repExport" href="/api/diag/export" class="btn btn-dim">Export</a></h2>
   <div id="report"><p>Loading…</p></div>
   <div class="card" style="margin-top:10px;">
-    <label style="display:flex;align-items:flex-start;gap:9px;font-weight:600;">
-      <input id="storeTranscriptText" type="checkbox" onchange="updateTranscriptPrivacy()" style="margin-top:3px;">
+    <label class="switch">
+      <input id="storeTranscriptText" type="checkbox" onchange="updateTranscriptPrivacy()">
       Keep verbatim sermon wording in session diagnostics
     </label>
-    <p style="margin:8px 0;color:#889;font-size:0.78rem;line-height:1.5;">
+    <p style="margin:8px 0;line-height:1.5;">
       Off by default. When enabled, finished speech phrases can be stored in the local daily report and included in an export. Audio recordings are not stored by this setting.
     </p>
     <button class="btn btn-dim" onclick="redactTranscriptText()">Remove previously stored sermon wording</button>
-    <span id="privacyMsg" style="margin-left:8px;font-size:0.78rem;"></span>
+    <span id="privacyMsg" style="margin-left:8px;"></span>
   </div>
 
-  <h2 id="database">Bible database <button class="btn btn-dim" id="dbCheckBtn" style="padding:4px 10px;font-size:0.72rem;margin-left:8px;letter-spacing:0;text-transform:none;" onclick="loadDb(true)" title="Reads the whole library to check it for damage. Everything else goes on working meanwhile.">Check again</button>
-    <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:6px;letter-spacing:0;text-transform:none;" onclick="backupNow()">Back up now</button></h2>
+  <h2 id="database">Bible database <button class="btn btn-dim first" id="dbCheckBtn" onclick="loadDb(true)" title="Reads the whole library to check it for damage. Everything else goes on working meanwhile.">Check again</button>
+    <button class="btn btn-dim" onclick="backupNow()">Back up now</button></h2>
   <div id="dbProgress" hidden style="margin:4px 0 14px;">
     <p style="display:flex;justify-content:space-between;gap:12px;margin-bottom:8px;"><span role="status" id="dbDoing"></span><span id="dbElapsed" aria-hidden="true" style="font-variant-numeric:tabular-nums;"></span></p>
     <div class="progress unknown" role="progressbar" aria-label="Full integrity check"><i></i></div>
   </div>
   <div id="dbHealth"><p>Checking…</p></div>
   <div id="dbBackups"></div>
-  <div id="dbMsg" style="margin-top:8px;font-size:0.85rem;white-space:pre-line;"></div>
+  <div id="dbMsg" role="status" style="margin-top:8px;font-size:0.85rem;white-space:pre-line;"></div>
 
   <h2>Keys and links</h2>
   <p>Keys are stored only on this computer and are never shown again here: only whether each one is set. Paste a new one to replace it. Several keys for the same service (backups) go on one line separated by commas.</p>
   <div id="fields"></div>
   <button class="btn btn-accent" onclick="save()">Save</button>
-  <div id="msg"></div>
+  <div id="msg" role="status"></div>
 
   <h2>Di.Verse on this computer</h2>
   <p id="where"></p>
-  <p style="margin-top:12px;"><button class="btn btn-dim" onclick="stopIt()">Stop Di.Verse</button> &nbsp; <span style="font-size:0.75rem;color:#889;">Screens show "Reconnecting" until it's started again.</span></p>
+  <p style="margin-top:12px;"><button class="btn btn-dim" onclick="stopIt()">Stop Di.Verse</button> &nbsp; <span style="">Screens show "Reconnecting" until it's started again.</span></p>
 </main>
 <script>
   var FIELDS = [
@@ -127,7 +127,7 @@
       var n = d.numbers, v = function(x, suffix) { return x == null ? '—' : x + (suffix || ''); };
       var stat = function(value, label) { return '<div class="stat"><div class="v">' + value + '</div><div class="k">' + label + '</div></div>'; };
       var time = function(t) { return new Date(t).toTimeString().slice(0, 5); };
-      var ex = function(title, list, show) { return list.length ? '<div style="margin-top:10px;font-size:0.72rem;color:var(--mid);letter-spacing:1px;text-transform:uppercase;">' + title + '</div>' +
+      var ex = function(title, list, show) { return list.length ? '<div class="sub">' + title + '</div>' +
         list.map(function(x) { return '<div class="ex"><b>' + time(x.t) + '</b>' + esc(show(x)) + '</div>'; }).join('') : ''; };
       el.innerHTML = '<div class="stats">' +
         stat(v(n.successRate, ' %'), 'from speech and stood (vs typed)') + stat(n.fromSpeech + ' / ' + n.typedWhileListening, 'verses from speech / typed') +
@@ -140,7 +140,7 @@
         ex('False alarms (cleared within seconds, or corrected by the operator)', d.examples.falseAlarms, function(x) { return (x.ref || '?') + (x.correctedTo ? ' → corrected to ' + x.correctedTo : ' (cleared)') + (x.via ? ' · ' + x.via : ''); }) +
         ex('Replaced within seconds by another reading (check)', d.examples.replaced || [], function(x) { return x.replaced + ' → ' + x.ref + (x.via ? ' · ' + x.via : ''); }) +
         ex('Numbers that don\'t exist (misheard)', d.examples.nearest, function(x) { return '"' + x.said + '"'; }) +
-        '<p style="margin-top:10px;font-size:0.75rem;color:#889;">Session reports are kept on this computer, one file per day. Verbatim sermon wording is ' + (d.privacy && d.privacy.storeTranscriptText ? 'enabled and may appear in exports' : 'not stored') + '. <b>Export</b> saves the report as a text file.</p>';
+        '<p style="margin-top:10px;">Session reports are kept on this computer, one file per day. Verbatim sermon wording is ' + (d.privacy && d.privacy.storeTranscriptText ? 'enabled and may appear in exports' : 'not stored') + '. <b>Export</b> saves the report as a text file.</p>';
     } catch (err) { el.innerHTML = '<p class="err">Couldn\'t load the report: ' + esc(err.message) + '</p>'; }
   }
   loadReport();
@@ -241,10 +241,10 @@
       row('<span class="sdot info"></span>', h.translations.length + ' translation' + (h.translations.length === 1 ? '' : 's') + ' stored',
         h.translations.map(function(t) { return '<b style="display:inline;color:var(--white)">' + esc(t.code) + '</b> ' + t.verses.toLocaleString() + ' verses' + (t.coverage && t.coverage !== 'Full Bible' ? ' (' + esc(t.coverage) + ')' : ''); }).join(' · ') || 'None');
     var b = (await (await fetch('/api/db/backups')).json()).backups || [];
-    bl.innerHTML = '<div style="margin-top:10px;font-size:0.72rem;color:var(--mid);letter-spacing:1px;text-transform:uppercase;">Backups (' + b.length + ') in <code style="text-transform:none;letter-spacing:0">' + esc(h.backupsFolder) + '</code></div>' +
+    bl.innerHTML = '<div class="sub">Backups (' + b.length + ') in <code style="text-transform:none;letter-spacing:0">' + esc(h.backupsFolder) + '</code></div>' +
       (b.length ? b.slice(0, 10).map(function(x) {
         return '<div class="ex" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><span><b>' + esc(new Date(x.createdAt).toLocaleString()) + '</b>' + esc(x.label === 'before-restore' ? 'saved before a restore' : x.label === 'before-restore-damaged' ? 'damaged library, kept as it was' : x.label || '') + ' · ' + mb(x.bytes) + '</span>' +
-          '<button class="btn btn-dim" style="padding:3px 10px;font-size:0.72rem;" onclick="restoreDb(\'' + esc(x.name) + '\', \'' + esc(new Date(x.createdAt).toLocaleString()) + '\')">Restore</button></div>';
+          '<button class="btn btn-dim btn-small" onclick="restoreDb(\'' + esc(x.name) + '\', \'' + esc(new Date(x.createdAt).toLocaleString()) + '\')">Restore</button></div>';
       }).join('') + (b.length > 10 ? '<p class="ex">…and ' + (b.length - 10) + ' older</p>' : '') : '<p class="ex">No backups yet. Make one before importing or removing a translation.</p>');
   }
   async function backupNow() {
@@ -271,7 +271,7 @@
       var v = d.settings[f[0]];
       return '<div class="field"><div class="top"><b>' + f[1] + '</b><span class="state' + (v ? ' on' : '') + '">' + (v ? 'Set: ' + esc(v) : 'not set') + '</span></div>' +
         '<div class="why">' + f[2] + (f[3] ? ' <a class="get" href="' + f[3] + '" target="_blank" rel="noopener">Get a key →</a>' : '') + '</div>' +
-        '<input id="' + f[0] + '" autocomplete="off" spellcheck="false" placeholder="' + (v ? 'Leave empty to keep the current one' : (f[0] === 'VMIX_URL' ? 'http://192.168.0.120:8088' : 'Paste the key here')) + '"></div>';
+        '<input id="' + f[0] + '" aria-label="' + f[1] + (f[0] === 'VMIX_URL' ? ' address' : ' key') + '" autocomplete="off" spellcheck="false" placeholder="' + (v ? 'Leave empty to keep the current one' : (f[0] === 'VMIX_URL' ? 'http://192.168.0.120:8088' : 'Paste the key here')) + '"></div>';
     }).join('');
     document.getElementById('where').innerHTML = 'Your keys, Bibles and songs are kept in <code>' + esc(d.dataFolder) + '</code>' +
       (d.packaged ? ' — outside the app, so updating the app never touches them.' : '.');

@@ -25,7 +25,7 @@ module.exports = page => page.evaluate(() => {
     if (el.matches('button, a[href], input, select, textarea, [role="button"]') && el.type !== 'hidden') {
       const labelled = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => id && document.getElementById(id)).filter(Boolean).map(e => e.textContent).join('');
       const words = [...el.querySelectorAll('*')].concat(el).some(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && !e.closest('[aria-hidden="true"]'));
-      const name = el.getAttribute('aria-label') || labelled || [...(el.labels || [])].map(l => l.textContent).join('').trim() || (/^(BUTTON|A)$/.test(el.tagName) && words);
+      const name = el.getAttribute('aria-label') || labelled || [...(el.labels || [])].map(l => l.textContent).join('').trim() || (/^(BUTTON|A)$/.test(el.tagName) || el.getAttribute('role') === 'button') && words;
       if (!name) say('no name (a placeholder or tooltip is not one)', el);
       const box = el.getBoundingClientRect(), hit = el.labels && el.labels[0] ? el.labels[0].getBoundingClientRect() : box;
       if ((Math.max(box.height, hit.height) < 24 || Math.max(box.width, hit.width) < 24) && !(el.tagName === 'A' && st.display === 'inline')) say('too small to hit, ' + Math.round(box.width) + 'x' + Math.round(box.height), el);
