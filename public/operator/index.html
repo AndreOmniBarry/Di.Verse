@@ -505,7 +505,7 @@
           <input type="checkbox" id="whisperToggle" onchange="whisperAlways = this.checked; savePref('whisperAlways', this.checked ? '1' : '')"> Whisper double-check
         </label>
         <div class="hint">Leave this off to start with: Whisper already steps in when a sentence is missed. On sends every sentence to it as well, which uses up the free Groq allowance sooner.</div>
-        <div class="hint">With “Show named verses automatically” on (beside Push), a verse the preacher names outright and spoken “next verse” or “verse 8” go on screen by themselves. Quotations, stories and anything less than certain always wait in the queue for you.</div>
+        <div class="hint">With “Automatic display” on (beside Push), a verse the preacher names outright and spoken navigation such as “next verse” or “verse 8” go on screen by themselves. A spoken translation change also re-displays the verse already on screen in the newly selected edition. Quotations, stories and anything less than certain always wait in the queue for you.</div>
       </div>
       <div class="card">
         <div class="label">System</div>
@@ -560,8 +560,8 @@
     <div id="queueContainer"><div class="empty-state">No verses waiting. Type one, or press Start listening.</div></div>
   </div>
   <div class="bottom">
-    <label class="switch" style="margin-bottom:8px;" title="On: a verse the preacher names outright, and spoken commands such as next verse or verse 8, go on screen by themselves. Quotations, stories and suggestions always wait in the queue. Off: everything waits for you.">
-      <input type="checkbox" id="autoProjectToggle" checked onchange="setAutoProject(this.checked)"> Show named verses automatically
+    <label class="switch" style="margin-bottom:8px;" title="On: a confidently detected, explicitly named verse and spoken navigation commands can go on screen automatically. A spoken translation change also re-displays the current passage in that edition. Quotations, stories and suggestions wait in the queue. Off: all speech-detected content, navigation targets and spoken translation changes wait for your review; manual Push and queue actions still work.">
+      <input type="checkbox" id="autoProjectToggle" checked onchange="setAutoProject(this.checked)"> Automatic display
     </label>
     <div class="push-row">
       <button class="btn btn-accent push" onclick="pushSelected()">Push to screen</button>
@@ -614,7 +614,9 @@ function setAutoProject(on) {
   autoProject = !!on;
   savePref('autoProject', autoProject ? '1' : '0');
   document.getElementById('autoProjectToggle').checked = autoProject;
-  appendTranscription(autoProject ? '[ Named verses now go on screen automatically ]' : '[ Automatic display off: everything waits in the queue ]', false, true);
+  appendTranscription(autoProject
+    ? '[ Automatic display on: verified named verses, spoken navigation and spoken edition changes can update the screen ]'
+    : '[ Automatic display off: speech-detected verses, navigation targets and spoken edition changes wait for your review ]', false, true);
 }
 var whisperAlways = false; // see "Whisper double-check"
 var activeUsesCustomAudioInput = false;
