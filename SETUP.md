@@ -142,9 +142,9 @@ Chrome opens the **Operator** page. The Terminal window shows two more addresses
 
 ## Step 8: First live test
 
-1. On the Operator page, click **Start** and allow the microphone.
+1. On the Operator page, click **Start listening** and allow the microphone.
 2. Say: *"Turn with me to John chapter 3 verse 16."*
-3. Within a few seconds the words appear under Live Transcription, and the verse appears in the Queue with its text. Nothing goes on the projector by itself: choose **Reference · 10s** or **Full passage** on the card to show it.
+3. Within a few seconds the words appear under Live Transcription, and the verse appears in the Queue with its text. Nothing goes on the projector by itself: choose **Reference · 10s** or **Show passage** on the card to show it.
 4. Say: *"Let's read that in the Passion Translation."* The translation switches to TPT.
 5. Try a range: *"Romans chapter 8 verses 28 through 30."* All three verses show, numbered.
 6. Try a song: add one in **Admin** (`/admin`), then click its slides in the Operator's **Songs** panel.

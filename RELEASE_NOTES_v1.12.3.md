@@ -36,6 +36,24 @@ v1.12.2. Groq stays the primary provider and Whisper the backup.
   The church's screens are not affected.
 - A new operator sees the three steps for showing a verse, with one to try. It
   goes to the queue like any other; nothing is shown until they push it.
+- The Operator page says when no audience screen is open, and opens one with a
+  button. The light beside "On screen now" is lit only while something is shown
+  and a screen is there to show it. It never lit before.
+- Warnings appear above the queue. With a long queue they used to end up out of
+  sight, so a microphone that did not start seemed to do nothing.
+- A misspelt book is answered with the likely one ("jhon 3 16": John 3:16?).
+  Choosing it queues the verse. Nothing is guessed or shown by itself.
+- A verse can be taken out of the queue. Push with an empty queue says so.
+- The Bible list gives names as well as codes. The Bibles page can be searched,
+  and says what happened where it can be seen.
+- Clearer names: "Full passage" is now "Show passage", because it puts the
+  verse on screen; "Start" is "Start listening"; "Clear" is "Clear screen".
+- Questions such as "Remove this translation?" are asked in the page, say what
+  will happen, and offer Cancel first. Escape there never clears the screen.
+- Each look has its own character: accent, corners, depth and, in Walnut, book
+  lettering for headings.
+- Settings keeps file paths and long lists folded away. A missing Whisper key
+  is shown as advice, not as a fault.
 - One set of buttons, selectors, switches, type and spacing on every page the
   operator works in, in plain words.
 - Layouts for narrower windows and for 200% zoom.
