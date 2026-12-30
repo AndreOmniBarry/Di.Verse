@@ -226,7 +226,7 @@ function report(d = today()) {
   if (falseAlarms.length) advice.push(`${falseAlarms.length} verse(s) that went up on their own were cleared within 5 seconds or corrected by the operator within 30 seconds — false alarms. The report lists them; if it keeps happening, turn Auto-push off and push from the queue.`);
   if (replaced.length) advice.push(`${replaced.length} verse(s) went up on their own within 10 seconds of a different verse that speech had just put up (e.g. ${replaced[0].replaced} → ${replaced[0].ref}). Two readings disagreed: check the list, and whether the second was what the preacher said.`);
   if (repeated.length) advice.push(`${repeated.map(([ref, n]) => ref + ' (' + n + '×)').join(', ')} kept being suggested from the preacher's wording. Suggestions wait in the queue; they never go up on their own.`);
-  if (!advice.length) advice.push('Everything looked healthy. 🙌');
+  if (!advice.length) advice.push('Everything looked healthy.');
 
   return {
     day: d, days: days(), privacy: { storeTranscriptText },

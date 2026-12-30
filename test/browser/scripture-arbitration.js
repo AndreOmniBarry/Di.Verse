@@ -150,7 +150,7 @@ async function check(name, fn) {
       await fresh();
       await say('Turn to John 3:17.'); await settle();
       assert.equal((await state()).screen, null, 'queued, not projected');
-      await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")');   // the operator projects it
+      await op.click('#queueContainer .queue-item:first-child button:has-text("Show passage")');   // the operator projects it
       await settle();
       assert.equal((await state()).screen, 'John 3:17');
       await say('John 3:17 is not the passage.'); await settle();

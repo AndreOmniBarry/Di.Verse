@@ -274,6 +274,7 @@
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/assets/ui.css">
 <script src="/assets/appearance.js"></script>
+<script src="/assets/ask.js"></script>
 </head>
 <body class="page">
 
@@ -304,7 +305,7 @@
   <div class="editor-panel" id="editorPanel">
     <div class="empty-editor">
       <div class="icon"><svg style="width:44px;height:44px;color:var(--accent)"><use href="/assets/icons.svg#i-music"/></svg></div>
-      <p>Select a song to edit<br>or click <strong>Add song</strong> to create one</p>
+      <p>Choose a song on the left to change it,<br>or press <strong>Add song</strong> to make a new one</p>
     </div>
   </div>
 </main>
@@ -340,7 +341,7 @@
   function renderSongList() {
     const el = document.getElementById('songList');
     if (songs.length === 0) {
-      el.innerHTML = '<div style="padding:20px;color:var(--mid);font-size:0.82rem;font-style:italic;">No songs found.</div>';
+      el.innerHTML = '<div style="padding:20px;color:var(--mid);font-size:0.82rem;">' + (document.getElementById('searchInput').value.trim() ? 'No song matches that.' : 'No songs yet.') + '</div>';
       return;
     }
     el.innerHTML = songs.map(s => `
@@ -559,7 +560,7 @@
 
   // ── Delete song ──
   async function deleteSong(id) {
-    if (!confirm('Delete this song and all its slides?')) return;
+    if (!await dvAsk({ title: 'Delete this song?', text: 'All its slides go with it. This can’t be undone.', ok: 'Delete song', danger: true })) return;
     await fetch(`/api/songs/${id}`, { method: 'DELETE' });
     activeSongId = null;
     slides = [];
@@ -568,7 +569,7 @@
     document.getElementById('editorPanel').innerHTML = `
       <div class="empty-editor">
         <div class="icon"><svg style="width:44px;height:44px;color:var(--accent)"><use href="/assets/icons.svg#i-music"/></svg></div>
-        <p>Select a song to edit<br>or click <strong>Add song</strong> to create one</p>
+        <p>Choose a song on the left to change it,<br>or press <strong>Add song</strong> to make a new one</p>
       </div>
     `;
   }
@@ -577,7 +578,7 @@
   function showToast(msg, isError = false) {
     const el = document.getElementById('toast');
     el.textContent = msg;
-    el.style.background = isError ? '#E74C3C' : 'var(--green)';
+    el.classList.toggle('bad', isError);
     el.classList.add('show');
     setTimeout(() => el.classList.remove('show'), 3000);
   }

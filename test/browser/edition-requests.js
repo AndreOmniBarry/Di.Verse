@@ -61,7 +61,7 @@ async function check(name, fn) {
       // helpers the cases share
       window.__det = (text, current) => fetch('/api/detect', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, activeTranslation, fast: true, via: 'captions', current }) }).then(r => r.json());
-      window.__onAir = async ref => {   // the operator projects ref (review-first: queue card → Full passage)
+      window.__onAir = async ref => {   // the operator projects ref (review-first: queue card → Show passage)
         const m = ref.match(/^(.+) (\d+):(\d+)$/);
         const v = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(m[1]) + '&chapter=' + m[2] + '&verse=' + m[3], activeTranslation);
         addToQueue(Object.assign({}, v, { type: 'manual', confidence: 1 }));

@@ -108,12 +108,12 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     }));
 
     // Review-first (v1.12.1+): the slow edition's temporary KJV placeholder is a
-    // queue card; the operator authorises it with Full passage. A late edition
+    // queue card; the operator authorises it with Show passage. A late edition
     // answer upgrades the queue card only — it never changes air by itself.
     const approvePlaceholder = async ref => {
       await op.waitForFunction(r => queue.some(q => q.reference === r && q.translation === 'KJV' && q.pendingTranslation === true), ref, { timeout: 5000 });
       const i = await op.evaluate(r => queue.findIndex(q => q.reference === r && q.pendingTranslation === true), ref);
-      await op.click('#queueContainer .queue-item:nth-child(' + (i + 1) + ') button:has-text("Full passage")');
+      await op.click('#queueContainer .queue-item:nth-child(' + (i + 1) + ') button:has-text("Show passage")');
       await op.waitForFunction(r => currentVerse && currentVerse.reference === r && currentVerse.translation === 'KJV' && currentVerse.pendingTranslation === true, ref, { timeout: 2000 });
     };
 
@@ -145,7 +145,7 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     assert.ok(!pushes.some(item => item.reference === 'John 3:16' && item.translation === 'ASV'), JSON.stringify(pushes));
     assert.ok(!(await op.evaluate(() => queue.some(q => q.reference === 'John 3:16' && q.pendingTranslation))), 'placeholder card replaced');
     const asvIdx = await op.evaluate(() => queue.findIndex(q => q.reference === 'John 3:16' && q.translation === 'ASV'));
-    await op.click('#queueContainer .queue-item:nth-child(' + (asvIdx + 1) + ') button:has-text("Full passage")');
+    await op.click('#queueContainer .queue-item:nth-child(' + (asvIdx + 1) + ') button:has-text("Show passage")');
     await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16' && currentVerse.translation === 'ASV', null, { timeout: 2000 });
     console.log('  ✓ late ASV text upgraded the John 3:16 card; the operator then put ASV on air');
 

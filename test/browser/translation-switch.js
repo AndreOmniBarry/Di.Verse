@@ -61,7 +61,7 @@ async function check(name, fn) {
       await op.evaluate(() => { activeTranslation = 'KJV'; document.getElementById('translationSelect').value = 'KJV'; document.getElementById('alertContainer').innerHTML = ''; });
       await op.fill('#quickRef', typed); await op.press('#quickRef', 'Enter');
       await op.waitForFunction(() => document.getElementById('quickRef').value === '', null, { timeout: 4000 });
-      await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")');
+      await op.click('#queueContainer .queue-item:first-child button:has-text("Show passage")');
       await op.waitForTimeout(150);
       await op.evaluate(() => { queue.length = 0; recentlyQueued = {}; renderQueue(); });
       pushes.length = 0;
@@ -77,7 +77,7 @@ async function check(name, fn) {
     }));
     const approvePrepared = async () => {
       const i = await op.evaluate(() => queue.findIndex(q => q.source === 'translation'));
-      await op.click('#queueContainer .queue-item:nth-child(' + (i + 1) + ') button:has-text("Full passage")');
+      await op.click('#queueContainer .queue-item:nth-child(' + (i + 1) + ') button:has-text("Show passage")');
       await op.waitForTimeout(200);
     };
 

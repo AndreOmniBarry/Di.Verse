@@ -38,6 +38,7 @@
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/assets/ui.css">
 <script src="/assets/appearance.js"></script>
+<script src="/assets/ask.js"></script>
 </head>
 <body class="page">
 <header>
@@ -45,20 +46,21 @@
   <nav aria-label="Di.Verse pages"><a href="/operator">Operator</a><a href="/admin">Songs</a><a href="/admin/bibles.html" aria-current="page">Bibles</a><a href="/setup/">Settings</a></nav>
 </header>
 <main>
-  <p class="lead">Translations stored on this computer show instantly and work without internet. Add free translations or import Bible files and chapter-based ZIP archives.</p>
+  <p class="lead">Translations kept on this computer show at once and work without the internet.</p>
+  <div class="jump"><a class="btn btn-dim" href="#freeHead">Add a free translation</a><a class="btn btn-dim" href="#zipHead">Import a ZIP</a><a class="btn btn-dim" href="#fileHead">Import a Bible file</a></div>
 
-  <h2>On this computer</h2>
+  <h2>On this computer <span class="tag" id="howMany"></span><input type="text" id="filter" aria-label="Find a translation" placeholder="Find a translation" autocomplete="off" oninput="narrow()"></h2>
   <table><thead><tr><th>Code</th><th>Translation</th><th>Covers</th><th>From</th><th><span class="sr-only">Action</span></th></tr></thead><tbody id="installed"></tbody></table>
 
-  <h2>Free to add</h2>
+  <h2 id="freeHead">Free to add</h2>
   <table><tbody id="free"></tbody></table>
   <p class="small" style="margin-top:8px;">From bible.helloao.org: public domain or openly licensed, commercial use allowed, no credit line needed. Checked again before each download.</p>
 
-  <h2>Import a ZIP archive</h2>
+  <h2 id="zipHead">Import a ZIP archive</h2>
   <div class="card">
-    <div class="small">Select a ZIP with chapter files. Preview detected translations before importing. Di.Verse records your attestation; it cannot verify publisher permissions for you.</div>
+    <div class="small">Choose a ZIP and press Preview to see which translations are inside. Nothing is added until you import. Di.Verse keeps a record of what you confirm below; it can’t check a publisher’s permission for you.</div>
     <label for="archiveFile">ZIP archive</label><input type="file" id="archiveFile" accept=".zip,application/zip">
-    <label for="archiveSourceNote">Source / permission basis</label><textarea id="archiveSourceNote" rows="2" placeholder="e.g. Authorized copy supplied under my publisher licence"></textarea>
+    <label for="archiveSourceNote">Where you got it, and your permission to use it</label><textarea id="archiveSourceNote" rows="2" placeholder="e.g. Authorized copy supplied under my publisher licence"></textarea>
     <div class="small" style="margin-top:8px;"><label style="display:flex;align-items:flex-start;gap:10px;padding:4px 0;color:var(--text);"><input id="archiveAuthorization" type="checkbox" style="flex:0 0 18px;width:18px;height:18px;margin-top:1px;"> I confirm that I have the legal right or permission to import and use every selected translation in this archive.</label></div>
     <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn btn-dim" id="archivePreviewBtn" onclick="previewArchiveZip()">Preview archive</button>
@@ -67,24 +69,24 @@
     <div id="archivePreview" class="small" style="margin-top:12px;white-space:pre-line;"></div>
   </div>
 
-  <h2>Import a Bible file</h2>
+  <h2 id="fileHead">Import a Bible file</h2>
   <div class="card">
-    <div class="small">JSON, USFM (one file per book is fine — select them all), OSIS XML or Zefania XML. Di.Verse records your attestation; it cannot verify publisher permissions for you.</div>
+    <div class="small">JSON, USFM (one file per book is fine — select them all), OSIS XML or Zefania XML. Di.Verse keeps a record of what you confirm below; it can’t check a publisher’s permission for you.</div>
     <label for="file">File(s)</label><input type="file" id="file" multiple accept=".json,.usfm,.sfm,.xml,.osis,.txt">
     <div class="row">
       <div><label for="code">Code</label><input id="code" placeholder="NKJV" maxlength="12"></div>
       <div style="flex:3"><label for="name">Full name</label><input id="name" placeholder="New King James Version"></div>
     </div>
-    <label for="obtained">Source / permission basis</label>
+    <label for="obtained">Where you got it, and your permission to use it</label>
     <textarea id="obtained" rows="2" placeholder="e.g. Authorized copy supplied under my publisher licence"></textarea>
     <div class="small" style="margin-top:8px;"><label style="display:flex;align-items:flex-start;gap:10px;padding:4px 0;color:var(--text);"><input id="fileAuthorization" type="checkbox" style="flex:0 0 18px;width:18px;height:18px;margin-top:1px;"> I confirm that I have the legal right or permission to import and use this translation.</label></div>
     <div style="margin-top:12px;"><button class="btn btn-accent" id="importBtn" onclick="doImport()">Import</button></div>
   </div>
-  <div id="msg" role="status"></div>
+  <div id="msg" class="said" role="status"></div>
 </main>
 <script>
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function say(text, ok) { var m = document.getElementById('msg'); m.className = ok ? 'ok' : 'err'; m.textContent = text; }
+  function say(text, ok) { var m = document.getElementById('msg'); m.className = 'said ' + (ok ? 'ok' : 'err'); m.textContent = text; }
   function from(src) { return /^helloao:/.test(src) ? 'bible.helloao.org (free)' : /^import:/.test(src) ? 'Imported file (' + src.slice(7) + ')' : src || 'npm run seed'; }
 
   async function load() {
@@ -94,15 +96,22 @@
     document.getElementById('installed').innerHTML =
       seeded.map(function(s) { return '<tr><td class="code">' + s[0] + '</td><td>' + s[1] + '</td><td><span class="tag full">Full Bible</span></td><td class="small">Built in</td><td></td></tr>'; }).join('') +
       d.installed.map(function(m) {
-        return '<tr><td class="code">' + esc(m.code) + '</td><td>' + esc(m.name) + (m.licence && (/^import:/.test(m.source) || m.source === 'zip-import') ? '<div class="small">Source / permission basis: ' + esc(m.licence) + '</div>' : '') + '</td>' +
+        return '<tr><td class="code">' + esc(m.code) + '</td><td>' + esc(m.name) + (m.licence && (/^import:/.test(m.source) || m.source === 'zip-import') ? '<div class="small">Permission: ' + esc(m.licence) + '</div>' : '') + '</td>' +
           '<td><span class="tag' + (m.coverage === 'Full Bible' ? ' full' : '') + '">' + esc(m.coverage) + '</span>' + (m.missing && m.coverage === 'Full Bible' ? ' <span class="small">' + m.missing + ' verses not in this text</span>' : '') + '</td>' +
           '<td class="small">' + esc(from(m.source)) + '</td>' +
           '<td style="text-align:right"><button class="btn btn-danger btn-small" aria-label="Remove ' + esc(m.code) + '" onclick="removeT(\'' + esc(m.code) + '\')">Remove</button></td></tr>';
       }).join('');
+    document.getElementById('howMany').textContent = d.installed.length + seeded.length; narrow();
     var free = d.free.filter(function(f) { return !f.installed; });
     document.getElementById('free').innerHTML = free.length ? free.map(function(f) {
       return '<tr><td class="code">' + f.code + '</td><td>' + esc(f.name) + '<div class="small">' + esc(f.note) + '</div></td><td style="text-align:right"><button class="btn btn-dim btn-small" aria-label="Add ' + esc(f.name) + '" onclick="install(this,\'' + f.code + '\')">Add</button></td></tr>';
     }).join('') : '<tr><td class="small">All free translations are installed.</td></tr>';
+  }
+
+  // Many translations: show the ones whose code or name has these letters
+  function narrow() {
+    var q = document.getElementById('filter').value.trim().toLowerCase();
+    [].forEach.call(document.querySelectorAll('#installed tr'), function(r) { r.hidden = !!q && (r.cells[0].textContent + ' ' + r.cells[1].textContent).toLowerCase().indexOf(q) < 0; });
   }
 
   async function install(btn, code) {
@@ -117,7 +126,7 @@
   }
 
   async function removeT(code) {
-    if (!confirm('Remove ' + code + ' from this computer?')) return;
+    if (!await dvAsk({ title: 'Remove ' + code + ' from this computer?', text: 'To use it again you would have to add or import it again. Making a backup in Settings first is a good idea.', ok: 'Remove ' + code, danger: true })) return;
     var r = await fetch('/api/library/' + encodeURIComponent(code), { method: 'DELETE' });
     var d = await r.json();
     say(r.ok ? 'Removed ' + code + '.' : d.error, r.ok);
@@ -145,7 +154,7 @@
         obtained: document.getElementById('obtained').value, filename: files[0].name, authorized: 'true' });
       var r = await fetch('/api/library/import?' + q, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: body });
       var d = await r.json();
-      if (r.status === 409 && d.replaceRequired && d.replaceRequired.length && confirm(d.error + '\nReplace the existing translation?')) {
+      if (r.status === 409 && d.replaceRequired && d.replaceRequired.length && await dvAsk({ title: 'Replace the translation you have?', text: d.error, ok: 'Replace it' })) {
         q.set('replace', d.replaceRequired[0]);
         r = await fetch('/api/library/import?' + q, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: body });
         d = await r.json();
@@ -226,10 +235,10 @@
     var conflicts = archivePreviewReport.translations.filter(function(t) { return codes.indexOf(t.code) >= 0 && t.alreadyInstalled; }).map(function(t) { return t.code; });
     var replace = [];
     if (conflicts.length) {
-      if (!confirm('These translations are already installed: ' + conflicts.join(', ') + '. Replace their existing local data?')) return;
+      if (!await dvAsk({ title: 'Replace ' + conflicts.join(', ') + '?', text: 'Already on this computer. The text you have now is replaced by the text in the ZIP.', ok: 'Replace' })) return;
       replace = conflicts;
     }
-    if (!confirm('Import ' + codes.length + ' selected translation(s) into the local Di.Verse database?')) return;
+    if (!await dvAsk({ title: 'Import ' + codes.length + (codes.length === 1 ? ' translation?' : ' translations?'), text: codes.join(', '), ok: 'Import' })) return;
 
     var btn = document.getElementById('archiveImportBtn');
     btn.disabled = true; btn.textContent = 'Importing…';

@@ -25,14 +25,14 @@
     button { font-family: inherit; }
 
     /* ── top bar ── */
-    header { grid-area: top; display: flex; align-items: center; gap: 18px; padding: 10px 18px; background: var(--tone-850); border-bottom: 1px solid var(--line-700); min-width: 0; }
+    header { grid-area: top; display: flex; align-items: center; gap: 18px; padding: 10px 18px; background: var(--bar); border-bottom: 1px solid var(--line-700); min-width: 0; }
     header h1 { font-family: var(--serif); font-weight: 600; font-size: 1.35rem; color: var(--ink); white-space: nowrap; }
     header h1 span { color: var(--gold-text); }
     header h1 small { font-family: var(--sans); font-size: 0.8rem; font-weight: 500; color: var(--line-400); margin-left: 10px; }
     .top-status { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--line-700); border-radius: 999px; background: var(--tone-950); }
     .top-controls { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
     .group-label { font-size: 0.78rem; font-weight: 600; color: var(--line-400); }
-    #translationSelect { border-color: var(--gold-line); color: var(--ink); font-weight: 600; }
+    #translationSelect { width: 230px; border-color: var(--gold-line); color: var(--ink); font-weight: 600; }
     .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line-500); display: inline-block; transition: all 0.3s; }
     .status-dot.active { background: var(--live); box-shadow: 0 0 0 3px var(--live-soft); }
     .status-dot.warn { background: var(--warn); animation: pulse 1s infinite; }
@@ -71,7 +71,7 @@
     .view-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .view-head h2 { font-family: var(--display); font-weight: 700; font-size: 1.55rem; color: var(--ink); letter-spacing: -0.018em; }
     .view-head p { font-size: 0.82rem; color: var(--muted); }
-    .card { background: var(--tone-850); border: 1px solid var(--line-700); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--edge); }
+    .card { background: var(--tone-850); border: 1px solid var(--card-line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--card-shade); }
     .label { font-size: 0.86rem; font-weight: 600; color: var(--ink); margin-bottom: 12px; }
     .label .soft { font-size: 0.76rem; font-weight: 400; color: var(--line-400); }
     .hint { font-size: 0.76rem; color: var(--line-400); margin-top: 8px; line-height: 1.5; }
@@ -90,7 +90,7 @@
     .transcription-panel { flex: 1; min-height: 260px; display: flex; flex-direction: column; }
     #transcriptionFeed { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; font-family: var(--serif); font-size: 1.02rem; line-height: 1.85; color: var(--muted); }
     #transcriptionFeed .hit { color: var(--gold-text); font-weight: 600; background: var(--gold-soft); padding: 1px 5px; border-radius: 4px; }
-    #transcriptionFeed .sys { font-family: var(--sans); font-size: 0.82rem; color: var(--line-400); }
+    #transcriptionFeed .sys:not(.first-steps) { display: block; margin: 2px 0; } #transcriptionFeed .sys { font-family: var(--sans); font-size: 0.82rem; color: var(--line-400); }
     .first-steps { display: grid; justify-items: start; gap: 14px; max-width: 560px; margin: 10px auto 0; padding: 8px 0; line-height: 1.5; }
     #transcriptionFeed .first-steps { font-size: 0.9rem; color: var(--muted); }
     .fs-title { font-family: var(--display); font-size: 1.25rem; font-weight: 700; letter-spacing: -0.015em; color: var(--ink); }
@@ -185,7 +185,8 @@
     .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 0.78rem; align-items: center; }
 
     /* ── program column: always visible ── */
-    aside.program { grid-area: program; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; min-height: 0; min-width: 0; overflow: hidden; background: var(--tone-950); border-left: 1px solid var(--line-700); }
+    aside.program { grid-area: program; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; overflow: hidden; background: var(--tone-950); border-left: 1px solid var(--line-700); }
+    .now-playing { grid-row: 1; } .note-onair { grid-row: 2; } #alertContainer { grid-row: 3; } .queue-panel { grid-row: 4; } .bottom { grid-row: 5; }   /* numbered: a hidden row must not move the others */
     .now-playing { padding: 14px 16px; border-bottom: 1px solid var(--line-700); min-height: 120px; }
     .onair-head { display: flex; align-items: center; justify-content: space-between; }
     .onair-tag { display: inline-flex; align-items: center; gap: 8px; font-size: 0.86rem; font-weight: 600; color: var(--ink); }
@@ -196,15 +197,20 @@
     .verse-card .ref .trans { color: var(--line-400); font-weight: 600; margin-left: 6px; }
     .verse-card .txt { font-family: var(--serif); font-size: 0.98rem; line-height: 1.5; color: var(--ink); }
     .empty-state { color: var(--line-400); font-size: 0.8rem; font-style: italic; margin-top: 10px; }
-    .nav-row { display: flex; gap: 6px; margin-top: 10px; min-width: 0; }
-    .nav-row .btn { padding: 8px 9px; font-size: 0.78rem; white-space: nowrap; flex: 0 0 auto; min-width: 0; }
-    .nav-row .nav-main { flex: 1 1 0; }
+    .nav-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-top: 10px; }
+    .nav-row .btn { padding: 8px 9px; font-size: 0.78rem; white-space: nowrap; min-width: 0; }
+    .nav-row .btn-quiet { min-height: 30px; padding: 4px 6px; font-size: 0.74rem; }
+    .screens { font-size: 0.74rem; color: var(--muted); }
+    .no-screen { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; margin-top: 10px; padding: 9px 9px 9px 12px; border-radius: var(--radius); background: var(--warn-soft); color: var(--ink-soft); font-size: 0.8rem; line-height: 1.4; }
+    .no-screen[hidden] { display: none; } .no-screen .btn { min-height: 34px; }
+    .q-drop { float: right; width: 28px; height: 28px; margin: -5px -6px 0 4px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--line-400); cursor: pointer; } .q-drop .icon { width: 15px; height: 15px; }
+    .q-drop:hover { background: var(--danger-soft); color: var(--danger); }
     .note-onair { padding: 10px 16px; border-bottom: 1px solid var(--line-700); display: none; align-items: center; gap: 10px; background: var(--gold-soft); }
     .note-onair.show { display: flex; }
     .note-onair .t { flex: 1; min-width: 0; font-family: var(--serif); font-size: 0.88rem; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .note-onair .k { font-size: 0.7rem; font-weight: 700; color: var(--gold-text); }
     .queue-panel { padding: 12px 16px; overflow-y: auto; min-height: 0; }
-    .queue-item { background: var(--tone-850); border: 1px solid var(--line-700); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; cursor: pointer; transition: border-color var(--quick), background-color var(--quick); }
+    .queue-item { background: var(--tone-850); border: 1px solid var(--line-700); box-shadow: var(--edge); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; cursor: pointer; transition: border-color var(--quick), background-color var(--quick); }
     .queue-item:hover { border-color: var(--gold-line); }
     .queue-item.selected { border-color: var(--gold); background: var(--tone-800); }
     .queue-item.implicit { box-shadow: inset 3px 0 0 var(--warn); }
@@ -216,17 +222,17 @@
     .queue-item .q-meta { font-size: 0.7rem; color: var(--line-400); margin-top: 5px; }
     .q-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 2px; }
     .q-actions .btn { flex: 1 0 auto; min-height: 30px; padding: 5px 6px; font-size: 0.72rem; white-space: nowrap; }
-    #alertContainer { padding: 0 16px; max-height: 140px; overflow-y: auto; }
+    #alertContainer { padding: 0 16px; max-height: 172px; overflow-y: auto; }
     .alert-box { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: start; background: var(--danger-soft); border: 1px solid var(--danger-line); border-radius: var(--radius); padding: 10px 12px; margin: 8px 0; animation: ui-arrive 180ms ease-out; }
     .alert-box .a-title { font-size: 0.8rem; font-weight: 600; color: var(--danger); }
     .alert-box .a-msg { grid-column: 1; font-size: 0.82rem; color: var(--ink-soft); line-height: 1.45; overflow-wrap: anywhere; }
-    .alert-box .btn { grid-column: 2; grid-row: 1 / span 2; }
+    .alert-box .btn { grid-column: 2; grid-row: 1 / span 2; } .alert-box .a-do { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .alert-box.note { background: var(--tone-800); border-color: var(--gold-line); } .alert-box.note .a-title { color: var(--gold-text); }
     .bottom { padding: 12px 16px 14px; border-top: 1px solid var(--line-700); display: flex; flex-direction: column; gap: 10px; }
     .push-row { display: flex; gap: 8px; }
     .nav-main { min-height: 44px; }
     .push-row .push { flex: 1; min-height: 48px; font-size: 0.98rem; }
-    .push-row #listenBtn { min-width: 96px; font-size: 0.92rem; }
+    .push-row #listenBtn { min-width: 136px; font-size: 0.88rem; }
 
     /* Narrower windows: first tighter, then two columns, then one that scrolls
        (also what 200% zoom gives) with the screen and the queue at the top */
@@ -234,7 +240,6 @@
     @media (max-width: 1180px) {
       body { grid-template-columns: 76px minmax(0, 1fr) 320px; }
       header h1 small, .top-controls .group-label { display: none; } #translationSelect { max-width: 200px; }
-      .nav-row .nav-main .icon { display: none; }
       .add-note { grid-template-columns: 1fr 1fr; } .vset { grid-template-columns: minmax(0, 1fr); }
     }
     @media (max-width: 900px) {
@@ -268,7 +273,7 @@
     <span id="translationStatus" role="status" aria-live="polite" style="font-size:12px;min-width:0;white-space:nowrap;"></span>
     <span class="group-label">Display</span>
     <button class="toggle-btn" id="modeBtn" onclick="toggleMode()" title="Display mode (M). All modes: Scripture section.">Lower third</button>
-    <button class="btn btn-ghost" onclick="clearScreen()" title="Clear the screens (Esc)"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-x"/></svg>Clear</button>
+    <button class="btn btn-ghost" onclick="clearScreen()" title="Clear the screens (Esc)"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-x"/></svg>Clear screen</button>
     <span id="versionBadge" class="ws-badge" title="Di.Verse version running on this laptop">v…</span>
   </div>
 </header>
@@ -289,7 +294,7 @@
   <section class="view" id="view-live" aria-label="Live Control">
     <div class="quick-row">
       <input type="text" id="quickRef" aria-label="Find a verse by its reference or its words" aria-describedby="quickHint" placeholder="Type a reference or the words of a verse" autocomplete="off" spellcheck="false">
-      <button class="btn btn-dim" onclick="quickReference()" title="Show only the scripture reference for 10 seconds">Ref · 10s</button>
+      <button class="btn btn-dim" onclick="quickReference()" title="Show only the scripture reference for 10 seconds">Reference · 10s</button>
       <button class="btn btn-accent" onclick="quickGo()"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-play"/></svg>Find &amp; review</button>
     </div>
     <div class="hint quick-hint" id="quickHint">For example <kbd>rom 8 28</kbd> <kbd>jn 3:16-18</kbd> <kbd>i wish above all things</kbd>, then Enter. Press <kbd>/</kbd> to come back here.</div>
@@ -308,9 +313,9 @@
       <div class="vad-bar"><div class="vad-fill" id="vadFill"></div></div>
       <div id="transcriptionFeed"><span class="sys first-steps">
         <b class="fs-title">Showing a verse takes three steps</b>
-        <span class="fs"><i aria-hidden="true">1</i><span><b>Find it</b>Type a reference or a few words above, or press Start and Di.Verse listens to the preacher.</span></span>
-        <span class="fs"><i aria-hidden="true">2</i><span><b>Check it</b>What you typed waits in the queue, with its text, beside the Push button.</span></span>
-        <span class="fs"><i aria-hidden="true">3</i><span><b>Show it</b>Press Push to screen. Clear takes it away again.</span></span>
+        <span class="fs"><i aria-hidden="true">1</i><span><b>Find it</b>Type a reference or a few words above, or press Start listening and Di.Verse hears the preacher name it.</span></span>
+        <span class="fs"><i aria-hidden="true">2</i><span><b>Check it</b>It waits in the queue with its text. Only you can see it there.</span></span>
+        <span class="fs"><i aria-hidden="true">3</i><span><b>Show it</b>Press Push to screen. Clear screen takes it away again.</span></span>
         <button type="button" class="btn btn-dim" onclick="tryVerse()">Try it with John 3:16</button>
         <span class="fs-foot">What the preacher says appears here once Di.Verse is listening.</span>
       </span></div>
@@ -476,13 +481,13 @@
       <div class="row"><input type="text" id="historyFilter" aria-label="Filter the history" placeholder="Filter" oninput="renderHistory()" style="width:200px;"><button class="btn btn-dim" onclick="loadHistory()"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-refresh"/></svg>Refresh</button></div>
     </div>
     <div class="card" style="padding:0;overflow:auto;flex:1;min-height:200px;">
-      <table class="history"><thead><tr><th>Time</th><th>Type</th><th>On screen</th><th>Detail</th></tr></thead><tbody id="historyBody"></tbody></table>
+      <table class="history"><thead><tr><th>Time</th><th>Type</th><th>On screen</th><th>Layout</th></tr></thead><tbody id="historyBody"></tbody></table>
     </div>
   </section>
 
   <!-- Settings -->
   <section class="view" id="view-settings" aria-label="Settings">
-    <div class="view-head"><h2>Settings</h2><p>Saved on this laptop.</p></div>
+    <div class="view-head"><h2>Settings</h2><p>Saved on this computer.</p></div>
     <div class="card">
       <div class="label" id="lookLabel">Appearance <span class="soft">· this window and the other Di.Verse pages. The church's screens stay as they are.</span></div>
       <fieldset class="looks" aria-labelledby="lookLabel"></fieldset>
@@ -493,6 +498,7 @@
         <label class="switch" title="Off: Whisper runs only when Chrome captions miss a sentence. On: send every speech chunk to Whisper as well and display its independent transcript for comparison; this uses more transcription quota.">
           <input type="checkbox" id="whisperToggle" onchange="whisperAlways = this.checked; savePref('whisperAlways', this.checked ? '1' : '')"> Whisper double-check
         </label>
+        <div class="hint">Leave this off to start with: Whisper already steps in when a sentence is missed. On sends every sentence to it as well, which uses up the free Groq allowance sooner.</div>
         <div class="hint">With “Show named verses automatically” on (beside Push), a verse the preacher names outright and spoken “next verse” or “verse 8” go on screen by themselves. Quotations, stories and anything less than certain always wait in the queue for you.</div>
       </div>
       <div class="card">
@@ -528,37 +534,39 @@
 <!-- Program column: what is on screen, the queue and Push, visible in every section -->
 <aside class="program" aria-label="Program">
   <div class="now-playing">
-    <div class="onair-head"><span class="onair-tag" id="onAirTag">On screen now</span></div>
+    <div class="onair-head"><span class="onair-tag" id="onAirTag">On screen now</span><span class="screens" id="screenState" role="status"></span></div>
     <div id="nowPlaying"><div class="empty-state">Nothing displayed. The logo is showing.</div></div>
+    <div class="no-screen" id="noScreen" hidden><span>No audience screen is open yet, so nobody else can see this.</span><button class="btn btn-dim" onclick="openScreen()">Open screen</button></div>
     <div class="nav-row" title="Move through the passage on screen. Keys: Left / Right verse, Shift chapter, a clicker's Page Up / Page Down. The preacher can also say &quot;next verse&quot;, &quot;take it back&quot;, &quot;verse 17&quot;, &quot;next chapter&quot;.">
-      <button class="btn btn-dim" onclick="stepVerse('prev','chapter')" title="Previous chapter"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-first"/></svg>Ch</button>
       <button class="btn btn-dim nav-main" onclick="stepVerse('prev','verse')"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-prev"/></svg>Prev verse</button>
       <button class="btn btn-dim nav-main" onclick="stepVerse('next','verse')">Next verse<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-next"/></svg></button>
-      <button class="btn btn-dim" onclick="stepVerse('next','chapter')" title="Next chapter">Ch<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-last"/></svg></button>
+      <button class="btn btn-quiet" onclick="stepVerse('prev','chapter')"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-first"/></svg>Previous chapter</button>
+      <button class="btn btn-quiet" onclick="stepVerse('next','chapter')">Next chapter<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-last"/></svg></button>
     </div>
   </div>
   <div class="note-onair" id="noteOnAir">
     <div style="min-width:0;flex:1;"><div class="k" id="noteOnAirKind">Sermon note</div><div class="t" id="noteOnAirText"></div></div>
     <button class="btn btn-dim" onclick="hideNote()" title="Hide the note (H). Scripture or lyrics stay."><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-hide"/></svg>Hide</button>
   </div>
+  <div id="alertContainer" aria-live="assertive"></div>
   <div class="queue-panel">
     <div class="label" style="margin-bottom:10px;">Queue <span id="queueCount" class="soft"></span></div>
-    <div id="queueContainer"><div class="empty-state">No verses waiting. Type one, or press Start to listen.</div></div>
+    <div id="queueContainer"><div class="empty-state">No verses waiting. Type one, or press Start listening.</div></div>
   </div>
-  <div id="alertContainer" aria-live="assertive"></div>
   <div class="bottom">
     <label class="switch" style="margin-bottom:8px;" title="On: a verse the preacher names outright, and spoken commands such as next verse or verse 8, go on screen by themselves. Quotations, stories and suggestions always wait in the queue. Off: everything waits for you.">
       <input type="checkbox" id="autoProjectToggle" checked onchange="setAutoProject(this.checked)"> Show named verses automatically
     </label>
     <div class="push-row">
       <button class="btn btn-accent push" onclick="pushSelected()">Push to screen</button>
-      <button class="btn btn-dim" id="listenBtn" onclick="toggleListening()">Start</button>
+      <button class="btn btn-dim" id="listenBtn" onclick="toggleListening()">Start listening</button>
     </div>
   </div>
 </aside>
 
 <script src="/projection/backgrounds.js"></script>
 <script src="/scripture-text.js"></script>
+<script src="/assets/ask.js"></script>
 <script>
 // Opened from another computer with ?token=… (OPERATOR_TOKEN): send it with
 // every request so the laptop accepts this page's controls
@@ -692,6 +700,7 @@ function connectWS() {
         applyBackground(); // nothing chosen yet on this laptop: send the defaults
       }
     }
+    if (msg.action === 'SCREENS') showScreens(msg.count);
     if (msg.action === 'NOTICE') noteOnce(msg.message);
     if (msg.action === 'SERMON_NOTES' && window.sermonNotesMessage) sermonNotesMessage(msg.notes);
     // the note on the screens, as the server has it (reloads, second Operator pages, Clear)
@@ -876,7 +885,7 @@ function loadTranslations() {
           .forEach(function(t) {
             var o = document.createElement('option');
             o.value = t.code;
-            o.textContent = t.code + (t.available ? '' : ' (unavailable)');
+            o.textContent = t.code + (t.name && t.name !== t.code ? ' · ' + t.name : '') + (t.available ? '' : ' (unavailable)');
             o.title = t.name + (t.reason ? ' — ' + t.reason : '');
             o.disabled = !t.available;
             og.appendChild(o);
@@ -1109,10 +1118,10 @@ async function switchTranslation(code, heardAt) {
       await pushVerse(Object.assign({}, data, { type: 'explicit', confidence: 1, source: 'translation' }), true, 'translation');
       return;
     }
-    // Prepared: the operator reviews the new wording and chooses Full passage
+    // Prepared: the operator reviews the new wording and chooses Show passage
     // (or Reference · 10s) to put it on air.
-    addToQueue(Object.assign({}, data, { type: 'explicit', confidence: 1, source: 'translation', note: 'spoken edition request — review, then Full passage' }));
-    appendTranscription('[ ' + data.reference + ' ready in ' + code + ' — choose Full passage to show it ]', false, true);
+    addToQueue(Object.assign({}, data, { type: 'explicit', confidence: 1, source: 'translation', note: 'spoken edition request — review, then Show passage' }));
+    appendTranscription('[ ' + data.reference + ' ready in ' + code + ' — choose Show passage to show it ]', false, true);
   } finally {
     if (mine === switchSeq) {
       switchingTo = null;
@@ -1404,7 +1413,7 @@ async function quickGo() {
     lookupRetryAttemptKey = null;
     if (current() && box.value.trim().toLowerCase().replace(/\s+/g, ' ') === key) box.value = '';
     appendTranscription('[ ' + item.reference + ' ready for review in ' + item.translation +
-      ' — choose Reference ·10s or Full passage in the queue ]', false, true);
+      ' — choose Reference · 10s or Show passage in the queue ]', false, true);
   } catch (err) {
     if (!current()) return;                                            // cancelled by a newer submission
     if (mine.timedOut) { lookupRetryAttemptKey = null; dvLatencyFail('manual.lookup', 'timeout'); showAlert('The lookup for "' + text + '" timed out — Di.Verse did not answer in ' + Math.round(limitMs / 1000) + ' s. Press Enter to try again.'); }
@@ -1545,7 +1554,7 @@ function searchSongs(q) {
       var songs = await res.json();
       var el = document.getElementById('songList');
       el.innerHTML = '';
-      if (!songs.length) { el.innerHTML = '<div class="none">' + (q ? 'No song matches that.' : 'No songs yet. Add them under Manage songs.') + '</div>'; return; }
+      if (!songs.length) { el.innerHTML = '<div class="none">' + (q ? 'No song matches that.' : 'No songs yet.<br><a class="btn btn-dim" style="margin-top:10px" href="/admin">Add your first song</a>') + '</div>'; return; }
       songs.forEach(function(song) {
         var d = document.createElement('div');
         d.textContent = song.title + (song.artist ? ' — ' + song.artist : '');
@@ -1728,7 +1737,7 @@ function renderQueue() {
   var count = document.getElementById('queueCount');
   count.textContent = queue.length > 0 ? '(' + queue.length + ')' : '';
   if (queue.length === 0) {
-    el.innerHTML = '<div class="empty-state">No verses waiting. Type one, or press Start to listen.</div>';
+    el.innerHTML = '<div class="empty-state">No verses waiting. Type one, or press Start listening.</div>';
     return;
   }
   // the list is redrawn as verses arrive: someone moving through it by keyboard keeps their place
@@ -1741,7 +1750,7 @@ function renderQueue() {
         item.previewError ? 'Preview unavailable in ' + activeTranslation + ': ' + item.previewError + '. Press Review story to try again.' : 'Story reference ready; preview not loaded.');
       var storyExpanded = !!item._reviewExpanded;
       var storyShown = storyExpanded ? storyBody : storyBody.slice(0, 180);
-      return '<div class="queue-item story' + (i===selectedIndex?' selected':'') + '" onclick="selectItem(' + i + ')">' +
+      return '<div class="queue-item story' + (i===selectedIndex?' selected':'') + '" onclick="selectItem(' + i + ')">' + dropButton(i) +
         '<div class="q-ref">' + (item.story.passage ? 'Passage' : 'Bible story: ' + escapeHTML(item.story.title)) + '</div>' +
         '<div class="q-text" style="font-style:italic;">' + escapeHTML(item.reference) + '</div>' +
         '<div class="q-text">' + escapeHTML(storyShown) + (!storyExpanded && storyBody.length>180 ? '…' : '') + '</div>' +
@@ -1761,17 +1770,23 @@ function renderQueue() {
     var fullText = DiVerseScriptureText.display(item.text || '');
     var expanded = !!item._reviewExpanded;
     var shownText = expanded ? fullText : fullText.slice(0, 180);
-    return '<div class="queue-item' + (i===selectedIndex?' selected':'') + (item.type==='implicit'?' implicit':'') + (item.verification==='unverified'?' unverified':'') + '" onclick="selectItem(' + i + ')">' +
+    return '<div class="queue-item' + (i===selectedIndex?' selected':'') + (item.type==='implicit'?' implicit':'') + (item.verification==='unverified'?' unverified':'') + '" onclick="selectItem(' + i + ')">' + dropButton(i) +
       '<div class="q-ref">' + escapeHTML(item.reference) + ' <span class="q-trans">' + escapeHTML(item.translation || '') + '</span></div>' +
       '<div class="q-text">' + escapeHTML(shownText) + (!expanded && fullText.length>180 ? '…' : '') + '</div>' +
       '<div class="q-meta">' + escapeHTML(meta) + '</div>' +
       '<div class="q-actions"><button class="btn btn-dim" onclick="event.stopPropagation();pushReference(' + i + ')"' + busy + ' title="Show only the reference on screen for 10 seconds">Reference · 10s</button>' +
-      '<button class="btn btn-dim" onclick="event.stopPropagation();pushQueuePassage(' + i + ')"' + busy + ' title="Put this passage on screen">' + (busyCards.has(item) ? 'Showing…' : 'Full passage') + '</button>' +
-      '<button class="btn btn-dim" title="Read the whole text here. The screen does not change" onclick="event.stopPropagation();toggleQueueReview(' + i + ')">' + (expanded ? 'Hide review' : 'Review full text') + '</button></div></div>';
+      '<button class="btn btn-dim" onclick="event.stopPropagation();pushQueuePassage(' + i + ')"' + busy + ' title="Put this passage on screen">' + (busyCards.has(item) ? 'Showing…' : 'Show passage') + '</button>' +
+      '<button class="btn btn-dim" title="Read the whole text here. The screen does not change" onclick="event.stopPropagation();toggleQueueReview(' + i + ')">' + (expanded ? 'Hide review' : 'Review text') + '</button></div></div>';
   }).join('');
 }
 
 function selectItem(i) { selectedIndex = i; renderQueue(); }
+function dropButton(i) { return '<button class="q-drop" title="Take out of the queue. The screen does not change" aria-label="Remove ' + escapeHTML(queue[i].reference) + ' from the queue" onclick="event.stopPropagation();dropItem(' + i + ')"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-x"/></svg></button>'; }
+function dropItem(i) {
+  queue.splice(i, 1);
+  if (selectedIndex > i || selectedIndex >= queue.length) selectedIndex = Math.max(0, selectedIndex - 1);
+  renderQueue();
+}
 
 function toggleQueueReview(i) {
   var item = queue[i];
@@ -1898,9 +1913,13 @@ async function doStep(dir, unit, count, origin, screenGeneration, signal, job) {
 }
 // A reference that doesn't exist: say so, and queue the closest real verses
 // (e.g. Matthew 11:35 → 11:25, 11:30, 11:15) to pick from
+// A misspelt book, typed by hand: offer the likely ones. Choosing looks it up; nothing is shown by itself.
+function didYouMean(err) {
+  return (err.books || []).map(function(b) { return { label: b, run: function() { showView('live'); document.getElementById('quickRef').value = b; quickGo(); } }; });
+}
 async function offerNearest(err) {
   var list = err.suggestions || [];
-  if (!list.length) { showAlert(err.message); return; }
+  if (!list.length) { showAlert(err.message, null, didYouMean(err)); return; }
   for (var i = list.length - 1; i >= 0; i--) {
     try {
       var r = await fetch('/api/verse?book=' + encodeURIComponent(list[i].book) + '&chapter=' + list[i].chapter + '&verse=' + list[i].verse + '&translation=' + activeTranslation);
@@ -1979,7 +1998,7 @@ async function fetchVerseFast(url, translation, onLate, opts) {
   var withT = function(t) { return url + (url.indexOf('?') < 0 ? '?' : '&') + 'translation=' + encodeURIComponent(t) + '&manual=1'; };
   var main = fetch(withT(translation), signal ? { signal: signal } : undefined).then(async function(r) {
     var d = await r.json().catch(function() { return {}; });
-    if (!r.ok) { var e = new Error(d.error || ('HTTP ' + r.status)); e.suggestions = d.suggestions; throw e; }
+    if (!r.ok) { var e = new Error(d.error || ('HTTP ' + r.status)); e.suggestions = d.suggestions; e.books = d.books; throw e; }
     rememberVerse(url, translation, d);
     return d;
   });
@@ -1990,7 +2009,7 @@ async function fetchVerseFast(url, translation, onLate, opts) {
   var quick = new Promise(function(resolve) { timer = setTimeout(function() { resolve('slow'); }, 2500); });
   var first;
   try { first = await Promise.race([main.then(function(d) { return { d: d }; }), quick]); }
-  catch (err) { clearTimeout(timer); if (signal && signal.aborted) throw err; if (err.suggestions && err.suggestions.length) { offerNearest(err); return null; } first = { err: err }; }
+  catch (err) { clearTimeout(timer); if (signal && signal.aborted) throw err; if ((err.suggestions && err.suggestions.length) || err.books) { offerNearest(err); return null; } first = { err: err }; }
   clearTimeout(timer);
   if (first && first.d) return first.d;
   // slow (or failed): KJV now
@@ -2019,7 +2038,7 @@ async function quickReference() {
   var box = document.getElementById('quickRef');
   var text = box.value.trim();
   var m = text.match(/^([1-3]?\s*[a-z][a-z .]*?)\s*(\d{1,3})(?:\s*[:., v]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?$/i);
-  if (!m) { showAlert('For Ref · 10s, enter a Bible reference such as John 3:16 or Numbers 11:10-34. For verse wording, use Show passage, then Ref on its queue card.'); return; }
+  if (!m) { showAlert('Reference · 10s needs a reference, such as John 3:16. To search by words, press Find & review, then Reference · 10s on the card in the queue.'); return; }
   var code = activeTranslation, ctl = new AbortController();
   try {
     var item = await longPassage(m, code, ctl.signal);
@@ -2030,7 +2049,7 @@ async function quickReference() {
     if (!item) return;
     item = Object.assign({}, item, { type: 'manual', confidence: 1 });
     addToQueue(item);
-    appendTranscription('[ ' + item.reference + ' is ready for review in ' + item.translation + ' — choose Reference ·10s or Full passage in the queue ]', false, true);
+    appendTranscription('[ ' + item.reference + ' is ready for review in ' + item.translation + ' — choose Reference · 10s or Show passage in the queue ]', false, true);
   } catch (err) { showAlert('Reference lookup failed: ' + err.message); }
 }
 
@@ -2271,13 +2290,26 @@ async function pushVerse(item, sameVerse, why, trace) {
 }
 
 async function pushSelected() {
-  if (queue.length === 0) return;
+  if (queue.length === 0) { noteOnce('Nothing is waiting to be shown yet. Find a verse first.'); return; }
   var item = queue[selectedIndex] || queue[0];
   if (item.type === 'story') return pushReference(queue.indexOf(item)); // a story: its reference, not a passage
   await pushVerse(item);
 }
 
+// How many screens the audience can see: the server says so when one opens or closes
+var screenCount = null;
+function showScreens(n) {
+  if (n != null) screenCount = n;
+  document.getElementById('screenState').textContent = screenCount ? screenCount + (screenCount === 1 ? ' screen open' : ' screens open') : '';
+  document.getElementById('noScreen').hidden = screenCount !== 0;
+  document.getElementById('onAirTag').classList.toggle('on', !!((onScreen || refOverlay) && screenCount));
+}
+function openScreen() {
+  window.open('/projection', 'diverse-screen', 'popup,width=960,height=540');
+  noteOnce('Move the new window to the projector, then make it fill the screen: F11 on Windows, Control + Command + F on a Mac.');
+}
 function renderNowPlaying() {
+  showScreens();
   var el = document.getElementById('nowPlaying');
   var overlay = refOverlay ? '<div class="verse-card ref-overlay" id="refOverlayNow"><div class="ref">Reference overlay</div><div class="txt" style="font-style:italic;">' +
     escapeHTML(refOverlay.reference) + ' <span style="opacity:0.6;font-style:normal;">(on air ~' + Math.max(1, Math.round((refOverlay.until - Date.now()) / 1000)) + ' s, over the screen below)</span></div></div>' : '';
@@ -2472,7 +2504,7 @@ async function handleDetection(detection, meta) {
       // (also when the server read a reference in that window with the parser:
       // it may be an older one that was already shown, e.g. John 3:16 before Ephesians 2:8)
       else if (meta.aiWindow || !/^(parser|quote|finder|attention)$/.test(detection.source || '')) appendTranscription('[ ' + v.reference + ' — AI suggestion, in the queue ]', false, true);
-      else if (!mayShow) appendTranscription('[ ' + v.reference + ' ready for review — choose Reference · 10s or Full passage ]', false, true);
+      else if (!mayShow) appendTranscription('[ ' + v.reference + ' ready for review — choose Reference · 10s or Show passage ]', false, true);
       if (mayShow) await showSpoken(item, 'auto', meta);
     }
   }
@@ -2643,7 +2675,7 @@ function escapeHTML(str) {
 }
 
 // ===== Alerts =====
-function showAlert(message, kind) {   // kind 'Note': worth knowing; otherwise something needs attention
+function showAlert(message, kind, actions) {   // actions: [{ label, run }], offered as buttons; kind 'Note': worth knowing; otherwise something needs attention
   var container = document.getElementById('alertContainer');
   var el = document.createElement('div');
   el.className = 'alert-box' + (kind === 'Note' ? ' note' : '');
@@ -2652,8 +2684,15 @@ function showAlert(message, kind) {   // kind 'Note': worth knowing; otherwise s
   var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn btn-quiet btn-small'; btn.textContent = 'Dismiss';
   btn.onclick = function() { el.remove(); };
   el.appendChild(title); el.appendChild(msg); el.appendChild(btn);
+  if (actions && actions.length) {
+    var row = document.createElement('div'); row.className = 'a-do';
+    actions.forEach(function(a) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-dim btn-small'; b.textContent = a.label; b.onclick = function() { el.remove(); a.run(); }; row.appendChild(b); });
+    el.appendChild(row);
+  }
   container.prepend(el);
-  setTimeout(function() { if (el.parentNode) el.remove(); }, 12000);
+  // goes by itself, but never while someone is reading or using it
+  var leave = function() { if (el.matches(':hover, :focus-within')) setTimeout(leave, 4000); else el.remove(); };
+  setTimeout(leave, 12000);
 }
 
 // ===== API Status =====
@@ -2881,12 +2920,12 @@ var configRequests = {};
     var permissionHint = setTimeout(function() {
       if (stale() || stream) return;
       updateListeningUI('permission');
-      showAlert('Chrome is waiting for microphone permission: allow it with the prompt or the icon in the address bar, or press Stop.');
+      showAlert('Chrome is waiting for microphone permission: allow it with the prompt or the icon in the address bar, or press Stop listening.');
     }, permissionHintMs);
     var permissionGiveUp = setTimeout(function() {
       if (stale() || stream) return;
       stopListening();   // this attempt is now stale: if the prompt is answered later, it releases the stream at once
-      showAlert('The microphone request was not answered, so listening did not start. Press Start to try again.');
+      showAlert('The microphone request was not answered, so listening did not start. Press Start listening to try again.');
     }, permissionGiveUpMs);
     var clearPermissionTimers = function() { clearTimeout(permissionHint); clearTimeout(permissionGiveUp); };
     var startupAt = performance.now();
@@ -3144,7 +3183,7 @@ var configRequests = {};
       stopListening();
       if (audioInputId && (err.name === 'NotFoundError' || err.name === 'OverconstrainedError')) {
         appendTranscription('[ Audio input not connected: waiting for it to come back ]', false, false, true);
-        showAlert('The chosen audio input is not connected. Plug it back in and listening resumes by itself, or choose another input and press Start.');
+        showAlert('The chosen audio input is not connected. Plug it back in and listening resumes by itself, or choose another input and press Start listening.');
         waitForInput(audioInputId);
         return;
       }
@@ -3159,11 +3198,11 @@ var configRequests = {};
 
   function micErrorMessage(err) {
     if (err.name === 'NotAllowedError' || err.name === 'SecurityError')
-      return 'Microphone access denied. Allow it in Chrome (the icon in the address bar) and in macOS (System Settings → Privacy & Security → Microphone → Google Chrome), then press Start.';
+      return 'Microphone access denied. Allow it in Chrome (the icon in the address bar) and in macOS (System Settings → Privacy & Security → Microphone → Google Chrome), then press Start listening.';
     if (err.name === 'NotReadableError' || err.name === 'AbortError')
-      return 'The audio input could not be opened: it may be in use by another app, or it just disconnected. Close apps using it or reconnect it, then press Start. (' + err.message + ')';
+      return 'The audio input could not be opened: it may be in use by another app, or it just disconnected. Close apps using it or reconnect it, then press Start listening. (' + err.message + ')';
     if (err.name === 'NotFoundError' || err.name === 'OverconstrainedError')
-      return 'No microphone or audio input found. Connect one (or choose System default), then press Start.';
+      return 'No microphone or audio input found. Connect one (or choose System default), then press Start listening.';
     return 'Mic error: ' + err.message;
   }
 
@@ -3716,7 +3755,7 @@ var base64 = btoa(binary);
       dot.className = 'status-dot active';
       label.className = 'listening-label active';
       label.textContent = 'Windows audio';
-      btn.textContent = 'Start';
+      btn.textContent = 'Start listening';
       btn.disabled = true;
       return;
     }
@@ -3725,13 +3764,13 @@ var base64 = btoa(binary);
       dot.className = 'status-dot ' + (state === 'waiting' ? 'error' : 'warn');
       label.className = 'listening-label ' + (state === 'waiting' ? 'error' : 'warn');
       label.textContent = { waiting: 'Audio input not connected', starting: 'Starting…', restarting: 'Restarting…', permission: 'Waiting for microphone permission…' }[state];
-      btn.textContent = 'Stop';
+      btn.textContent = 'Stop listening';
       return;
     }
     dot.className = 'status-dot' + (state==='active'?' active':state==='warn'?' warn':state==='error'?' error':'');
     label.className = 'listening-label' + (state==='active'?' active':state==='warn'?' warn':state==='error'?' error':'');
     label.textContent = state==='active'?'Listening...':state==='warn'?'Slow...':state==='error'?'Recovering...':'Not listening';
-    btn.textContent = state==='off'?'Start':'Stop';
+    btn.textContent = state==='off'?'Start listening':'Stop listening';
   }
 
   // From the first steps: into the queue, like anything typed. Showing it stays the operator's step.
@@ -3744,7 +3783,7 @@ var base64 = btoa(binary);
     if (isHit) span.className = 'hit';
     if (isSystem) span.className = 'sys';
     if (isError) span.className = 'err';
-    span.textContent = text + ' ';
+    span.textContent = (isSystem ? String(text).replace(/^\[ (.*) \]$/, '$1') : text) + ' ';
     var interimEl = document.getElementById('interimLine');
     if (interimEl) feed.insertBefore(span, interimEl); else feed.appendChild(span);
     feed.scrollTop = feed.scrollHeight;
@@ -3991,8 +4030,8 @@ var base64 = btoa(binary);
       .catch(fail);
   };
   $('noteText').addEventListener('keydown', function(e) { if (e.key === 'Enter') addManualNote(); });
-  window.newSermon = function() {
-    var title = prompt('Title of the new sermon (optional):', '');
+  window.newSermon = async function() {
+    var title = await dvAsk({ title: 'Start a new sermon?', text: 'Its notes start empty. The notes of the sermon before are kept.', field: 'Title (you can leave this empty)', ok: 'Start sermon' });
     if (title === null) return;
     api('POST', '/api/sermon/session', { title: title.trim() }).then(function(d) { notes = d.notes || []; $('sermonTitle').value = (d.session && d.session.title) || ''; renderNotes(); }).catch(fail);
   };
@@ -4060,7 +4099,7 @@ var base64 = btoa(binary);
     $('vsSplitOut').textContent = $('vsSplit').value + ' / ' + (100 - $('vsSplit').value);
     $('vsMsOut').textContent = $('vsMs').value + ' ms';
   }
-  var sampleShown = false, sampleNote = false;
+  var sampleShown = true, sampleNote = false;
   function vsPreview() {
     var w = $('vsPreview').contentWindow; if (!w) return;
     var draft = vsRead();
@@ -4089,9 +4128,9 @@ var base64 = btoa(binary);
     var p = current(); if (!p) return;
     api('POST', '/api/vset/profiles', { name: uniqueName(p.name + ' copy'), settings: vsRead().settings }).then(function(x) { vs.selected = x.id; return vsLoad(); }).catch(fail);
   };
-  window.vsDelete = function() {
+  window.vsDelete = async function() {
     var p = current(); if (!p) return;
-    if (!confirm('Delete the profile "' + p.name + '"?')) return;
+    if (!await dvAsk({ title: 'Delete the profile “' + p.name + '”?', text: 'This can’t be undone.', ok: 'Delete', danger: true })) return;
     api('DELETE', '/api/vset/profiles/' + p.id).then(function() { vs.selected = null; return vsLoad(); }).catch(fail);
   };
 
@@ -4106,7 +4145,7 @@ var base64 = btoa(binary);
     var rows = historyItems.filter(function(h) { return !q || (h.label + ' ' + h.kind).toLowerCase().indexOf(q) >= 0; });
     $('historyBody').innerHTML = rows.length ? rows.map(function(h) {
       var d = new Date(h.at), det = h.detail || {};
-      var detail = [det.translation, det.displayMode, det.section].filter(Boolean).join(' · ');
+      var detail = [LAYOUT_NAMES[det.displayMode] || det.displayMode, det.section].filter(Boolean).join(' · ');
       return '<tr><td class="when">' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + '</td>' +
         '<td><span class="kind">' + escapeHTML(KIND_NAMES[h.kind] || h.kind) + '</span></td><td class="what">' + escapeHTML(h.label) + '</td><td>' + escapeHTML(detail) + '</td></tr>';
     }).join('') : '<tr><td colspan="4" class="empty-state" style="padding:16px;">Nothing has been shown yet.</td></tr>';

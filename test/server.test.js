@@ -163,7 +163,7 @@ test('a reference that doesn\'t exist gets the closest verses offered, once, wit
   const ws = new WebSocket(`ws://localhost:${PORT}?type=operator`);
   await new Promise(r => ws.on('open', r));
   const pushed = [];
-  ws.on('message', m => { const msg = JSON.parse(m); if (msg.action !== 'STATE') pushed.push(msg); });
+  ws.on('message', m => { const msg = JSON.parse(m); if (msg.action !== 'STATE' && msg.action !== 'SCREENS') pushed.push(msg); });   // both only say how things stand on connecting
   const d = await (await fetch(base + '/api/detect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'Jude chapter 2 verse 1' }) })).json();
   await new Promise(r => setTimeout(r, 200));
   ws.close();
@@ -528,13 +528,33 @@ test('packaged app: data lives in its own folder; settings save keys without eve
   } finally { await stopTestServer(srv); fs.rmSync(data, { recursive: true, force: true }); }
 });
 
+test('the Operator page is told how many audience screens are open; previews and the preacher page do not count', async () => {
+  const port = await freePort(), at = `://127.0.0.1:${port}`;
+  const os = require('os'), fs = require('fs'), data = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-screens-'));
+  const srv = spawnTestServer(port, { ...process.env, DIVERSE_DATA: data, DIVERSE_BUNDLED_DB: path.join(__dirname, '../db/bible.db'), DIVERSE_STATE_FILE: '' });
+  const join = type => new Promise(r => { const w = new WebSocket('ws' + at + '?type=' + type); w.on('open', () => r(w)); });
+  const pause = () => new Promise(r => setTimeout(r, 150));
+  try {
+    await waitForTestServer(srv, 'http' + at + '/api/version', 'Screen-count test server');
+    const seen = [], op = new WebSocket('ws' + at + '?type=operator');
+    op.on('message', m => { const d = JSON.parse(m); if (d.action === 'SCREENS') seen.push(d.count); });
+    await new Promise(r => op.on('open', r)); await pause();
+    const others = [await join('preview'), await join('preacher')], screen = await join('projection'); await pause();
+    assert.deepStrictEqual(seen, [0], 'a page counts once it has introduced itself');
+    screen.send(JSON.stringify({ action: 'CLIENT_INFO', ua: 'Chrome/120', width: 1920, height: 1080 })); await pause();
+    screen.close(); await pause();
+    assert.deepStrictEqual(seen, [0, 1, 0]);
+    others.forEach(w => w.close()); op.close();
+  } finally { srv.kill(); await pause(); fs.rmSync(data, { recursive: true, force: true }); }
+});
+
 test('system check lists what a service depends on, each with a state and what to do', async () => {
   const d = await (await fetch(base + '/api/health')).json();
   const names = d.checks.map(c => c.name);
   for (const n of ['Di.Verse', 'Internet', 'Listening backup (Whisper)', 'API.Bible', 'vMix link', 'Screens', 'Bibles on this computer', 'Data folder']) assert.ok(names.includes(n), n);
   for (const c of d.checks) { assert.ok(['ok', 'warn', 'fail', 'off'].includes(c.state), c.name); assert.ok(c.detail, c.name); }
   // the test server has no keys: says so and how to fix it, never shows a key
-  assert.strictEqual(d.checks.find(c => c.name === 'Listening backup (Whisper)').state, 'fail');
+  assert.strictEqual(d.checks.find(c => c.name === 'Listening backup (Whisper)').state, 'warn');   // a missing backup is worth fixing; typing and captions still work
   assert.match(d.checks.find(c => c.name === 'Bibles on this computer').detail, /KJV/);
   assert.ok(['ok', 'warn', 'fail'].includes(d.worst));
 });

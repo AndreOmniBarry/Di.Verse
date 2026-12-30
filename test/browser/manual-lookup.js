@@ -106,7 +106,7 @@ async function check(name, fn) {
     // v1.12.1+: every manual lookup is review-first. The result is prepared as
     // a queue card and only the operator's explicit queue action changes air.
     const approveTop = async () => {
-      await op.click('#queueContainer .queue-item:first-child button:has-text("Full passage")');
+      await op.click('#queueContainer .queue-item:first-child button:has-text("Show passage")');
       await op.waitForTimeout(150);
     };
     const lookupsFor = frag => verseRequests.filter(u => decodeURIComponent(u).includes(frag)).length;

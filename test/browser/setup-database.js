@@ -38,7 +38,8 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  â
     const p = await b.newPage({ viewport: { width: 900, height: 1400 } });
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     let dialogAnswer = true, dialogs = 0;
-    p.on('dialog', d => { dialogs++; dialogAnswer ? d.accept() : d.dismiss(); });
+    p.on('dialog', () => { throw new Error('a browser dialog opened'); });
+    const answer = async () => { await p.waitForSelector('dialog.ask'); dialogs++; await p.click(dialogAnswer ? 'dialog.ask [type=submit]' : 'dialog.ask [type=button]'); };
     await p.goto(base + '/setup/'); await p.waitForTimeout(1200);
     const text = id => p.textContent(id);
     const backups = async () => (await (await fetch(base + '/api/db/backups')).json()).backups;
@@ -81,12 +82,12 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  â
     console.log('â€” Restore, cancelled â€”');
     dialogAnswer = false;
     const before = (await backups()).length;
-    await p.click('#dbBackups button >> nth=0'); await p.waitForTimeout(800);
+    await p.click('#dbBackups button >> nth=0'); await answer(); await p.waitForTimeout(800);
     ok(dialogs === 1 && (await backups()).length === before, 'cancelling the confirmation changes nothing');
 
     console.log('â€” Restore, confirmed â€”');
     dialogAnswer = true;
-    await p.click('#dbBackups button >> nth=0'); await p.waitForTimeout(3000);
+    await p.click('#dbBackups button >> nth=0'); await answer(); await p.waitForTimeout(3000);
     ok(/Restored\. .+ verses stored, integrity checked/.test(await text('#dbMsg')), 'reports the restore, integrity checked');
     ok((await backups()).some(x => x.label === 'before-restore'), 'safety backup of the replaced database listed');
     ok(/Healthy/.test(await text('#dbHealth')), 'still healthy after restore');
@@ -99,7 +100,7 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  â
     await p.click('h2:has-text("Bible database") >> text=Check again'); await p.waitForTimeout(1200);
     const badButton = `#dbBackups button[onclick*="${bad}"]`;
     ok(await p.$(badButton), 'damaged file appears in the list with its own Restore button');
-    await p.click(badButton); await p.waitForTimeout(1500);
+    await p.click(badButton); await answer(); await p.waitForTimeout(1500);
     const refusal = await text('#dbMsg'); if (!/can't be used/.test(refusal)) console.log('   message was: ' + refusal);
     ok(/can't be used/.test(refusal), 'damaged backup refused with the reason');
     const v2 = await (await fetch(base + '/api/verse?book=John&chapter=3&verse=16')).json();

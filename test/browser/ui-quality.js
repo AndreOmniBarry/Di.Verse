@@ -103,6 +103,38 @@ const data = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-ui-'));
     ok(await onScreen(p) === null, 'a song opens from the keyboard without showing anything');
     await p.close();
 
+    console.log('— A first-time user —');
+    const n = await open('/operator', { viewport: { width: 1440, height: 860 } });
+    await n.evaluate(() => { queue.length = 0; renderQueue(); }); await n.click('.rail-btn[data-view=live]');
+    await n.click('.push'); ok(/Find a verse first/.test(await n.textContent('#alertContainer')) && await onScreen(n) === null, 'Push with nothing waiting says what to do');
+    ok(await n.isVisible('#noScreen'), 'says so when no audience screen is open');
+    await n.fill('#quickRef', 'jhon 3 16'); await n.press('#quickRef', 'Enter'); await n.waitForSelector('.a-do button');
+    ok(await n.textContent('.a-do button') === 'John 3:16' && await n.evaluate(() => !queue.length && !onScreen), 'a misspelt book is offered, not guessed');
+    await n.click('.a-do button'); await n.waitForSelector('.queue-item');
+    ok(await onScreen(n) === null && /John 3:16/.test(await n.textContent('.queue-item')), 'choosing it queues the verse and shows nothing');
+    await n.click('.push'); await n.waitForFunction(() => onScreen);
+    ok(!(await n.evaluate(() => document.getElementById('onAirTag').classList.contains('on'))), 'the live light stays off while no screen can show it');
+    const [screen] = await Promise.all([n.waitForEvent('popup'), n.click('#noScreen button')]);
+    await n.waitForFunction(() => screenCount === 1); await screen.waitForFunction(() => /God so loved/.test(document.body.innerText));
+    ok(!(await n.isVisible('#noScreen')) && await n.evaluate(() => document.getElementById('onAirTag').classList.contains('on')), 'Open screen shows the verse there and lights the live light');
+    for (const q of ['romans 8 28', 'psalm 23 1', 'isaiah 40 31', 'genesis 1 1', 'mark 9 23']) { await n.fill('#quickRef', q); await n.press('#quickRef', 'Enter'); await n.waitForFunction(() => document.getElementById('quickRef').value === ''); }
+    await n.evaluate(() => { document.getElementById('alertContainer').innerHTML = ''; showAlert('Example of a problem'); });
+    ok(await n.evaluate(() => { const r = document.querySelector('.alert-box').getBoundingClientRect(); const e = document.elementFromPoint(r.x + 20, r.bottom - 6); return r.height > 30 && Boolean(e && e.closest('.alert-box')); }), 'a warning is in full view although the queue is long');
+    const had = await n.evaluate(() => queue.map(q => q.reference));
+    await n.click('.q-drop >> nth=1');
+    ok(JSON.stringify(await n.evaluate(() => queue.map(q => q.reference))) === JSON.stringify(had.filter((x, i) => i !== 1)) && await onScreen(n) === 'verse', 'a card can be taken out of the queue; the screen is untouched');
+    ok(/King James Version/.test(await n.evaluate(() => translationSelect.selectedOptions[0].textContent)), 'the Bible list gives names, not only codes');
+    await n.click('.rail-btn[data-view=sermon]'); await n.click('text=New sermon'); await n.waitForSelector('dialog.ask'); await sleep(400);
+    await clean(n, 'a question in the page is readable and named');
+    await n.keyboard.press('Escape'); await n.waitForSelector('dialog.ask', { state: 'detached' });
+    ok(await onScreen(n) === 'verse', 'Escape closes a question without clearing the screen');
+    await screen.close(); await n.waitForFunction(() => screenCount === 0); ok(await n.isVisible('#noScreen'), 'closing the screen is noticed at once');
+    await n.goto(base + '/admin/bibles.html'); await n.fill('#filter', 'young'); await sleep(100);
+    ok(await n.$$eval('#installed tr:not([hidden])', a => a.length) === 1, 'a translation can be found in a long list');
+    await n.evaluate(() => { scrollTo(0, 0); say('Example answer', true); });
+    ok(await n.evaluate(() => { const r = document.getElementById('msg').getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0; }), 'the answer to a button is always in view');
+    await n.close();
+
     console.log('— Reduced motion —');
     for (const url of ['/operator', '/setup/']) {
       const r = await open(url, { reducedMotion: 'reduce' });

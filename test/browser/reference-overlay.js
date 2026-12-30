@@ -84,14 +84,14 @@ async function check(name, fn) {
       return { refNote: document.getElementById('refNote').classList.contains('show'),
                refText: document.getElementById('refNote').textContent, box: shown.join(','), boxText: box ? box.textContent : '' };
     });
-    // project John 3:16 the way an operator does: queue card → Full passage
+    // project John 3:16 the way an operator does: queue card → Show passage
     async function projectPassage(p, ref) {
       await p.evaluate(async ref => {
         const m = ref.match(/^(.+) (\d+):(\d+)$/);
         const v = await fetchVerseFast('/api/verse?book=' + encodeURIComponent(m[1]) + '&chapter=' + m[2] + '&verse=' + m[3], 'KJV');
         addToQueue(Object.assign({}, v, { type: 'manual', confidence: 1 })); renderQueue();
       }, ref);
-      await p.locator('#queueContainer button:has-text("Full passage")').first().click();
+      await p.locator('#queueContainer button:has-text("Show passage")').first().click();
       await p.waitForFunction(r => currentVerse && currentVerse.reference === r, ref);
     }
     async function referenceCard(p, ref) {

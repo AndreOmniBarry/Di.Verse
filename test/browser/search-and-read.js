@@ -60,7 +60,7 @@ async function check(name, fn) {
       assert.match(c.text, /^I must work the works of him that sent me/);
       assert.match(c.note, /\d+% match/);
       assert.equal(await screen(), null, 'typed searches wait for the operator');
-      await card('Full passage').click();
+      await card('Show passage').click();
       await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 9:4');
       await scr.waitForFunction(() => /John 9:4/.test(document.getElementById('ltRef').textContent));
     });
@@ -168,7 +168,7 @@ async function check(name, fn) {
       let sent = 0;
       await op.evaluate(() => { PUSH_TIMEOUT_MS = 900; });
       await op.route('**/api/push', () => { sent++; });   // never answered
-      await card('Full passage').click();
+      await card('Show passage').click();
       const busy = op.locator('#queueContainer .queue-item').first().locator('button[aria-busy="true"]');
       assert.ok(await busy.count() > 0, 'busy state');
       assert.equal(await op.locator('#quickRef').isEnabled(), true, 'the rest of the page is usable');
@@ -176,13 +176,13 @@ async function check(name, fn) {
       assert.equal(await busy.count(), 0, 'and can be pressed again');
       assert.equal(sent, 1);
       await op.unroute('**/api/push'); await op.evaluate(() => { PUSH_TIMEOUT_MS = 8000; });
-      await card('Full passage').click();
+      await card('Show passage').click();
       await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16');
     });
 
     // ── editions ──
     await check('"Show in ASV": the verse on screen in the edition chosen, at once, in its own words', async () => {
-      await reset(); await look('John 3:16'); await card('Full passage').click();
+      await reset(); await look('John 3:16'); await card('Show passage').click();
       await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16');
       await op.selectOption('#translationSelect', 'ASV');
       await op.waitForSelector('#showInEdition');
@@ -196,7 +196,7 @@ async function check(name, fn) {
     });
 
     await check('an edition chosen later wins over the slow answer of an earlier one', async () => {
-      await reset(); await look('Romans 8:28'); await card('Full passage').click();
+      await reset(); await look('Romans 8:28'); await card('Show passage').click();
       await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Romans 8:28');
       await op.evaluate(() => { verseResponseCache.clear(); });
       await op.route(u => u.pathname === '/api/verse' && u.searchParams.get('translation') === 'YLT', async r => { await new Promise(f => setTimeout(f, 900)); await r.continue().catch(() => {}); });
@@ -209,7 +209,7 @@ async function check(name, fn) {
     });
 
     await check('an edition without the verse: the screen stays, and the operator is told', async () => {
-      await reset(); await look('John 3:16'); await card('Full passage').click();
+      await reset(); await look('John 3:16'); await card('Show passage').click();
       await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16');
       await op.route(u => u.pathname === '/api/verse' && u.searchParams.get('translation') === 'BBE', async r => { const v = await (await fetch(BASE + '/api/verse?book=John&chapter=3&verse=16&translation=KJV')).json(); r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...v, fallback: true, requestedTranslation: 'BBE', fallbackReason: 'this edition has no John' }) }); });
       await op.evaluate(async () => { verseResponseCache.clear(); setTranslation('BBE', false); await showInEdition(); });

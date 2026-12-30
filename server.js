@@ -164,12 +164,12 @@ app.get('/api/health', async (req, res) => {
   const workingWhisper = groqWhisper && groqWhisper.state === 'ok' ? groqWhisper
     : openaiWhisper && openaiWhisper.state === 'ok' ? openaiWhisper
     : groqWhisper || openaiWhisper;
-  add('Listening backup (Whisper)', workingWhisper ? workingWhisper.state : 'fail',
+  add('Listening backup (Whisper)', workingWhisper ? workingWhisper.state : 'warn',
     workingWhisper ? workingWhisper.detail + (groqWhisper && groqWhisper.state !== 'ok' && openaiWhisper && openaiWhisper.state === 'ok' ? ' Groq is not ready; OpenAI is available as backup.' : '')
-      : 'No Groq or OpenAI key — add a Groq key in Settings.');
+      : 'No key yet. Typing verses works without one. Add a free Groq key below so listening has a backup when a sentence is missed.');
 
   const detect = keyState('GROQ_API_KEY', 'Groq') || keyState('ANTHROPIC_API_KEY', 'Anthropic');
-  add('Paraphrase / AI detection', detect ? detect[1] : 'warn', detect ? detect[0] : 'No key — spoken references, exact quotes and paraphrases still work offline; the AI window is off');
+  add('Finding quoted verses (AI)', detect ? detect[1] : 'warn', detect ? detect[0] : 'No key yet. References and quotations are still found on this computer; a free Groq key finds more of the loosely quoted ones.');
 
   const ai = aiVerse.status();
   const gem = keyState('GEMINI_API_KEY', 'Gemini');
@@ -194,10 +194,10 @@ app.get('/api/health', async (req, res) => {
   add('Screens', stale ? 'fail' : screens.length ? (screens.some(s => s.errors) ? 'warn' : 'ok') : 'warn',
     stale ? `${stale} screen(s) showing an OLD page — refresh them (see the message on the Operator page)`
       : screens.length ? screens.map(s => `${s.where}: ${s.browser}, ${s.size}${s.errors ? `, ${s.errors} problem(s) reported` : ''}`).join(' · ')
-      : 'None connected — open the projection page (or refresh the vMix input)');
+      : 'None open yet. In Operator press Open screen, or refresh the Di.Verse input in vMix');
 
   const bibles = Object.keys(localTranslations());
-  add('Bibles on this computer', bibles.length ? 'ok' : 'fail', `${bibles.length}: ${bibles.join(', ')}`);
+  add('Bibles on this computer', bibles.length ? 'ok' : 'fail', `${bibles.length} ready to use without the internet${bibles.length <= 12 ? ': ' + bibles.join(', ') : ''}`);
 
   try { fs.accessSync(paths.DATA, fs.constants.W_OK); add('Data folder', 'ok', paths.DATA); }
   catch (e) { add('Data folder', 'fail', `Can't write to ${paths.DATA} — keys and songs can't be saved`); }
@@ -431,6 +431,7 @@ wss.on('connection', (ws, req) => {
   if (type === 'operator') {
     // noteState: the note on the screens as the Operator page should show it (remaining time included)
     ws.send(JSON.stringify({ action: 'STATE', state: screenState, noteState: noteState(), overlayState: overlayState() }));
+    ws.send(JSON.stringify({ action: 'SCREENS', count: connectedScreens().length }));
     for (const c of clients) if (c.stale) ws.send(JSON.stringify({ action: 'NOTICE', message: staleMessage(c) }));
     const bridge = [...clients].find(c => c.clientType === 'audio-bridge' && c.readyState === 1 && c.audioInputLabel);
     if (bridge) ws.send(JSON.stringify({ action: 'AUDIO_BRIDGE_STATUS', connected: true, inputLabel: bridge.audioInputLabel, sampleRate: bridge.audioSampleRate }));
@@ -466,6 +467,7 @@ wss.on('connection', (ws, req) => {
     try { msg = JSON.parse(data); } catch (e) { return; }
     if (msg.action === 'CLIENT_INFO') {
       ws.info = describeScreen(msg, req);
+      tellScreens();
       console.log(`[Screen] ${ws.info.where}: ${ws.info.browser}, ${ws.info.size}${ws.info.overlay ? ', overlay' : ''}${ws.info.webgl ? '' : ', no WebGL'}`);
     } else if (msg.action === 'RENDER_ACK' && typeof msg.id === 'string' && msg.id.length <= 40 && Number.isFinite(Number(msg.renderMs))) {
       // end-to-end trace: this screen painted the traced update (id and duration only)
@@ -480,6 +482,7 @@ wss.on('connection', (ws, req) => {
 
   ws.on('close', () => {
     clients.delete(ws);
+    if (type === 'projection') tellScreens();
     if (type === 'audio-bridge') {
       console.log('[Audio Bridge] Disconnected');
       alertOperator({ action: 'AUDIO_BRIDGE_STATUS', connected: false, inputLabel: ws.audioInputLabel || 'Windows audio input' });
@@ -535,6 +538,8 @@ function reloadVmixScreens(why) {
   }).catch(err => console.error('[vMix] reload failed:', err.message));
 }
 
+// The Operator page shows how many screens the audience can see
+function tellScreens() { alertOperator({ action: 'SCREENS', count: connectedScreens().length }); }
 function connectedScreens() {
   return [...clients].filter(c => c.clientType === 'projection' && c.info).map(c => ({ ...c.info, errors: c.errors || 0 }));
 }
