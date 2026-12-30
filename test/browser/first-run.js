@@ -46,20 +46,23 @@ const record = () => { try { return JSON.parse(fs.readFileSync(path.join(data, '
     ok(record().check.at === first.at, 'refreshes and extra tabs did not start another one');
     for (const o of others) await o.close();
 
-    console.log('— Editorial highlight —');
+    console.log('— Editor\'s Choice —');
     const editions = (await (await fetch(base + '/api/startup')).json()).editions, words = await p.textContent('#choice');
     ok(words.includes(editions + ' Bible editions on this computer'), 'states the ' + editions + ' translations actually found');
     ok(editions === 57 || !words.includes('57'), 'and no other number');
-    ok(/not an outside award/.test(words) && !/%|★|rated|reviews|users|churches/i.test(words), 'says what it is; claims no ratings, reviews or users');
+    ok(/not an outside award/.test(await p.textContent('#foot')) && await p.isVisible('#foot') && !/%|★|rated|reviews|users|churches/i.test(words), 'says what it is; claims no ratings, reviews or users');
     ok(await p.evaluate(() => document.activeElement.id === 'enter'), 'Enter alone goes on: the button has the focus');
-    ok(await p.evaluate(() => { const i = document.getElementById('emblem'); return i.hidden || i.src.includes('/assets/brand/editors-choice.'); }), 'only the approved emblem is ever shown, never a stand-in');
+    ok(await p.evaluate(() => { const i = document.getElementById('emblem'); return !i.hidden && i.complete && i.naturalWidth > 0 && i.src.includes('/assets/brand/editors-choice.'); }), 'the gold fern is shown');
     await sleep(1000); await shot(p, 'highlight');
     let bad = await audit(p); ok(!bad.length, 'names, contrast, sizes and width' + (bad.length ? ': ' + bad.join(' | ') : ''));
+    await p.focus('.look input[value=studio]'); await p.keyboard.press('ArrowRight');
+    ok(await p.evaluate(() => document.documentElement.dataset.look) === 'daylight', 'the look can be chosen here, with the keyboard, and changes at once');
+    await p.focus('#enter');
     await p.keyboard.press('Enter');
     await p.waitForURL(u => u.pathname.startsWith('/operator'));
     await p.fill('#quickRef', 'john 3 16'); await p.press('#quickRef', 'Enter');
     await p.waitForSelector('.queue-item:has-text("John 3:16")');
-    ok(true, 'straight into a working Operator');
+    ok(await p.evaluate(() => document.documentElement.dataset.look) === 'daylight', 'straight into a working Operator, in the chosen look');
     await p.reload(); ok(p.url().includes('/operator'), 'refreshing Operator stays there');
     await p.goto(base + '/welcome'); ok(p.url().includes('/operator'), 'the welcome is not shown again');
     await p.close(); await stop();
@@ -78,14 +81,14 @@ const record = () => { try { return JSON.parse(fs.readFileSync(path.join(data, '
     const answer = { now: null };
     const mocked = pg => pg.route('**/api/startup', r => r.fulfill({ json: answer.now }));
     const states = (d, list) => d.stages.forEach((s, i) => { s.state = list[i]; s.detail = null; });
-    answer.now = state(d => { d.phase = 'running'; d.editions = 57; d.elapsedMs = 42000; states(d, ['done', 'done', 'done', 'done', 'running', 'done']); });
+    answer.now = state(d => { d.firstLaunch = false; d.phase = 'running'; d.editions = 57; d.elapsedMs = 42000; states(d, ['done', 'done', 'done', 'done', 'running', 'done']); });
     const w = await open(base + '/welcome', {}, mocked);
     await w.waitForSelector('li.running');
     ok(await w.getAttribute('#bar', 'aria-valuenow') === null && !/\d\s*%/.test(await w.textContent('#ready')), 'the full check shows no percentage: its end can\'t be known');
     ok(/0:42/.test(await w.textContent('#elapsed')) && /Checking the whole library/.test(await w.textContent('#doing')), 'it shows what is happening and for how long');
     ok(await w.isVisible('#goOn'), 'a long check does not hold anyone up: Operator can be opened');
     await sleep(900); await shot(w, 'checking'); bad = await audit(w); ok(!bad.length, 'accessible while checking' + (bad.length ? ': ' + bad.join(' | ') : ''));
-    answer.now = state(d => { d.phase = 'running'; d.editions = null; d.elapsedMs = 1500; states(d, ['done', 'done', 'done', 'running', 'waiting', 'waiting']); d.stages[3].done = 20; d.stages[3].total = 57; });
+    answer.now = state(d => { d.firstLaunch = false; d.phase = 'running'; d.editions = null; d.elapsedMs = 1500; states(d, ['done', 'done', 'done', 'running', 'waiting', 'waiting']); d.stages[3].done = 20; d.stages[3].total = 57; });
     await w.waitForSelector('li:nth-child(4).running');
     ok(await w.getAttribute('#bar', 'aria-valuenow') === '35' && /20 of 57/.test(await w.textContent('#stages')), 'counting translations shows the real count');
     ok(!(await w.isVisible('#goOn')), 'Operator is not offered before the library is known to be usable');
@@ -96,6 +99,20 @@ const record = () => { try { return JSON.parse(fs.readFileSync(path.join(data, '
     let retries = 0; await w.route('**/api/startup/retry', async r => { retries++; await sleep(400); await r.fulfill({ json: {} }); });
     await w.click('#retry'); ok(await w.isDisabled('#retry') && /Checking/.test(await w.textContent('#retry')), 'Check again is off and says so while it runs');
     await sleep(700); ok(retries === 1, 'one click, one check'); await w.close();
+
+    console.log('— Editor\'s Choice while the work goes on —');
+    answer.now = state(d => { d.phase = 'running'; d.editions = null; d.elapsedMs = 2600; states(d, ['done', 'done', 'done', 'running', 'waiting', 'waiting', 'done']); });
+    const c = await open(base + '/welcome', {}, mocked);
+    ok(await c.isVisible('#ready') && !(await c.isVisible('#choice')), 'the splash comes first');
+    await c.waitForSelector('#choice:not([hidden])');
+    ok(await c.isDisabled('#enter') && /Counting your translations/.test(await c.textContent('#go')), 'it appears during the work, says what is being done, and Operator is not offered too early');
+    answer.now = state(d => { d.phase = 'running'; d.editions = 57; d.elapsedMs = 42000; states(d, ['done', 'done', 'done', 'done', 'running', 'done', 'done']); });
+    await c.waitForSelector('#enter:not([disabled])');
+    ok(/57 Bible editions/.test(await c.textContent('#choice')) && /Checking the whole library.*start now.*0:42/.test(await c.textContent('#go')) && await c.getAttribute('#bar2', 'aria-valuenow') === null, 'a long check goes on beside it, without a percentage, and nobody has to wait');
+    await sleep(900); await shot(c, 'choice-working'); bad = await audit(c); ok(!bad.length, 'accessible meanwhile' + (bad.length ? ': ' + bad.join(' | ') : ''));
+    answer.now = state(d => { d.phase = 'attention'; d.problem = { kind: 'damaged', message: 'page 12 is broken' }; states(d, ['done', 'done', 'done', 'done', 'failed', 'done', 'done']); });
+    await c.waitForSelector('#trouble:not([hidden])');
+    ok(!(await c.isVisible('#choice')), 'a problem found meanwhile takes its place'); await c.close();
 
     console.log('— Reduced motion, small window, Escape —');
     const r = await open(base + '/operator', { reducedMotion: 'reduce', viewport: { width: 390, height: 720 } });

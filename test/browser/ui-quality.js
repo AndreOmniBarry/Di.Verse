@@ -54,6 +54,28 @@ const data = fs.mkdtempSync(path.join(os.tmpdir(), 'diverse-ui-'));
       await p.close();
     }
 
+    console.log('— Every look —');
+    const v = await open('/operator', { viewport: { width: 1440, height: 860 } });
+    await v.fill('#quickRef', 'romans 8 28'); await v.press('#quickRef', 'Enter'); await v.waitForSelector('.queue-item');
+    await v.evaluate(() => { showAlert('Example of a problem'); showAlert('Example of a note', 'Note'); });
+    await v.click('.rail-btn[data-view=settings]');
+    const looks = await v.$$eval('.looks input', a => a.map(i => i.value));
+    ok(looks.length === 7, 'Settings offers seven looks');
+    for (const look of looks.filter(l => l !== 'auto')) {
+      await v.goto(base + '/operator'); await sleep(400); await v.click('.rail-btn[data-view=live]');
+      await v.fill('#quickRef', 'romans 8 28'); await v.press('#quickRef', 'Enter'); await v.waitForSelector('.queue-item');
+      await v.evaluate(() => { showAlert('Example of a problem'); showAlert('Example of a note', 'Note'); });
+      await v.click('.rail-btn[data-view=settings]'); await v.click(`.look:has(input[value=${look}])`);
+      const bad = [];
+      for (const w of ['live', 'scripture', 'sermon', 'songs', 'vset', 'history', 'settings']) { await v.click(`.rail-btn[data-view=${w}]`); await sleep(230); bad.push(...(await audit(v)).map(t => w + ': ' + t)); }
+      for (const url of ['/setup/', '/admin/bibles.html', '/admin']) { await v.goto(base + url); await sleep(500); if (url === '/admin') { await v.click('.song-item'); await v.waitForSelector('.slide-card'); await sleep(250); } bad.push(...(await audit(v)).map(t => url + ': ' + t)); }
+      ok(!bad.length, look + ': every page readable' + (bad.length ? '\n      ' + [...new Set(bad)].join('\n      ') : ''));
+    }
+    await v.evaluate(() => localStorage.setItem('diverse.look', 'auto')); const now = () => v.evaluate(() => document.documentElement.dataset.look);
+    await v.emulateMedia({ colorScheme: 'light' }); await v.reload(); const day = await now(); await v.emulateMedia({ colorScheme: 'dark' }); await sleep(100);
+    ok(day === 'daylight' && await now() === 'studio', 'Match computer follows it, also while open');
+    await v.evaluate(() => localStorage.removeItem('diverse.look')); await v.close();
+
     console.log('— Keyboard —');
     const p = await open('/operator', { viewport: { width: 1440, height: 860 } });
     await p.fill('#quickRef', 'john 3 16'); await p.press('#quickRef', 'Enter'); await p.waitForSelector('.queue-item');

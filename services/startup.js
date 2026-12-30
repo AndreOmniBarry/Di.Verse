@@ -136,7 +136,7 @@ function enter() {
   if (!record.welcomedAt) keep({ welcomedAt: new Date().toISOString() });
 }
 
-// The approved gold fern, once it is in public/assets/brand. Never a stand-in.
+// The gold fern (docs/BRAND_ASSETS.md)
 function emblem() {
   const file = EMBLEM.find(f => fs.existsSync(path.join(paths.ROOT, 'public', 'assets', 'brand', f)));
   return file ? '/assets/brand/' + file : null;

@@ -14,8 +14,10 @@ v1.12.2. Groq stays the primary provider and Whisper the backup.
 - Refreshing, opening more windows or pressing Check again never starts a
   second check. It runs in its own low-priority process and only reads, so
   verses, Next and Push are answered meanwhile.
-- A Di.Verse editorial highlight follows, once. It states only what was found
-  on this computer, and says that it is not an outside award.
+- While that goes on, an Editor's Choice screen with a gold fern wreath shows
+  what Di.Verse does and lets the operator choose a look. The progress stays in
+  view, and Operator opens as soon as the library can be used. It states only
+  what was found on this computer, and says that it is the team's own pick.
 - A missing Groq key is mentioned, with what still works. Nothing is sent
   anywhere to find out.
 - Later launches go straight to Operator. The welcome comes back only if the
@@ -28,6 +30,12 @@ v1.12.2. Groq stays the primary provider and Whisper the backup.
   before, because the safety copy could not be made. The damaged file is kept.
 
 ## Interface
+- Six looks instead of navy alone: Studio (neutral graphite, the new start),
+  Daylight, Fern, Walnut, Midnight (the earlier navy) and High contrast, or
+  the computer's own light or dark setting. Choose under Settings, Appearance.
+  The church's screens are not affected.
+- A new operator sees the three steps for showing a verse, with one to try. It
+  goes to the queue like any other; nothing is shown until they push it.
 - One set of buttons, selectors, switches, type and spacing on every page the
   operator works in, in plain words.
 - Layouts for narrower windows and for 200% zoom.
