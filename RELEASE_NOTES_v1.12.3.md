@@ -14,8 +14,10 @@ v1.12.2. Groq stays the primary provider and Whisper the backup.
 - Refreshing, opening more windows or pressing Check again never starts a
   second check. It runs in its own low-priority process and only reads, so
   verses, Next and Push are answered meanwhile.
-- A Di.Verse Editor's Choice page follows, once. It states only what was found
+- A Di.Verse editorial highlight follows, once. It states only what was found
   on this computer, and says that it is not an outside award.
+- A missing Groq key is mentioned, with what still works. Nothing is sent
+  anywhere to find out.
 - Later launches go straight to Operator. The welcome comes back only if the
   library needs attention, never after a restart in the middle of a service.
 

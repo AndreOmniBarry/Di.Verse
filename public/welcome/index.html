@@ -37,7 +37,7 @@
   li.running, li.done, li.skipped { color: var(--ivory-dim); }
   li.running .mark { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
   li.done .mark, li.skipped .mark { border-color: transparent; background: rgba(92,199,151,0.16); color: var(--live); }
-  li.warning .mark { border-color: var(--warn); } li.failed .mark { border-color: var(--danger); background: var(--danger-soft); }
+  li.warning { color: var(--ivory-dim); } li.warning .mark { border-color: var(--warn); color: var(--warn); } li.warning .mark svg { display: none; } li.warning .mark::after { content: '!'; font-size: 0.72rem; font-weight: 700; line-height: 1; } li.failed .mark { border-color: var(--danger); background: var(--danger-soft); }
   li.done .mark svg, li.skipped .mark svg { opacity: 1; transform: none; }
   li.failed { color: var(--danger); }
   .aside { margin-top: 22px; transition: opacity var(--settle); }
@@ -58,8 +58,10 @@
   #choice.with-emblem { grid-template-columns: minmax(180px, 280px) minmax(0, 1fr); }
   #choice img { width: 100%; height: auto; }
   #choice .kicker { font-size: 0.95rem; font-weight: 600; color: var(--gold-strong); }
-  #choice h2 { margin-top: 10px; font-size: clamp(2.1rem, 4.6vw, 3.3rem); line-height: 1.08; letter-spacing: -0.005em; max-width: 15em; }
-  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 26px 56px; max-width: 820px; margin-top: 36px; }
+  #choice h2 { margin-top: 10px; font-size: clamp(2.1rem, 4.6vw, 3.3rem); line-height: 1.08; letter-spacing: -0.005em; max-width: 11em; }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 26px 40px; max-width: 900px; margin-top: 36px; }
+  #choice .lead { margin-top: 18px; max-width: 34em; font-size: 1.08rem; color: var(--ivory-dim); }
+  .actions .btn { min-height: 44px; }
   dt { font-size: 1rem; font-weight: 600; color: var(--ivory); }
   dd { margin-top: 4px; font-size: 0.9rem; color: var(--muted); max-width: 26em; }
   #choice .actions { align-items: center; gap: 18px; margin-top: 40px; }
@@ -109,18 +111,18 @@
   </section>
 
   <section id="choice" aria-labelledby="choiceTitle" hidden>
-    <img id="emblem" alt="Gold fern, the Di.Verse Editor's Choice emblem" hidden>
+    <img id="emblem" alt="Gold fern emblem" hidden>
     <div>
-      <p class="kicker">Di.Verse Editor's Choice</p>
-      <h2 id="choiceTitle" tabindex="-1">The verse is ready when the preacher is.</h2>
+      <p class="kicker">Di.Verse editorial pick</p>
+      <h2 id="choiceTitle" tabindex="-1">Scripture, ready when the moment calls.</h2>
+      <p class="lead">Built to keep scripture display clear, responsive and under the operator's control.</p>
       <dl>
-        <div id="libraryFact"><dt id="libraryCount"></dt><dd>They are stored on this computer and open without the internet.</dd></div>
-        <div><dt>Listens, and takes your word</dt><dd>Say a reference or type it. Both lead to the same verse, and typing always works.</dd></div>
-        <div><dt>Quick to the passage</dt><dd>Scripture search is prepared on this computer, so nothing has to be fetched to find a verse.</dd></div>
-        <div><dt>You have the last word</dt><dd>Quotations and anything uncertain wait in your queue until you choose to show them.</dd></div>
+        <div><dt id="libraryCount"></dt><dd>Counted just now, in the library stored here.</dd></div>
+        <div><dt>Voice and manual scripture lookup</dt><dd>Say a reference or type it. Typing always works.</dd></div>
+        <div><dt>Local Bible library</dt><dd>These editions open without the internet.</dd></div>
       </dl>
       <div class="actions"><button class="btn btn-accent big" id="enter">Open Operator</button>
-        <span class="what">A highlight chosen by the makers of Di.Verse. It is not an outside award, and it is shown once.</span></div>
+        <span class="what">Our own highlight, not an outside award. Shown once.</span></div>
     </div>
   </section>
 </main>
@@ -132,9 +134,9 @@
   var TROUBLE = {
     missing: ['Your Bible library isn\'t here yet', 'Di.Verse found no Bible text on this computer. Add a free translation, or import one you own.', 'Add Bibles', '/admin/bibles'],
     empty: ['Your Bible library is empty', 'The library opened, but there is no Bible text in it. Add a free translation, or restore a backup from Settings.', 'Add Bibles', '/admin/bibles'],
-    unreadable: ['Your Bible library can\'t be opened', 'The file is there but can\'t be read. Nothing has been changed. Check again, or restore a backup in Settings.', 'Restore a backup', '/setup/#database'],
+    unreadable: ['Your Bible library can\'t be opened', 'The file is there but can\'t be read. Nothing has been changed. Check again, or restore a backup in Settings: the file you have now is copied first.', 'Restore a backup', '/setup/#database'],
     unchecked: ['The full check didn\'t finish', 'Your Bible library opened and can be used, but it could not be read to the end. Check again, or go on: Di.Verse tries again at the next launch.', 'Open Settings', '/setup/#database'],
-    damaged: ['Your Bible library needs attention', 'The full check found damage in the library file. Nothing has been changed. Restore a backup in Settings, or check again.', 'Restore a backup', '/setup/#database'],
+    damaged: ['Your Bible library needs attention', 'The full check found damage in the library file. Nothing has been changed. Restore a backup in Settings: the file you have now is copied first.', 'Restore a backup', '/setup/#database'],
   };
 
   function clock(ms) { var s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
@@ -202,8 +204,7 @@
   function highlight(d) {
     if (leaving) return;
     showing = 'choice';
-    $('libraryCount').textContent = d.editions === 1 ? 'One translation, ready' : d.editions + ' translations, ready';
-    if (d.editions === 1) $('libraryFact').lastElementChild.textContent = 'It is stored on this computer and opens without the internet.';
+    $('libraryCount').textContent = d.editions === 1 ? 'One Bible edition on this computer' : d.editions + ' Bible editions on this computer';
     if (d.emblem) { $('emblem').src = d.emblem; $('emblem').hidden = false; $('choice').classList.add('with-emblem'); }
     $('ready').hidden = $('foot').hidden = true; $('choice').hidden = false;
     $('enter').focus({ preventScroll: true });

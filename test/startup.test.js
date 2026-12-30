@@ -47,8 +47,9 @@ test('however often it is asked for, one start and one full check run', async ()
   assert.strictEqual(check._started(), 1);
   assert.strictEqual(all[0].phase, 'ready');
   const s = startup.status();
-  assert.deepStrictEqual(s.stages.map(x => x.id), ['app', 'locate', 'read', 'catalogue', 'integrity', 'search']);
-  assert.ok(s.stages.every(x => x.state === 'done'), JSON.stringify(s.stages));
+  assert.deepStrictEqual(s.stages.map(x => x.id), ['app', 'locate', 'read', 'catalogue', 'integrity', 'search', 'services']);
+  assert.ok(s.stages.every(x => x.state === (x.id === 'services' && !process.env.GROQ_API_KEY ? 'warning' : 'done')), JSON.stringify(s.stages));
+  assert.strictEqual(s.phase, 'ready', 'a missing key is said, and holds nothing up');
   assert.strictEqual(s.editions, Object.keys(await require('../services/bibleDb').localCounts()).length, 'the number shown is the number counted');
   assert.strictEqual(hash(DB), before, 'the Bible database file is untouched');
 });

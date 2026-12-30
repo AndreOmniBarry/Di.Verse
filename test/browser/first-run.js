@@ -46,9 +46,9 @@ const record = () => { try { return JSON.parse(fs.readFileSync(path.join(data, '
     ok(record().check.at === first.at, 'refreshes and extra tabs did not start another one');
     for (const o of others) await o.close();
 
-    console.log('— Editor\'s Choice —');
+    console.log('— Editorial highlight —');
     const editions = (await (await fetch(base + '/api/startup')).json()).editions, words = await p.textContent('#choice');
-    ok(words.includes(editions + ' translations, ready'), 'states the ' + editions + ' translations actually found');
+    ok(words.includes(editions + ' Bible editions on this computer'), 'states the ' + editions + ' translations actually found');
     ok(editions === 57 || !words.includes('57'), 'and no other number');
     ok(/not an outside award/.test(words) && !/%|★|rated|reviews|users|churches/i.test(words), 'says what it is; claims no ratings, reviews or users');
     ok(await p.evaluate(() => document.activeElement.id === 'enter'), 'Enter alone goes on: the button has the focus');

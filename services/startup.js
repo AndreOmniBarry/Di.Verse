@@ -47,6 +47,7 @@ const LABELS = [
   ['catalogue', 'Translations', 'Counting your translations'],
   ['integrity', 'Full integrity check', 'Checking the whole library for damage'],
   ['search', 'Scripture search', 'Preparing scripture search'],
+  ['services', 'Listening and AI', 'Looking for your Groq key'],
 ];
 
 function begin({ check = false } = {}) {
@@ -101,11 +102,17 @@ async function stages(me) {
       if (!me.full) { s.state = 'skipped'; return 'Passed its last full check'; }
       const { result, ms } = await require('./dbCheck').run().catch(err => stop(me, 'unchecked', 'The full check of the Bible library did not finish: ' + err.message));
       if (result !== 'ok') stop(me, 'damaged', 'The full check of the Bible library found a problem: ' + result);
-      return 'No problems found, in ' + seconds(ms);
+      return 'No problems found, ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ', in ' + seconds(ms);
     }),
     stage(me, 'search', async s => {
       try { await Promise.all([require('./quoteMatch').ready(), require('./verseFinder').ready()]); return 'Ready'; }
       catch (err) { s.state = 'warning'; return 'Still being prepared. Searches read the Bible directly until then.'; }
+    }),
+    // Only whether a key is there: nothing is sent anywhere, and a missing one never holds up the start
+    stage(me, 'services', s => {
+      if (process.env.GROQ_API_KEY) return 'Groq key saved';
+      s.state = 'warning';
+      return process.env.OPENAI_API_KEY ? 'No Groq key yet. The backup listener has its own.' : 'No Groq key yet. Typing and search work without it.';
     }),
   ]);
 }
