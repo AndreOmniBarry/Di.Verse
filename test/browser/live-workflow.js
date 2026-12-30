@@ -137,11 +137,13 @@ async function check(name, fn) {
         await say('please turn with me to John 3:16', utt++);
         await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16', null, { timeout: 4000 });
         assert.equal(await screen(), 'John 3:16 KJV', 'an explicit, verified named reference is shown');
+        assert.match((await projected()).lt, /John 3:16/, 'the audience projection receives the named verse');
 
         httpPushes.length = 0;
         await say('can we have that in the American Standard Version', utt++);
         await op.waitForFunction(() => currentVerse && currentVerse.reference === 'John 3:16' && currentVerse.translation === 'ASV', null, { timeout: 4000 });
         assert.equal(await screen(), 'John 3:16 ASV', 'the spoken edition change re-displays the passage in ASV');
+        assert.match((await projected()).lt, /John 3:16/, 'the audience projection retains the same reference');
         assert.ok(httpPushes.some(p => p === 'SHOW_VERSE John 3:16'), 'the edition change reaches the projection through the push API');
       } finally {
         await op.evaluate(() => setAutoProject(false));
