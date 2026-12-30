@@ -1,5 +1,6 @@
 const paths = require('./services/paths');
 require('dotenv').config({ path: paths.ENV_FILE, quiet: true }); // the only place .env is loaded for the app
+const startup = require('./services/startup'); // first: it looks for the Bible database before anything opens it
 const express = require('express');
 const http = require('http');
 const { WebSocketServer } = require('ws');
@@ -36,7 +37,7 @@ app.use('/api', (req, res, next) => {
   if (req.method === 'GET' || isOperator(req)) return next();
   res.status(403).json({ error: 'Only the operator laptop can control Di.Verse' });
 });
-for (const page of ['/operator', '/admin', '/setup']) {
+for (const page of ['/operator', '/admin', '/setup', '/welcome']) {
   app.use(page, (req, res, next) => isOperator(req) ? next()
     : res.status(403).send('<p style="font-family:sans-serif">The operator and admin pages only open on the Di.Verse laptop. Use <a href="/projection">/projection</a> or <a href="/preacher">/preacher</a> on this device.</p>'));
 }
@@ -241,6 +242,14 @@ function page(res, name) {
   res.sendFile(path.join(__dirname, 'public', name, 'index.html'));
 }
 app.get('/operator', (req, res) => page(res, 'operator'));
+app.get('/api/startup', (req, res) => {
+  if (!isOperator(req)) return res.status(403).json({ error: 'Operator laptop only' });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(startup.status());
+});
+// Try again, after a problem: a deliberate full check. Joins a run under way.
+app.post('/api/startup/retry', (req, res) => { startup.retry(); res.json(startup.status()); });
+app.post('/api/startup/enter', (req, res) => { startup.enter(); res.json(startup.status()); });
 app.get('/projection', (req, res) => page(res, 'projection'));
 app.get('/preacher', (req, res) => page(res, 'preacher'));
 app.get('/admin', (req, res) => page(res, 'admin'));
@@ -638,6 +647,9 @@ app.get('/api/audio-bridge/connector.bat', (req, res) => {
   res.setHeader('Content-Disposition', 'attachment; filename="DiVerse-Windows-Audio-Bridge.bat"');
   res.send(script);
 });
+
+// The operator may have gone on before the check ended: they hear of a problem there
+startup.begin().then(s => { if (s.problem) alertOperator({ action: 'NOTICE', message: s.problem.message + ' Open Settings, then Setup and diagnostics, to check it or restore a backup.' }); });
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log('\n========================================');

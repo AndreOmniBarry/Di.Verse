@@ -43,6 +43,7 @@
   code { background: var(--surface2); padding: 1px 5px; border-radius: 3px; font-size: 0.8rem; }
 </style>
   <link rel="stylesheet" href="/assets/theme.css">
+  <link rel="stylesheet" href="/assets/ui.css">
 </head>
 <body>
 <header>
@@ -68,8 +69,12 @@
     <span id="privacyMsg" style="margin-left:8px;font-size:0.78rem;"></span>
   </div>
 
-  <h2>Bible database <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:8px;letter-spacing:0;text-transform:none;" onclick="loadDb(true)" title="Runs a full integrity check: a few seconds on a large library, during which Di.Verse pauses. Avoid during a live service.">Check again</button>
+  <h2 id="database">Bible database <button class="btn btn-dim" id="dbCheckBtn" style="padding:4px 10px;font-size:0.72rem;margin-left:8px;letter-spacing:0;text-transform:none;" onclick="loadDb(true)" title="Reads the whole library to check it for damage. Everything else goes on working meanwhile.">Check again</button>
     <button class="btn btn-dim" style="padding:4px 10px;font-size:0.72rem;margin-left:6px;letter-spacing:0;text-transform:none;" onclick="backupNow()">Back up now</button></h2>
+  <div id="dbProgress" hidden style="margin:4px 0 14px;">
+    <p style="display:flex;justify-content:space-between;gap:12px;margin-bottom:8px;"><span role="status" id="dbDoing"></span><span id="dbElapsed" aria-hidden="true" style="font-variant-numeric:tabular-nums;"></span></p>
+    <div class="progress unknown" role="progressbar" aria-label="Full integrity check"><i></i></div>
+  </div>
   <div id="dbHealth"><p>Checking…</p></div>
   <div id="dbBackups"></div>
   <div id="dbMsg" style="margin-top:8px;font-size:0.85rem;white-space:pre-line;"></div>
@@ -189,32 +194,58 @@
   // Which Bible database is in use, whether it's healthy, what's in it, and its backups
   function mb(b) { return b == null ? '—' : (b / 1048576).toFixed(1) + ' MB'; }
   function dbSay(t, ok) { var m = document.getElementById('dbMsg'); m.className = ok ? 'ok' : 'err'; m.textContent = t; }
+  // The full check, while it runs. How far it has read can't be known, so there
+  // is a time and no percentage. Di.Verse runs one at a time: asking during a
+  // check (also one started at launch, or in another window) follows that one.
+  var dbTimer = null;
+  function dbBusy(since) {
+    var b = document.getElementById('dbCheckBtn'), on = since != null;
+    clearInterval(dbTimer);
+    b.disabled = on; b.setAttribute('aria-busy', String(on)); b.textContent = on ? 'Checking…' : 'Check again';
+    document.getElementById('dbProgress').hidden = !on;
+    if (!on) { document.getElementById('dbDoing').textContent = ''; return; }
+    var tick = function() { var s = Math.floor((Date.now() - since) / 1000); document.getElementById('dbElapsed').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+    document.getElementById('dbDoing').textContent = 'Checking the whole library for damage. You can go on working.';
+    tick(); dbTimer = setInterval(tick, 1000);
+  }
   // full: run the full integrity check now (Check again); otherwise show the last result
   async function loadDb(full) {
-    var el = document.getElementById('dbHealth'), bl = document.getElementById('dbBackups');
+    if (full && document.getElementById('dbCheckBtn').disabled) return;
+    if (full) dbBusy(Date.now());
     try {
-      var h = await (await fetch('/api/db/health' + (full ? '?integrity=1' : ''))).json();
-      if (h.error) throw new Error(h.error);
-      var good = h.exists && h.readable && h.integrity === 'ok';
-      var unchecked = h.exists && h.readable && h.integrity == null;
-      var row = function(icon, name, detail) { return '<div class="chk"><div class="dot">' + icon + '</div><div><b>' + esc(name) + '</b><span class="d">' + detail + '</span></div></div>'; };
-      el.innerHTML =
-        row(good ? ICON.ok : unchecked ? '<span class="sdot info"></span>' : ICON.fail, good ? 'Healthy' : unchecked ? 'Found and readable · integrity not checked yet' : (!h.exists ? 'Database file not found' : !h.readable ? 'Database file can\'t be read' : 'Integrity check failed'),
-          '<code>' + esc(h.database) + '</code><br>' + (h.mode === 'packaged' ? 'Installed app (data kept outside the app)' : 'Running from the code folder (development)') +
-          ' · ' + mb(h.bytes) + (h.walBytes ? ' + ' + mb(h.walBytes) + ' not yet written in' : '') + ' · engine ' + esc(h.engine) +
-          (h.integrity && h.integrity !== 'ok' ? '<br><span class="err">' + esc(h.integrity) + '</span>' : '') +
-          (h.integrityCheckedAt ? '<br>Integrity checked ' + esc(new Date(h.integrityCheckedAt).toLocaleString()) : unchecked ? '<br>Press <b style="display:inline">Check again</b> to run the full check (a few seconds on a large library; not during a live service).' : '')) +
-        row(h.lastBackup ? ICON.ok : ICON.warn, h.lastBackup ? 'Last backup ' + esc(new Date(h.lastBackup).toLocaleString()) : 'No backup yet',
-          h.backups + ' backup' + (h.backups === 1 ? '' : 's') + ' kept on this computer' + (h.lastBackup ? '' : '. Make one before importing or removing a translation.')) +
-        row('<span class="sdot info"></span>', h.translations.length + ' translation' + (h.translations.length === 1 ? '' : 's') + ' stored',
-          h.translations.map(function(t) { return '<b style="display:inline;color:var(--white)">' + esc(t.code) + '</b> ' + t.verses.toLocaleString() + ' verses' + (t.coverage && t.coverage !== 'Full Bible' ? ' (' + esc(t.coverage) + ')' : ''); }).join(' · ') || 'None');
-      var b = (await (await fetch('/api/db/backups')).json()).backups || [];
-      bl.innerHTML = '<div style="margin-top:10px;font-size:0.72rem;color:var(--mid);letter-spacing:1px;text-transform:uppercase;">Backups (' + b.length + ') in <code style="text-transform:none;letter-spacing:0">' + esc(h.backupsFolder) + '</code></div>' +
-        (b.length ? b.slice(0, 10).map(function(x) {
-          return '<div class="ex" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><span><b>' + esc(new Date(x.createdAt).toLocaleString()) + '</b>' + esc(x.label === 'before-restore' ? 'saved before a restore' : x.label || '') + ' · ' + mb(x.bytes) + '</span>' +
-            '<button class="btn btn-dim" style="padding:3px 10px;font-size:0.72rem;" onclick="restoreDb(\'' + esc(x.name) + '\', \'' + esc(new Date(x.createdAt).toLocaleString()) + '\')">Restore</button></div>';
-        }).join('') + (b.length > 10 ? '<p class="ex">…and ' + (b.length - 10) + ' older</p>' : '') : '<p class="ex">No backups yet. Make one before importing or removing a translation.</p>');
-    } catch (err) { el.innerHTML = '<p class="err">Couldn\'t check the database: ' + esc(err.message) + '</p>'; }
+      if (!full) {
+        var c = await (await fetch('/api/db/check')).json();
+        if (c.running) { full = true; dbBusy(Date.now() - c.elapsedMs); await loadDbNow(false); }
+      }
+      await loadDbNow(full);
+    } catch (err) { document.getElementById('dbHealth').innerHTML = '<p class="err">Couldn\'t check the database: ' + esc(err.message) + '</p>'; }
+    if (full) dbBusy(null);
+  }
+  async function loadDbNow(full) {
+    var el = document.getElementById('dbHealth'), bl = document.getElementById('dbBackups');
+    var r = await fetch('/api/db/health' + (full ? '?integrity=1' : ''));
+    var h = await r.json();
+    if (!r.ok || h.error) throw new Error(h.error || 'Di.Verse answered ' + r.status);
+    if (h.checkError) dbSay('The full check didn\'t finish: ' + h.checkError + '. The result below is from before.');
+    var good = h.exists && h.readable && h.integrity === 'ok';
+    var unchecked = h.exists && h.readable && h.integrity == null;
+    var row = function(icon, name, detail) { return '<div class="chk"><div class="dot">' + icon + '</div><div><b>' + esc(name) + '</b><span class="d">' + detail + '</span></div></div>'; };
+    el.innerHTML =
+      row(good ? ICON.ok : unchecked ? '<span class="sdot info"></span>' : ICON.fail, good ? 'Healthy' : unchecked ? 'Found and readable · integrity not checked yet' : (!h.exists ? 'Database file not found' : !h.readable ? 'Database file can\'t be read' : 'Integrity check failed'),
+        '<code>' + esc(h.database) + '</code><br>' + (h.mode === 'packaged' ? 'Installed app (data kept outside the app)' : 'Running from the code folder (development)') +
+        ' · ' + mb(h.bytes) + (h.walBytes ? ' + ' + mb(h.walBytes) + ' not yet written in' : '') + ' · engine ' + esc(h.engine) +
+        (h.integrity && h.integrity !== 'ok' ? '<br><span class="err">' + esc(h.integrity) + '</span>' : '') +
+        (h.integrityCheckedAt ? '<br>Integrity checked ' + esc(new Date(h.integrityCheckedAt).toLocaleString()) : unchecked ? '<br>Press <b style="display:inline">Check again</b> to read the whole library and look for damage.' : '')) +
+      row(h.lastBackup ? ICON.ok : ICON.warn, h.lastBackup ? 'Last backup ' + esc(new Date(h.lastBackup).toLocaleString()) : 'No backup yet',
+        h.backups + ' backup' + (h.backups === 1 ? '' : 's') + ' kept on this computer' + (h.lastBackup ? '' : '. Make one before importing or removing a translation.')) +
+      row('<span class="sdot info"></span>', h.translations.length + ' translation' + (h.translations.length === 1 ? '' : 's') + ' stored',
+        h.translations.map(function(t) { return '<b style="display:inline;color:var(--white)">' + esc(t.code) + '</b> ' + t.verses.toLocaleString() + ' verses' + (t.coverage && t.coverage !== 'Full Bible' ? ' (' + esc(t.coverage) + ')' : ''); }).join(' · ') || 'None');
+    var b = (await (await fetch('/api/db/backups')).json()).backups || [];
+    bl.innerHTML = '<div style="margin-top:10px;font-size:0.72rem;color:var(--mid);letter-spacing:1px;text-transform:uppercase;">Backups (' + b.length + ') in <code style="text-transform:none;letter-spacing:0">' + esc(h.backupsFolder) + '</code></div>' +
+      (b.length ? b.slice(0, 10).map(function(x) {
+        return '<div class="ex" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><span><b>' + esc(new Date(x.createdAt).toLocaleString()) + '</b>' + esc(x.label === 'before-restore' ? 'saved before a restore' : x.label === 'before-restore-damaged' ? 'damaged library, kept as it was' : x.label || '') + ' · ' + mb(x.bytes) + '</span>' +
+          '<button class="btn btn-dim" style="padding:3px 10px;font-size:0.72rem;" onclick="restoreDb(\'' + esc(x.name) + '\', \'' + esc(new Date(x.createdAt).toLocaleString()) + '\')">Restore</button></div>';
+      }).join('') + (b.length > 10 ? '<p class="ex">…and ' + (b.length - 10) + ' older</p>' : '') : '<p class="ex">No backups yet. Make one before importing or removing a translation.</p>');
   }
   async function backupNow() {
     dbSay('Backing up…', true);

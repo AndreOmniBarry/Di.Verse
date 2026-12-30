@@ -44,8 +44,23 @@ const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log('  �
     const backups = async () => (await (await fetch(base + '/api/db/backups')).json()).backups;
 
     console.log('— Health —');
-    ok(/integrity not checked yet/.test(await text('#dbHealth')), 'opening Setup does not run the slow full check');
-    await p.click('h2:has-text("Bible database") >> text=Check again'); await p.waitForTimeout(1500);
+    // the full check ran by itself at this first launch; opening Setup only shows it
+    const checkedAt = async () => (await (await fetch(base + '/api/db/check')).json()).last.at;
+    const launchCheck = await checkedAt();
+    ok(/Healthy/.test(await text('#dbHealth')), 'the check made at launch is shown');
+    await p.reload(); await p.waitForTimeout(500);
+    ok(await checkedAt() === launchCheck, 'opening Setup does not run the slow full check');
+    // hold the answer back to see what the operator sees meanwhile
+    let asked = 0;
+    await p.route('**/api/db/health?integrity=1', async r => { asked++; await new Promise(x => setTimeout(x, 1300)); await r.continue(); });
+    await p.click('#dbCheckBtn');
+    ok(await p.isDisabled('#dbCheckBtn') && /Checking/.test(await text('#dbCheckBtn')), 'Check again is off and says Checking… while it runs');
+    ok(await p.isVisible('#dbProgress') && /Checking the whole library/.test(await text('#dbDoing')) && !/%/.test(await text('#dbProgress')), 'progress is shown, with no invented percentage');
+    await p.evaluate(() => { loadDb(true); loadDb(true); });
+    await p.waitForSelector('#dbCheckBtn:not([disabled])');
+    ok(asked === 1 && !(await p.isVisible('#dbProgress')), 'pressing it again meanwhile starts nothing more');
+    ok(await checkedAt() !== launchCheck, 'and the check really ran');
+    await p.unroute('**/api/db/health?integrity=1');
     const h = await text('#dbHealth');
     ok(/Healthy/.test(h) && /Integrity checked/.test(h), 'Check again runs it: Healthy, with the time of the check');
     ok(h.includes(path.join(data, 'db', 'bible.db')), 'shows the active database (the throwaway copy)');
