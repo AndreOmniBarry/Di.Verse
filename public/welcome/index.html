@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<title>Welcome to Di.Verse</title>
+<link rel="stylesheet" href="/assets/ui.css">
+<style>
+  /* The first launch, or a launch that found a problem. The full stop in the
+     name is the cue light: it breathes while Di.Verse is working and holds
+     steady once it is ready. */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body { display: grid; grid-template-rows: 1fr auto; min-height: 100vh; background: radial-gradient(90% 70% at 50% 0%, #13213A, var(--navy-900) 55%, var(--navy-950)); color: var(--ivory-dim); font-family: var(--sans); font-size: 16px; line-height: 1.5; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; justify-items: center; padding: 48px 28px 24px; }
+  [hidden] { display: none !important; }
+  h1, h2 { font-family: var(--serif); font-weight: 600; color: var(--ivory); }
+
+  /* ── Getting ready ── */
+  #ready { width: 100%; max-width: 520px; }
+  .name { font-size: clamp(3.2rem, 9vw, 5.2rem); line-height: 1; letter-spacing: 0.01em; text-align: center; }
+  .cue { position: relative; display: inline-block; width: 0.15em; height: 0.15em; margin: 0 0.07em 0 0.09em; border-radius: 50%; background: var(--gold); }
+  .cue::after { content: ''; position: absolute; inset: -0.13em; border-radius: 50%; background: radial-gradient(circle, rgba(221,194,132,0.5), rgba(201,169,97,0) 68%); opacity: 0.5; }
+  .working .cue::after { animation: breathe 2.4s ease-in-out infinite; }
+  .trouble .cue { background: var(--warn); }
+  @keyframes breathe { 50% { opacity: 1; transform: scale(1.9); } }
+  .tagline { margin-top: 14px; text-align: center; font-family: var(--serif); font-size: 1.12rem; font-style: italic; color: var(--muted); }
+  .now { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 52px 0 12px; }
+  #doing { font-size: 1rem; font-weight: 600; color: var(--ivory); }
+  #elapsed { flex: 0 0 auto; font-size: 0.84rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  ol { margin-top: 20px; list-style: none; }
+  li { display: grid; grid-template-columns: 20px 1fr auto; gap: 12px; align-items: center; padding: 7px 0; font-size: 0.88rem; color: var(--graphite-400); transition: color var(--settle); }
+  li .d { font-size: 0.82rem; text-align: right; color: var(--muted); }
+  li .mark { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--graphite-600); }
+  li .mark svg { width: 12px; height: 12px; opacity: 0; transform: scale(0.4); transition: opacity var(--settle), transform var(--settle); }
+  li.running, li.done, li.skipped { color: var(--ivory-dim); }
+  li.running .mark { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
+  li.done .mark, li.skipped .mark { border-color: transparent; background: rgba(92,199,151,0.16); color: var(--live); }
+  li.warning .mark { border-color: var(--warn); } li.failed .mark { border-color: var(--danger); background: var(--danger-soft); }
+  li.done .mark svg, li.skipped .mark svg { opacity: 1; transform: none; }
+  li.failed { color: var(--danger); }
+  .aside { margin-top: 22px; transition: opacity var(--settle); }
+  .aside.later { visibility: hidden; opacity: 0; }   /* its room is kept: nothing jumps when it appears */
+  .aside p { font-size: 0.88rem; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .big { min-height: 44px; padding: 10px 22px; font-size: 0.95rem; }
+
+  /* ── Something needs attention ── */
+  #trouble { margin-top: 40px; padding: 22px 24px; border: 1px solid var(--graphite-600); border-radius: var(--radius); background: var(--navy-850); }
+  #trouble h2 { font-size: 1.4rem; line-height: 1.25; }
+  #trouble p { margin-top: 8px; font-size: 0.92rem; }
+  #trouble details { margin-top: 12px; font-size: 0.82rem; color: var(--muted); }
+  #trouble summary { cursor: pointer; } #trouble code { display: block; margin-top: 6px; font-size: 0.78rem; overflow-wrap: anywhere; }
+
+  /* ── The highlight, first launch only ── */
+  #choice { width: 100%; max-width: 940px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px 64px; align-items: center; }
+  #choice.with-emblem { grid-template-columns: minmax(180px, 280px) minmax(0, 1fr); }
+  #choice img { width: 100%; height: auto; }
+  #choice .kicker { font-size: 0.95rem; font-weight: 600; color: var(--gold-strong); }
+  #choice h2 { margin-top: 10px; font-size: clamp(2.1rem, 4.6vw, 3.3rem); line-height: 1.08; letter-spacing: -0.005em; max-width: 15em; }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 26px 56px; max-width: 820px; margin-top: 36px; }
+  dt { font-size: 1rem; font-weight: 600; color: var(--ivory); }
+  dd { margin-top: 4px; font-size: 0.9rem; color: var(--muted); max-width: 26em; }
+  #choice .actions { align-items: center; gap: 18px; margin-top: 40px; }
+  #choice .what { font-size: 0.82rem; color: var(--muted); }
+
+  footer { padding: 16px 28px 22px; text-align: center; font-size: 0.8rem; color: var(--graphite-400); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .name { animation: rise 900ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+    .tagline { animation: rise 900ms 140ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+    #work { animation: arrive 600ms 420ms ease-out both; }
+    #choice .kicker, #choice h2, #choice img { animation: rise 700ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+    #choice dl { animation: arrive 600ms 200ms ease-out both; }
+    main.leaving { opacity: 0; transition: opacity 200ms ease-in; }
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes arrive { from { opacity: 0; } }
+  @media (max-width: 720px) { #choice.with-emblem { grid-template-columns: minmax(0, 1fr); } #choice img { max-width: 150px; } main { padding-top: 32px; } }
+  @media (max-height: 720px) { .now { margin-top: 32px; } li { padding: 4px 0; } main { padding-top: 24px; } #choice .actions, dl { margin-top: 26px; } }
+</style>
+</head>
+<body>
+<main id="main">
+  <section id="ready" class="working" aria-labelledby="name">
+    <h1 class="name" id="name" aria-label="Di.Verse">Di<span class="cue"></span>Verse</h1>
+    <p class="tagline">The Word, on cue.</p>
+    <div id="work">
+      <div id="progressing">
+        <div class="now"><span id="doing" role="status">Starting Di.Verse</span><span id="elapsed" aria-hidden="true"></span></div>
+        <div class="progress unknown" id="bar" role="progressbar" aria-label="Getting ready"><i></i></div>
+        <ol id="stages" aria-label="What Di.Verse is checking"></ol>
+        <div class="aside later" id="aside">
+          <p id="asideText">This reads the whole library once, which can take a few minutes on an older computer. You can start now: the check carries on, and you will be told if it finds anything.</p>
+          <div class="actions"><button class="btn btn-dim" id="goOn">Go to Operator now</button></div>
+        </div>
+      </div>
+      <div id="trouble" role="alert" hidden>
+        <h2 id="troubleTitle"></h2><p id="troubleText"></p>
+        <details><summary>Technical detail</summary><code id="troubleDetail"></code></details>
+        <div class="actions">
+          <button class="btn btn-accent" id="retry">Check again</button>
+          <a class="btn btn-dim" id="fix" href="/setup/"></a>
+          <button class="btn btn-quiet" id="anyway">Open Operator anyway</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="choice" aria-labelledby="choiceTitle" hidden>
+    <img id="emblem" alt="Gold fern, the Di.Verse Editor's Choice emblem" hidden>
+    <div>
+      <p class="kicker">Di.Verse Editor's Choice</p>
+      <h2 id="choiceTitle" tabindex="-1">The verse is ready when the preacher is.</h2>
+      <dl>
+        <div id="libraryFact"><dt id="libraryCount"></dt><dd>They are stored on this computer and open without the internet.</dd></div>
+        <div><dt>Listens, and takes your word</dt><dd>Say a reference or type it. Both lead to the same verse, and typing always works.</dd></div>
+        <div><dt>Quick to the passage</dt><dd>Scripture search is prepared on this computer, so nothing has to be fetched to find a verse.</dd></div>
+        <div><dt>You have the last word</dt><dd>Quotations and anything uncertain wait in your queue until you choose to show them.</dd></div>
+      </dl>
+      <div class="actions"><button class="btn btn-accent big" id="enter">Open Operator</button>
+        <span class="what">A highlight chosen by the makers of Di.Verse. It is not an outside award, and it is shown once.</span></div>
+    </div>
+  </section>
+</main>
+<footer id="foot">Checking only reads your Bible library. It never changes it.</footer>
+<script>
+  var $ = function(id) { return document.getElementById(id); };
+  var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var opened = Date.now(), leaving = false, showing = 'ready', timer = null;
+  var TROUBLE = {
+    missing: ['Your Bible library isn\'t here yet', 'Di.Verse found no Bible text on this computer. Add a free translation, or import one you own.', 'Add Bibles', '/admin/bibles'],
+    empty: ['Your Bible library is empty', 'The library opened, but there is no Bible text in it. Add a free translation, or restore a backup from Settings.', 'Add Bibles', '/admin/bibles'],
+    unreadable: ['Your Bible library can\'t be opened', 'The file is there but can\'t be read. Nothing has been changed. Check again, or restore a backup in Settings.', 'Restore a backup', '/setup/#database'],
+    damaged: ['Your Bible library needs attention', 'The full check found damage in the library file. Nothing has been changed. Restore a backup in Settings, or check again.', 'Restore a backup', '/setup/#database'],
+  };
+
+  function clock(ms) { var s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function put(id, text) { if ($(id).textContent !== text) $(id).textContent = text; }   // said aloud only when it changes
+
+  function draw(d) {
+    var list = $('stages');
+    if (!list.children.length) d.stages.forEach(function(s) {
+      var li = document.createElement('li');
+      li.innerHTML = '<span class="mark"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2.5 6.3 2.3 2.4 4.7-5.2"/></svg></span><span></span><span class="d"></span>';
+      li.children[1].textContent = s.label; list.appendChild(li);
+    });
+    d.stages.forEach(function(s, i) {
+      var li = list.children[i], detail = s.total ? s.done + ' of ' + s.total : s.state === 'running' ? 'In progress' : s.state === 'failed' ? 'Needs attention' : s.detail || '';
+      li.className = s.state;
+      if (li.children[2].textContent !== detail) li.children[2].textContent = detail;
+    });
+    // The longest-running thing is what there is to wait for
+    var now = d.stages.find(function(s) { return s.state === 'running'; });
+    put('doing', d.phase === 'ready' ? 'Ready' : now ? now.doing : 'Starting Di.Verse');
+    $('elapsed').textContent = d.elapsedMs >= 1000 ? clock(d.elapsedMs) : '';
+    var bar = $('bar'), counted = now && now.total;
+    bar.classList.toggle('unknown', d.phase === 'running' && !counted);
+    bar.firstElementChild.style.transform = d.phase === 'ready' ? 'scaleX(1)' : counted ? 'scaleX(' + now.done / now.total + ')' : '';
+    if (d.phase === 'ready') bar.setAttribute('aria-valuenow', 100);
+    else if (counted) bar.setAttribute('aria-valuenow', Math.round(100 * now.done / now.total)); else bar.removeAttribute('aria-valuenow');
+
+    // Everything needed for a service is there; only the slow check is left
+    var usable = d.phase === 'running' && d.editions > 0 && d.elapsedMs > 3000;
+    $('aside').classList.toggle('later', !usable);
+
+    var trouble = d.phase === 'attention' && d.problem;
+    $('ready').className = trouble ? 'trouble' : d.phase === 'running' ? 'working' : '';
+    $('progressing').hidden = Boolean(trouble);
+    if (trouble && $('trouble').hidden) {
+      var t = TROUBLE[d.problem.kind] || TROUBLE.unreadable;
+      $('troubleTitle').textContent = t[0]; $('troubleText').textContent = t[1];
+      $('fix').textContent = t[2]; $('fix').href = t[3];
+      $('troubleDetail').textContent = d.problem.message;
+    }
+    $('trouble').hidden = !trouble;
+  }
+
+  async function follow() {
+    clearTimeout(timer);
+    var d;
+    try {
+      var r = await fetch('/api/startup' + location.search, { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      d = await r.json();
+    } catch (err) {
+      put('doing', 'Waiting for Di.Verse to answer');
+      timer = setTimeout(follow, 1000); return;
+    }
+    if (leaving || showing !== 'ready') return;
+    draw(d);
+    if (d.phase === 'ready') {
+      // long enough to be read, never longer
+      setTimeout(function() { d.firstLaunch ? highlight(d) : enter(); }, still ? 0 : Math.max(500, 1500 - (Date.now() - opened)));
+      return;
+    }
+    timer = setTimeout(follow, d.phase === 'attention' ? 3000 : 350);
+  }
+
+  function highlight(d) {
+    if (leaving) return;
+    showing = 'choice';
+    $('libraryCount').textContent = d.editions === 1 ? 'One translation, ready' : d.editions + ' translations, ready';
+    if (d.editions === 1) $('libraryFact').lastElementChild.textContent = 'It is stored on this computer and opens without the internet.';
+    if (d.emblem) { $('emblem').src = d.emblem; $('emblem').hidden = false; $('choice').classList.add('with-emblem'); }
+    $('ready').hidden = $('foot').hidden = true; $('choice').hidden = false;
+    $('enter').focus({ preventScroll: true });
+  }
+
+  async function enter() {
+    if (leaving) return;
+    leaving = true;
+    try {
+      var r = await fetch('/api/startup/enter' + location.search, { method: 'POST' });
+      if (!r.ok) throw new Error(r.status);
+    } catch (err) { leaving = false; showing = 'ready'; $('choice').hidden = true; $('ready').hidden = $('foot').hidden = false; return follow(); }
+    try { sessionStorage.setItem('diverse.arriving', '1'); } catch (err) { /* only the fade */ }
+    $('main').classList.add('leaving');
+    setTimeout(function() { location.replace('/operator' + location.search); }, still ? 0 : 180);
+  }
+  $('enter').onclick = $('goOn').onclick = $('anyway').onclick = enter;
+  $('retry').onclick = async function() {
+    var b = this; b.disabled = true; b.setAttribute('aria-busy', 'true'); b.textContent = 'Checking…';
+    try { await fetch('/api/startup/retry' + location.search, { method: 'POST' }); } catch (err) { /* follow() says so */ }
+    await follow();
+    b.disabled = false; b.removeAttribute('aria-busy'); b.textContent = 'Check again';
+  };
+  document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && showing === 'choice') enter(); });
+  follow();
+</script>
+</body>
+</html>

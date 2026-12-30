@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <title>Di.Verse</title>
+  <link rel="stylesheet" href="/assets/ui.css">
   <style>
     /* Di.Verse operator, v1.12 design language.
        Dark navy and graphite surfaces, champagne gold for what is live or
@@ -242,6 +243,7 @@
   </style>
 </head>
 <body>
+<script>try { if (sessionStorage.getItem('diverse.arriving')) { sessionStorage.removeItem('diverse.arriving'); document.body.classList.add('arriving'); } } catch (e) {}</script>
 
 <header>
   <h1>Di<span>.</span>Verse<small>Operator</small></h1>

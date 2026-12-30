@@ -20,6 +20,7 @@ const OUT = path.join(ROOT, 'qa-output', 'browser');
 const SUITES = [
   { name: 'auto-screen-guard' },
   { name: 'edition-requests' },
+  { name: 'first-run', evidence: dir => [dir] },
   { name: 'late-edition-upgrade' },
   { name: 'listening' },
   { name: 'live-intelligence' },
@@ -91,7 +92,7 @@ function runSuite(suite) {
   return new Promise(resolve => {
     const child = spawn(process.execPath, args, {
       cwd: ROOT,
-      env: process.env,
+      env: { DIVERSE_SKIP_WELCOME: '1', ...process.env },   // the first-run suite sets its own
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: !IS_WINDOWS,
       windowsHide: true

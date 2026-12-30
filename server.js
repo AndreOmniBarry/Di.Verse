@@ -42,6 +42,16 @@ for (const page of ['/operator', '/admin', '/setup', '/welcome']) {
     : res.status(403).send('<p style="font-family:sans-serif">The operator and admin pages only open on the Di.Verse laptop. Use <a href="/projection">/projection</a> or <a href="/preacher">/preacher</a> on this device.</p>'));
 }
 
+// A first launch, or one with something wrong, opens on the welcome page
+// (services/startup.js), and only then. Ahead of the static files, which
+// would otherwise answer first. DIVERSE_SKIP_WELCOME: unattended machines, tests.
+app.get(['/operator', '/operator/', '/welcome', '/welcome/'], (req, res, next) => {
+  const wanted = !process.env.DIVERSE_SKIP_WELCOME && startup.needsWelcome() ? '/welcome' : '/operator';
+  if (req.path.startsWith(wanted)) return next();
+  res.setHeader('Cache-Control', 'no-store');
+  res.redirect(302, wanted + (req.originalUrl.match(/\?.*/) || [''])[0]);
+});
+
 // Pages and scripts are always re-checked, so a browser (or vMix's browser
 // input) never keeps running an old copy after an update
 app.use(express.static(path.join(__dirname, 'public'), {
