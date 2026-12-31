@@ -415,6 +415,44 @@ async function check(name, fn) {
       }
     });
 
+    await check('manual Auto Display is opt-in and remains off by default', async () => {
+      await reset();
+      const setting = await op.evaluate(() => ({
+        checked: document.getElementById('manualSearchAutoDisplay').checked,
+        stored: localStorage.getItem('diverse.manualSearchAutoDisplay')
+      }));
+      assert.equal(setting.checked, false, JSON.stringify(setting));
+      assert.notEqual(setting.stored, '1', JSON.stringify(setting));
+      await op.fill('#quickRef', 'Exodus 14:14');
+      await op.press('#quickRef', 'Enter');
+      await op.waitForFunction(() => queue.some(q => q.reference === 'Exodus 14:14'), null, { timeout: 4000 });
+      assert.deepEqual(pushes, [], 'default-off manual lookup must remain review-first');
+      assert.equal((await state()).screen, null);
+    });
+
+    await check('manual Auto Display persists and projects an explicit manual reference when enabled', async () => {
+      await reset();
+      await op.evaluate(() => {
+        const toggle = document.getElementById('manualSearchAutoDisplay');
+        toggle.checked = true;
+        setManualSearchAutoDisplay(true);
+      });
+      await op.reload();
+      await op.waitForFunction(() => document.getElementById('manualSearchAutoDisplay').checked === true);
+      await op.evaluate(() => showView('scripture'));
+      await op.fill('#quickRef', 'Exodus 14:14');
+      await op.press('#quickRef', 'Enter');
+      await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Exodus 14:14', null, { timeout: 5000 });
+      assert.deepEqual(pushes, ['Exodus 14:14'], 'one manual result should cause one projection');
+      assert.equal((await state()).screen, 'Exodus 14:14 KJV');
+      await op.evaluate(() => {
+        const toggle = document.getElementById('manualSearchAutoDisplay');
+        toggle.checked = false;
+        setManualSearchAutoDisplay(false);
+      });
+      await reset();
+    });
+
     await check('no page errors', async () => { assert.deepEqual(errs, []); });
   } catch (e) {
     failed++; console.log('FAIL setup: ' + e.message);
