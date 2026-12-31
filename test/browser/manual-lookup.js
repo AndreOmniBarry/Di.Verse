@@ -453,6 +453,35 @@ async function check(name, fn) {
       await reset();
     });
 
+    await check('manual Auto Display never airs a KJV fallback as if it were the requested edition', async () => {
+      await reset();
+      await op.evaluate(() => {
+        setManualSearchAutoDisplay(true);
+        document.getElementById('manualSearchAutoDisplay').checked = true;
+        setManualSearchAutoDisplayMode('passage');
+        document.getElementById('manualSearchAutoDisplayMode').value = 'passage';
+        activeTranslation = 'NIV';
+      });
+      await op.fill('#quickRef', 'John 3:16');
+      await op.press('#quickRef', 'Enter');
+      await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16'), null, { timeout: 5000 });
+      const result = await op.evaluate(() => ({
+        card: queue.find(q => q.reference === 'John 3:16') && {
+          translation: queue.find(q => q.reference === 'John 3:16').translation,
+          fallback: !!queue.find(q => q.reference === 'John 3:16').fallback
+        },
+        screen: currentVerse && currentVerse.reference
+      }));
+      assert.deepEqual(result, { card: { translation: 'KJV', fallback: true }, screen: null }, JSON.stringify(result));
+      assert.deepEqual(pushes, [], 'fallback stays in the queue for operator review');
+      await op.evaluate(() => {
+        setManualSearchAutoDisplay(false);
+        document.getElementById('manualSearchAutoDisplay').checked = false;
+        activeTranslation = 'KJV';
+      });
+      await reset();
+    });
+
     await check('manual Auto Display can show reference only without replacing the passage underneath', async () => {
       await reset();
       await op.evaluate(() => {
