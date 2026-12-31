@@ -348,7 +348,7 @@
         <input type="text" id="verseInput" aria-label="Verse or range" placeholder="Verse or 16-18" inputmode="numeric" style="flex:0.9;min-width:128px;">
         <button class="btn btn-dim" onclick="manualSearch()"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-search"/></svg>Find</button>
       </div>
-      <div class="manual-auto-setting"><label class="switch" title="Automatically display confident results from manual explicit and implied searches"><input type="checkbox" id="manualSearchAutoDisplay" onchange="setManualSearchAutoDisplay(this.checked)"> Auto Display (Manual Search)</label><span class="hint">Only confident matches go straight to the screen; uncertain suggestions stay in the queue.</span></div>
+      <div class="manual-auto-setting"><label class="switch" title="Automatically display confident results from manual explicit and implied searches"><input type="checkbox" id="manualSearchAutoDisplay" onchange="setManualSearchAutoDisplay(this.checked)"> Auto Display (Manual Search)</label><label class="hint" for="manualSearchAutoDisplayMode">When enabled: <select id="manualSearchAutoDisplayMode" aria-label="Manual auto display output" onchange="setManualSearchAutoDisplayMode(this.value)"><option value="passage">Full passage</option><option value="reference">Reference only (10 seconds)</option></select></label><span class="hint">Only confident, available matches go straight to the screen; uncertain or fallback results stay in the queue.</span></div>
       <div class="hint shortcuts"><span><kbd>←</kbd> <kbd>→</kbd> verse</span><span><kbd>Shift</kbd> with them, chapter</span><span><kbd>↑</kbd> <kbd>↓</kbd> queue</span><span><kbd>Space</kbd> push</span><span><kbd>R</kbd> reference only</span><span><kbd>O</kbd> open a story</span><span><kbd>Esc</kbd> clear</span><span><kbd>M</kbd> display mode</span><span><kbd>+</kbd> <kbd>-</kbd> text size</span></div>
     </div>
     <div class="card">
@@ -671,9 +671,14 @@ function applyBackground() {
 // Operator choices survive a page reload or restart (per laptop)
 function savePref(k, v) { try { localStorage.setItem('diverse.' + k, v); } catch (e) {} }
 var manualSearchAutoDisplay = false;
+var manualSearchAutoDisplayMode = 'passage';
 function setManualSearchAutoDisplay(on) {
   manualSearchAutoDisplay = !!on;
   savePref('manualSearchAutoDisplay', manualSearchAutoDisplay ? '1' : '0');
+}
+function setManualSearchAutoDisplayMode(mode) {
+  manualSearchAutoDisplayMode = mode === 'reference' ? 'reference' : 'passage';
+  savePref('manualSearchAutoDisplayMode', manualSearchAutoDisplayMode);
 }
 function loadPref(k) { try { return localStorage.getItem('diverse.' + k); } catch (e) { return null; } }
 
@@ -1737,9 +1742,13 @@ function addToQueue(item) {
   // Only exact manual results or very high-scoring implied phrase matches qualify.
   if (manualSearchAutoDisplay && item.manualSearchOrigin &&
       (item.type === 'manual' || Number(item.manualSearchScore || 0) >= 95) &&
+      !item.fallback && !item.pendingTranslation && item.verification !== 'unverified' &&
       !item._manualAutoDisplayStarted) {
     item._manualAutoDisplayStarted = true;
-    pushVerse(item, false, 'manual-search-auto');
+    // Honour the operator's explicit output choice: reference overlay or passage.
+    // Never auto-air fallback/placeholder text; it remains available for review.
+    if (manualSearchAutoDisplayMode === 'reference') pushReferenceItem(item);
+    else pushVerse(item, false, 'manual-search-auto');
   }
   return true;
 }
@@ -3882,6 +3891,8 @@ var base64 = btoa(binary);
     if (loadPref('whisperAlways')) { whisperAlways = true; document.getElementById('whisperToggle').checked = true; }
     manualSearchAutoDisplay = loadPref('manualSearchAutoDisplay') === '1';
     document.getElementById('manualSearchAutoDisplay').checked = manualSearchAutoDisplay;
+    manualSearchAutoDisplayMode = loadPref('manualSearchAutoDisplayMode') === 'reference' ? 'reference' : 'passage';
+    document.getElementById('manualSearchAutoDisplayMode').value = manualSearchAutoDisplayMode;
     autoProject = loadPref('autoProject') !== '0';
     document.getElementById('autoProjectToggle').checked = autoProject;
     try { localStorage.removeItem('diverse.autoPush'); } catch (e) {}   // an older build's setting, with another meaning
