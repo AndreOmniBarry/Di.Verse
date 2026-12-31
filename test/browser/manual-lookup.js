@@ -453,6 +453,37 @@ async function check(name, fn) {
       await reset();
     });
 
+    await check('manual Auto Display can show reference only without replacing the passage underneath', async () => {
+      await reset();
+      await op.evaluate(() => {
+        const toggle = document.getElementById('manualSearchAutoDisplay');
+        toggle.checked = true;
+        setManualSearchAutoDisplay(true);
+        document.getElementById('manualSearchAutoDisplayMode').value = 'reference';
+        setManualSearchAutoDisplayMode('reference');
+      });
+      await op.reload();
+      await op.waitForFunction(() =>
+        document.getElementById('manualSearchAutoDisplay').checked === true &&
+        document.getElementById('manualSearchAutoDisplayMode').value === 'reference');
+      await op.fill('#quickRef', 'Romans 8:28');
+      await op.press('#quickRef', 'Enter');
+      await op.waitForFunction(() => refOverlay && refOverlay.reference === 'Romans 8:28', null, { timeout: 5000 });
+      const result = await op.evaluate(() => ({
+        overlay: refOverlay && refOverlay.reference,
+        verse: currentVerse && currentVerse.reference,
+        screen: onScreen && onScreen.type
+      }));
+      assert.deepEqual(result, { overlay: 'Romans 8:28', verse: null, screen: null }, JSON.stringify(result));
+      await op.evaluate(() => {
+        setManualSearchAutoDisplay(false);
+        setManualSearchAutoDisplayMode('passage');
+        document.getElementById('manualSearchAutoDisplay').checked = false;
+        document.getElementById('manualSearchAutoDisplayMode').value = 'passage';
+      });
+      await reset();
+    });
+
     await check('no page errors', async () => { assert.deepEqual(errs, []); });
   } catch (e) {
     failed++; console.log('FAIL setup: ' + e.message);
