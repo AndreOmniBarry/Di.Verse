@@ -30,6 +30,7 @@
     header .brand-lockup { display:flex; align-items:center; gap:12px; min-width:0; }
     header .brand-symbol { width:42px; height:30px; object-fit:contain; flex:0 0 auto; }
     header h1 span.brand-dot { color:#b65cff; text-shadow:0 0 5px #b65cff,0 0 12px rgba(182,92,255,.72),0 0 20px rgba(76,139,255,.42); }
+    header h1 span.brand-dot::before { content:"•"; }
     header h1 span { color: var(--gold-text); }
     header h1 small { font-family: var(--sans); font-size: 0.8rem; font-weight: 500; color: var(--line-400); margin-left: 10px; }
     .top-status { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--line-700); border-radius: 999px; background: var(--tone-950); }
@@ -269,7 +270,7 @@
 <script>try { if (sessionStorage.getItem('diverse.arriving')) { sessionStorage.removeItem('diverse.arriving'); document.body.classList.add('arriving'); } } catch (e) {}</script>
 
 <header>
-  <div class="brand-lockup"><img class="brand-symbol" src="/assets/brand/diverse-dv6.svg" alt="Di.Verse"><h1>Di<span class="brand-dot" aria-label="dot">•</span>Verse<small>Operator</small></h1></div>
+  <div class="brand-lockup"><img class="brand-symbol" src="/assets/brand/diverse-dv6.svg" alt="Di.Verse"><h1>Di<span class="brand-dot" aria-hidden="true"></span>Verse<small>Operator</small></h1></div>
   <div class="top-status" title="Connection, speech engine and listening state">
     <span class="ws-badge" id="wsStatus" role="status">Connecting…</span>
     <span class="api-status ok" id="apiStatus" role="status">Ready</span>
