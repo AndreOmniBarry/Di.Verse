@@ -439,7 +439,7 @@ async function check(name, fn) {
       });
       await op.reload();
       await op.waitForFunction(() => document.getElementById('manualSearchAutoDisplay').checked === true);
-      await op.evaluate(() => showView('scripture'));
+      // reset() leaves the operator on Live, where #quickRef is visible.
       await op.fill('#quickRef', 'Exodus 14:14');
       await op.press('#quickRef', 'Enter');
       await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Exodus 14:14', null, { timeout: 5000 });
