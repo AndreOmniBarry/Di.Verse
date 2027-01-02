@@ -439,6 +439,14 @@ async function check(name, fn) {
       });
       await op.reload();
       await op.waitForFunction(() => document.getElementById('manualSearchAutoDisplay').checked === true);
+      // Reload replaces window.broadcast; reinstall the test spy after navigation.
+      await op.evaluate(() => {
+        const orig = window.broadcast;
+        window.broadcast = function(msg) {
+          if (msg && msg.action === 'SHOW_VERSE') window.__pushed(msg.verse.reference);
+          return orig.apply(this, arguments);
+        };
+      });
       // reset() leaves the operator on Live, where #quickRef is visible.
       await op.fill('#quickRef', 'Exodus 14:14');
       await op.press('#quickRef', 'Enter');
