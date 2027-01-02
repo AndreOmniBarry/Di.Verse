@@ -415,6 +415,112 @@ async function check(name, fn) {
       }
     });
 
+    await check('manual Auto Display is opt-in and remains off by default', async () => {
+      await reset();
+      const setting = await op.evaluate(() => ({
+        checked: document.getElementById('manualSearchAutoDisplay').checked,
+        stored: localStorage.getItem('diverse.manualSearchAutoDisplay')
+      }));
+      assert.equal(setting.checked, false, JSON.stringify(setting));
+      assert.notEqual(setting.stored, '1', JSON.stringify(setting));
+      await op.fill('#quickRef', 'Exodus 14:14');
+      await op.press('#quickRef', 'Enter');
+      await op.waitForFunction(() => queue.some(q => q.reference === 'Exodus 14:14'), null, { timeout: 4000 });
+      assert.deepEqual(pushes, [], 'default-off manual lookup must remain review-first');
+      assert.equal((await state()).screen, null);
+    });
+
+    await check('manual Auto Display persists and projects an explicit manual reference when enabled', async () => {
+      await reset();
+      await op.evaluate(() => {
+        const toggle = document.getElementById('manualSearchAutoDisplay');
+        toggle.checked = true;
+        setManualSearchAutoDisplay(true);
+      });
+      await op.reload();
+      await op.waitForFunction(() => document.getElementById('manualSearchAutoDisplay').checked === true);
+      // Reload replaces window.broadcast; reinstall the test spy after navigation.
+      await op.evaluate(() => {
+        const orig = window.broadcast;
+        window.broadcast = function(msg) {
+          if (msg && msg.action === 'SHOW_VERSE') window.__pushed(msg.verse.reference);
+          return orig.apply(this, arguments);
+        };
+      });
+      // reset() leaves the operator on Live, where #quickRef is visible.
+      await op.fill('#quickRef', 'Exodus 14:14');
+      await op.press('#quickRef', 'Enter');
+      await op.waitForFunction(() => currentVerse && currentVerse.reference === 'Exodus 14:14', null, { timeout: 5000 });
+      assert.deepEqual(pushes, ['Exodus 14:14'], 'one manual result should cause one projection');
+      assert.equal((await state()).screen, 'Exodus 14:14 KJV');
+      await op.evaluate(() => {
+        const toggle = document.getElementById('manualSearchAutoDisplay');
+        toggle.checked = false;
+        setManualSearchAutoDisplay(false);
+      });
+      await reset();
+    });
+
+    await check('manual Auto Display never airs a KJV fallback as if it were the requested edition', async () => {
+      await reset();
+      await op.evaluate(() => {
+        setManualSearchAutoDisplay(true);
+        document.getElementById('manualSearchAutoDisplay').checked = true;
+        setManualSearchAutoDisplayMode('passage');
+        document.getElementById('manualSearchAutoDisplayMode').value = 'passage';
+        activeTranslation = 'NIV';
+      });
+      await op.fill('#quickRef', 'John 3:16');
+      await op.press('#quickRef', 'Enter');
+      await op.waitForFunction(() => queue.some(q => q.reference === 'John 3:16'), null, { timeout: 5000 });
+      const result = await op.evaluate(() => ({
+        card: queue.find(q => q.reference === 'John 3:16') && {
+          translation: queue.find(q => q.reference === 'John 3:16').translation,
+          fallback: !!queue.find(q => q.reference === 'John 3:16').fallback
+        },
+        screen: currentVerse && currentVerse.reference
+      }));
+      assert.deepEqual(result, { card: { translation: 'KJV', fallback: true }, screen: null }, JSON.stringify(result));
+      assert.deepEqual(pushes, [], 'fallback stays in the queue for operator review');
+      await op.evaluate(() => {
+        setManualSearchAutoDisplay(false);
+        document.getElementById('manualSearchAutoDisplay').checked = false;
+        activeTranslation = 'KJV';
+      });
+      await reset();
+    });
+
+    await check('manual Auto Display can show reference only without replacing the passage underneath', async () => {
+      await reset();
+      await op.evaluate(() => {
+        const toggle = document.getElementById('manualSearchAutoDisplay');
+        toggle.checked = true;
+        setManualSearchAutoDisplay(true);
+        document.getElementById('manualSearchAutoDisplayMode').value = 'reference';
+        setManualSearchAutoDisplayMode('reference');
+      });
+      await op.reload();
+      await op.waitForFunction(() =>
+        document.getElementById('manualSearchAutoDisplay').checked === true &&
+        document.getElementById('manualSearchAutoDisplayMode').value === 'reference');
+      await op.fill('#quickRef', 'Romans 8:28');
+      await op.press('#quickRef', 'Enter');
+      await op.waitForFunction(() => refOverlay && refOverlay.reference === 'Romans 8:28', null, { timeout: 5000 });
+      const result = await op.evaluate(() => ({
+        overlay: refOverlay && refOverlay.reference,
+        verse: currentVerse && currentVerse.reference,
+        screen: onScreen && onScreen.type
+      }));
+      assert.deepEqual(result, { overlay: 'Romans 8:28', verse: null, screen: null }, JSON.stringify(result));
+      await op.evaluate(() => {
+        setManualSearchAutoDisplay(false);
+        setManualSearchAutoDisplayMode('passage');
+        document.getElementById('manualSearchAutoDisplay').checked = false;
+        document.getElementById('manualSearchAutoDisplayMode').value = 'passage';
+      });
+      await reset();
+    });
+
     await check('no page errors', async () => { assert.deepEqual(errs, []); });
   } catch (e) {
     failed++; console.log('FAIL setup: ' + e.message);

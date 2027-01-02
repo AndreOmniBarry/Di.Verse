@@ -6,6 +6,8 @@
 (function () {
   // ── Still backgrounds (CSS) ──
   var STILL = [
+    // Lightweight static mountain artwork: local SVG, no video or WebGL.
+    { id: 'diverse-mountain', name: 'Di.Verse Mountain (lightweight)', css: 'url("/assets/backgrounds/diverse-mountain.svg") center / cover no-repeat #08162e' },
     // Solids
     { id: 'navy', name: 'Midnight Navy', css: 'rgba(8,8,25,0.92)' },
     { id: 'black', name: 'Pure Black', css: 'rgba(0,0,0,0.92)' },
